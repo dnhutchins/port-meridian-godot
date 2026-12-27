@@ -86,6 +86,7 @@ export function createGLBackend(textures) {
     instFree(I) { for (const id of I.ids) { host.Free(id); out.held--; } I.ids = []; },
     treeFree(I) { if (I && I.sent) host.Free(I.id); },
     modelCreate(m) { const id = ++ids, V = new Uint8Array(m.verts); host.Model(id, V.length / 24, m.idx.length, m.idx.BYTES_PER_ELEMENT === 4, V, bytes(m.idx)); return { id }; },
+    setFacadeLayers(...a) { host.Facades(a[0], a[1], a[2], a[3], a[4][0], a[4][1], a[4][2], a[5]); }, setShopLayer(l) { host.Shop(l); }, setWallLayers(a, b, c) { host.Grain(a, b, c); },
     setGroundLayers(grass) { host.Grass(grass); },
     who(id) { who = id; group = null; },
     model(M, first, count, o, ax, r, g, b, emit, mat, alpha = 1, tex = null) {

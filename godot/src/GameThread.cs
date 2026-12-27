@@ -53,6 +53,7 @@ public sealed class GameThread
     public volatile string Status = "starting";
     public (int size, int layers, byte[] color, byte[] mat) Textures;
     public float View = 1, DeepR = 700, NearR = 1500, GrassLayer = -1;
+    public Godot.Vector4I FacadeL = new(-1, -1, -1, -1), FacadeP = new(-1, -1, -1, -1), GrainL; public int FacadeN = -99;   // which layers are walls (wall.gdshaderinc)
     public long HeapBytes;
     public int OpCount;
     public double FixedStep;    // over 0: every step is this long, done as fast as it goes (pictures, checks)
@@ -135,6 +136,9 @@ public sealed class GameThread
         public void Read(string p, ITypedArray<byte> into) { var b = File.ReadAllBytes(At(p)); into.Write(b, 0, (ulong)b.Length, 0); }
         public void Reach(double view, double deep, double near) { g.View = (float)view; g.DeepR = (float)deep; g.NearR = (float)near; }
         public void Grass(int layer) => g.GrassLayer = layer;
+        public void Facades(int brick, int tower, int shed, int house, int brickP, int shedP, int houseP, int newer) { g.FacadeL = new(brick, tower, shed, house); g.FacadeP = new(brickP, shedP, houseP, g.FacadeP.W); g.FacadeN = newer; }
+        public void Shop(int layer) => g.FacadeP.W = layer;
+        public void Grain(int stone, int wood, int metal) => g.GrainL = new(stone, wood, metal, 0);
         public void Textures(int size, int layers, ITypedArray<byte> color, ITypedArray<byte> mat) => g.Textures = (size, layers, color.ToArray(), mat.ToArray());
         void Add(Op o) { g.OpCount++; g.Ops.Enqueue(o); }
         static int[] Indices(ITypedArray<byte> idx, int ni, bool wide)

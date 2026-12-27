@@ -27,19 +27,27 @@ public sealed class World
         ShaderMaterial Make(string file, string mode, params string[] defs)
         {
             var code = $"shader_type spatial;\nrender_mode cull_disabled{mode};\n"; foreach (var d in defs) if (d != "") code += $"#define {d}\n";
-            var m = new ShaderMaterial { Shader = new Shader { Code = code + $"#include \"res://shaders/{file}.gdshaderinc\"\n" } }; m.SetShaderParameter("tex", tex); keep.Add(m); return m;
+            code += $"#include \"res://shaders/{file}.gdshaderinc\"\n"; var m = new ShaderMaterial { Shader = new Shader { Code = code } }; made.Add((m, code)); m.SetShaderParameter("tex", tex); keep.Add(m); return m;
         }
         for (int i = 0; i < 12; i++)
         {   // ground, buildings, props · far or near · solid or see-through
             string[] kind = (i / 4) switch { 0 => ["", ""], 1 => ["OBJ", ""], _ => ["OBJ", "PROP"] }; bool near = (i & 2) != 0, trans = (i & 1) != 0;
             var m = mats[i] = Make("world", trans ? ", depth_draw_never" : "", kind[0], kind[1], near ? "NEARD" : "", trans ? "TRANS" : "");
             m.SetShaderParameter("mat_tex", mat); m.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); m.SetShaderParameter("grass", g.GrassLayer);
+            m.SetShaderParameter("fac_l", g.FacadeL); m.SetShaderParameter("fac_p", g.FacadeP); m.SetShaderParameter("fac_n", g.FacadeN); m.SetShaderParameter("grain_l", g.GrainL);
         }
         far = Make("world", ", skip_vertex_transform", "FAR"); far.SetShaderParameter("mat_tex", mat); far.SetShaderParameter("grass", -1f); far.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); far.SetShaderParameter("origin", Vector2I.Zero);
         lamp = Make("lamp", ", unshaded, skip_vertex_transform"); loose = Make("loose", ", unshaded, skip_vertex_transform"); looseClear = Make("loose", ", unshaded, skip_vertex_transform, depth_draw_never", "TRANS"); g.Shapes[4] = MeshData.Square();
         for (int i = 0; i < 5; i++) { shapes[i] = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(shapes[i], RS.PrimitiveType.Triangles, g.Shapes[i], null, null, (RS.ArrayFormat)(i < 4 ? MeshData.ShapeFormat : 0)); RS.MeshSurfaceSetMaterial(shapes[i], 0, (i < 4 ? far : lamp).GetRid()); }
         solid = Make("model", ""); clear = Make("model", "", "TRANS"); pine = MeshData.Tree(true); broad = MeshData.Tree(false);
         var bark = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = .95f, MetallicSpecular = .2f }; keep.Add(bark); pine.SurfaceSetMaterial(0, bark); broad.SurfaceSetMaterial(0, bark);
+    }
+    readonly List<(ShaderMaterial, string)> made = [];
+    /// The shaders again, from a folder instead of the package (Main.Compare's --watch, for tuning them).
+    public void Reload(string dir)
+    {
+        string In(string code) => System.Text.RegularExpressions.Regex.Replace(code, "#include \"res://shaders/([^\"]+)\"", m => In(System.IO.File.ReadAllText(System.IO.Path.Combine(dir, m.Groups[1].Value))));
+        foreach (var (m, code) in made) m.Shader.Code = In(code);
     }
     public bool Ready => solid != null;
 

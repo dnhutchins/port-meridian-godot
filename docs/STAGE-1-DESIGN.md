@@ -103,3 +103,10 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - The 114 ms frame of the drive before didn't come back. Its cause is still unknown.
 
 **Not checked:** the cost at full size; SDFGI while driving, where it may miss what arrives after it has looked.
+
+**Step 3, walls and windows** (begun 2026-12-27 on the owner's word, with `screen` as the light that comes back):
+
+- **Glass** reflects the sky, and low in a street the buildings opposite, by a skyline worked out from the window's height: cheaper than a probe a block, and right where there is nothing on the screen to reflect. Each pane is tilted a hair. Screen-space reflections wait for the wet roads (step 5), where they are worth their cost.
+- **Rooms** behind it are worked out per pixel (`wall.gdshaderinc`): a box a bay wide and a floor high, its walls, floor, ceiling lights, something standing in it. Lit ones shine in the building's tones; dark ones are lit by what daylight comes in; now and then a television. Further off they fade into one colour.
+- **The near walls' recesses and sills** come from the game's own mesh, for the lowest floors within 70 m (140 at the far view distance). Brick courses and siding laps are drawn at true size, as the browser does.
+- **Doors, porches, hanging signs, graffiti and roof signs** are a layer of their own (`frame.js`), made again when it gets dark or light.

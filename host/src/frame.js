@@ -26,14 +26,36 @@ const __layers = [
   { name: 'surfaces', draw: c => { drawSurfaces(c); drawAirportGround(c); }, move: 1200, s: 30 },
   { name: 'street', draw: c => drawStreetGround(c), move: 500, s: 20 },
   { name: 'things', draw: c => { drawFences(c); drawFenceMesh(c); drawWrecks(c); drawLotItems(c, false); drawStreetProps(c, false); for (const r of RAMPS) if (Math.hypot(r.x - c.x, r.y - c.y) < 5600) drawRamp(r, c); }, move: 400, s: 10 },
-  { name: 'signs', draw: c => drawSigns(c, env.night > .3 && gridK > .5), move: 350, s: 10 }
+  { name: 'signs', draw: c => drawSigns(c, env.night > .3 && gridK > .5), move: 350, s: 10, dark: true },
+  { name: 'doors', draw: c => __doors(c), move: 300, s: 20, dark: true }
 ];
+// what the browser draws by hand on a building close by: its doors and porch, graffiti, the signs that hang over the shops and stand on
+// the roof. Each is asked for as if seen from in front of it, so all of it is there whichever way you come.
+function __doors(c) {
+  const night = env.night > .3 && gridK > .5; camFree = true;
+  try {
+    for (const b of buildings) {
+      const x = b.x + b.w / 2, y = b.y + b.h / 2, d = Math.hypot(x - c.x, y - c.y); if (d > 3200 || b.part || !meshable(b)) continue;
+      const st = buildingStyle(b), from = (si, z) => { const [nx, ny] = W.SIDE_N[si ?? 0]; return Object.assign(Object.create(c), { x: x + nx * (b.w + 400), y: y + ny * (b.h + 400), z }); };
+      if (b.kind !== 'garage' && d < 1400) drawEntrance(b, from(b.front, b.base), night);
+      if (d < 420 * VIEW) for (let k = 0; k < 4; k++) { const all = b._tags || tagsOf(b); b._tags = all.filter(g => g.si === k); if (b._tags.length) drawTags(b, from(k, b.base + 15)); b._tags = all; }
+      if (st.shops && d < 400 * VIEW + Math.hypot(b.w, b.h) / 2) for (let k = 0; k < 4; k++) if (st.shops[k]) { const all = st.shops; st.shops = all.map((v, i) => i === k && v); try { shopExtrasOf(b, from(k, b.base + 15), night); } finally { st.shops = all; } }
+      if (!st.pitched && (b.kind === 'tower' || b.levels >= 5 && !b.house) && W.areaKind(x, y) === 'downtown') drawRoofSign(b, from(b.front, b.top + 60), night, topWing(b));
+    }
+  } finally { camFree = false; }
+}
+// towers' red warning lights blink, so they are new each step; which towers are near is looked up twice a second (past DRAW_FAR: the far layer's)
+var __tall = [], __tallAt = 0;
+function __beacons(c) {
+  if (--__tallAt <= 0) { __tallAt = 30; __tall = buildings.filter(b => b.kind === 'tower' && Math.hypot(b.x - c.x, b.y - c.y) < DRAW_FAR && meshable(b)); }
+  for (const b of __tall) towerBeacons(b, buildingStyle(b), true);
+}
 var __layerMs;
 function __layerFrame(c) {
   const t = performance.now(); let pick = null, most = 1;
   for (const Y of __layers) {
     if (Y.off) continue;
-    const due = Y.at === undefined ? 99 : Math.max(Math.hypot(c.x - Y.x, c.y - Y.y) / Y.move, (t - Y.at) / 1000 / Y.s, Y.ver !== worldVer ? 1.01 : 0);
+    const due = Y.at === undefined ? 99 : Math.max(Math.hypot(c.x - Y.x, c.y - Y.y) / Y.move, (t - Y.at) / 1000 / Y.s, Y.ver !== worldVer ? 1.01 : 0, Y.dark && Y.night !== (env.night > .3 && gridK > .5) ? 50 : 0);
     if (due > most) { most = due; pick = Y; }
   }
   if (pick) {
@@ -42,7 +64,7 @@ function __layerFrame(c) {
     try { Y.draw(c); for (const f of deferredTrans) f(); } catch (e) { Y.off = true; console.warn('[layer] ' + Y.name + ' left out: ' + e.stack); }
     doorClose(); polyZ = undefined; matLevel = emitLevel = 0;
     Y.mesh = __host.layerEnd(); if (old) host.Free(old.id);
-    Object.assign(Y, { x: c.x, y: c.y, at: t, ver: worldVer, ms: performance.now() - t });
+    Object.assign(Y, { x: c.x, y: c.y, at: t, ver: worldVer, night: env.night > .3 && gridK > .5, ms: performance.now() - t });
   }
   for (const Y of __layers) if (Y.mesh) __host.showLayer(Y.mesh.id);
   __layerMs = performance.now() - t;
@@ -84,7 +106,7 @@ function __render() {
   });
   __timed('loose', () => {
     __lo = true; __host.looseFrom(c); emitLevel = matLevel = toneLevel = 0;
-    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); drawSkids(c); blaze.ground(); drawPropEffects(); drawParticles(c); blaze.draw(c);
+    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawPropEffects(); drawParticles(c); blaze.draw(c);
     __lo = false; __host.looseFrom(null); emitLevel = matLevel = toneLevel = 0;
   });
   __timed('lights', () => { __lights = env.night > .2 ? (gatherLights(c, env.night), LL_LIST) : []; });

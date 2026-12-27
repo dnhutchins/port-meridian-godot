@@ -77,6 +77,8 @@ float lit_g(ivec2 ci, int L, int sty, float pm) { ivec2 g = ivec2(ci.x >> L, ci.
 // noise over the ground, `cells` of it to a kilometre: a whole number, so that it stays put when the origin moves
 float vn(vec2 km, int cells) { vec2 p = km * float(cells), i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); ivec2 a = ivec2(i) + origin * cells; return mix(mix(hi3(a.x, a.y, 7), hi3(a.x + 1, a.y, 7), f.x), mix(hi3(a.x, a.y + 1, 7), hi3(a.x + 1, a.y + 1, 7), f.x), f.y); }
 
+#include "res://shaders/wall.gdshaderinc"
+
 void fragment() {
 #ifdef FAR
   float door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))); if (door < v_ab.x || door >= v_ab.y) discard;
@@ -88,12 +90,12 @@ void fragment() {
 #ifdef NEARD
   if (IN_SHADOW_PASS) DEPTH = FRAGCOORD.z; else { vec4 q = PROJECTION_MATRIX * vec4(0.0, 0.0, min(VERTEX.z + v_kb.y, -0.3), 1.0); DEPTH = v_kb.y == 0.0 ? FRAGCOORD.z : q.z / q.w; }
 #endif
-  vec3 c = COLOR.rgb; int mb = int(v_ex.y), mode = mb & 15, mat = int(v_mat.x), tb = int(v_mat.y); float gloss = 0.04, cav = 1.0, ev = 0.0; vec3 glow = vec3(0.0);
+  vec3 c = COLOR.rgb; int mb = int(v_ex.y), mode = mb & 15, mat = int(v_mat.x), tb = int(v_mat.y); float gloss = 0.04, cav = 1.0, ev = 0.0; vec3 glow = vec3(0.0), inside = vec3(0.0); float pane = 0.0, up = 0.0, sheen = 0.5; ivec2 pid = ivec2(0);   // pane: how much of the pixel is glass
   vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX), N = dot(v_n, v_n) > 0.1 ? normalize((VIEW_MATRIX * vec4(v_n, 0.0)).xyz) : normalize(cross(dx, dy)); if (dot(N, VIEW) < 0.0) N = -N;
   if (mode == 4) {
     int sty = (tb & 7) | ((mb >> 4) << 3), tone = (tb >> 3) & 15; bool mixed = (tb & 128) != 0; vec2 g = UV * vec2(sty == 2 ? 8.0 : 4.0, 4.0), w = min(fwidth(g), vec2(64.0)); ivec2 ci = ivec2(floor(g)); float px = max(w.x, w.y);
     vec4 gl, fr; vec3 gc, fv; float wall, lit, pm, off = sty == 1 ? 27.0 / 64.0 : 0.0;
-    if (sty == 2) { gl = vec4(0.0625, 1.0, 0.265625, 1.0); fr = gl; gc = vec3(0.35, 0.44, 0.54); wall = 0.78; fv = vec3(1.16); pm = 0.5; lit = step(hi3((ci.x & 7) >> 1, ci.y & 3, 21), 0.5) * win_on(ci); }
+    if (sty == 2) { gl = vec4(0.0625, 1.0, 0.265625, 1.0); fr = gl; gc = vec3(0.35, 0.44, 0.54); wall = 0.78; fv = vec3(1.16); pm = 0.5; lit = step(hi3((ci.x & 7) >> 1, ci.y & 3, 21), 0.5) * win_on(ivec2(ci.x >> 1, ci.y)); }
     else if (sty == 3) { gl = vec4(7.0, 57.0, 41.0, 54.0) / 64.0; fr = vec4(6.0, 58.0, 40.0, 55.0) / 64.0; gc = vec3(0.3, 0.36, 0.42); wall = 0.95; fv = vec3(1.1); pm = 0.25; lit = step(hi3(ci.x & 3, ci.y & 3, 31), 0.25) * win_on(ci); }
     else if (sty == 4) { gl = vec4(0.0, 1.0, 0.36, 0.86); fr = gl; gc = vec3(0.2, 0.21, 0.23); wall = 0.92; fv = vec3(0.92); pm = 0.55; lit = 0.55; }
     else if (sty == 5) { gl = vec4(24.0, 40.0, 19.0, 48.0) / 64.0; fr = vec4(21.0, 43.0, 15.0, 51.0) / 64.0; gc = vec3(0.3, 0.36, 0.46); wall = 0.97; fv = vec3(1.26); pm = 0.42; lit = step(hi3(ci.x & 3, ci.y & 3, 11), 0.42) * win_on(ci); }
@@ -105,18 +107,46 @@ void fragment() {
     c *= wall * (1.0 - glass - frame) + fv * frame + gc * glass; gloss = mix(0.05, 0.9, glass);
     float lv = clamp(log2(max(w.x * 1.6, 1e-3)), 0.0, 4.0); int L = int(lv); if (sty != 4) lit = mix(L == 0 ? lit : lit_g(ci, L, sty, pm), lit_g(ci, L + 1, sty, pm), smoothstep(0.55, 1.0, fract(lv)));
     ivec2 gq = L == 0 ? ci : ivec2(ci.x >> L, ci.y >> max(L - 1, 0)); glow = win_col(tone, mixed, gq); ev = min(0.92, glass * lit * (1.0 + 1.1 * smoothstep(0.5, 3.0, px))) * v_ex.w / 255.0 * night_e * (0.8 + 0.2 * hi3(gq.x, gq.y, 139));
+    pane = glass; pid = ci; up = g.y * (sty == 2 ? 3.8 : 2.9); sheen = sty == 2 || sty == 11 ? 1.0 : 0.65; inside = pow(glow, vec3(2.2)) * ev * 0.42 + gc * pm_room.rgb * 0.04 * glass; glow = vec3(0.0);
   } else if (mode > 0) {
     vec3 uvl = vec3(UV, v_ex.x); vec4 t = texture(tex, uvl); if (mode == 2 && t.a < 0.5) discard;
     if (v_ex.x == grass) t.rgb = mix(t.rgb, texture(tex, vec3(mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * UV * 0.37 + vec2(0.31, 0.17), v_ex.x)).rgb, 0.3 + 0.45 * vn(v_w.xz * 0.001, 110));   // so that the tiles don't show
     c *= t.rgb * 2.0; vec4 m = texture(mat_tex, uvl); gloss = m.b; cav = m.a;
     if (v_ex.x == grass) { vec2 q = v_w.xz * 0.001; float a = vn(q, 22) * 0.65 + vn(q, 90) * 0.35, b = vn(q, 310); c *= mix(vec3(1.0), vec3(1.14, 1.05, 0.74), smoothstep(0.56, 0.82, a) * 0.85) * mix(vec3(1.0), vec3(0.82, 0.98, 0.80), smoothstep(0.44, 0.18, a) * 0.8) * mix(vec3(1.0), vec3(0.80, 0.88, 0.77), smoothstep(0.62, 0.86, b) * 0.5); }
-    vec2 nxy = (m.rg * 2.0 - 1.0) * (1.0 - smoothstep(60.0, 140.0, -VERTEX.z)) * (1.0 - 0.72 * pm_low), du = dFdx(UV), dv = dFdy(UV); vec3 p2 = cross(dy, N), p1 = cross(N, dx), T = p2 * du.x + p1 * dv.x, B = p2 * du.y + p1 * dv.y; float mx = max(dot(T, T), dot(B, B));
+    vec2 cut = vec2(0.0); int li = int(v_ex.x), sty = mode == 3 ? style_of(li) : 0; bool plain = li == fac_p.x || li == fac_p.y || li == fac_p.z || li == fac_n + 8; vec2 g = UV * vec2(sty == 2 ? 8.0 : 4.0, 4.0);
+    if (sty > 0) {   // a near wall
+      int part = part_of(sty, plain, g); c *= courses(part, g, cut); float wk = 1.0 - smoothstep(7.0, 25.0, -VERTEX.z);
+      if (part > 0 && wk > 0.002) { vec2 q = UV * vec2(12.0, 8.0) + vec2(0.37, 0.61); float dl = float(part == 3 ? grain_l.y : part == 4 ? grain_l.z : grain_l.x); c *= mix(vec3(1.0), texture(tex, vec3(q, dl)).rgb * 2.0, 0.45 * wk); cut += (texture(mat_tex, vec3(q, dl)).rg * 2.0 - 1.0) * 0.3 * wk; }
+    }
+    vec2 nxy = (m.rg * 2.0 - 1.0 + cut) * (1.0 - smoothstep(60.0, 140.0, -VERTEX.z)) * (1.0 - 0.72 * pm_low), du = dFdx(UV), dv = dFdy(UV); vec3 p2 = cross(dy, N), p1 = cross(N, dx), T = p2 * du.x + p1 * dv.x, B = p2 * du.y + p1 * dv.y; float mx = max(dot(T, T), dot(B, B));
     if (mx > 1e-24) { float im = inversesqrt(mx); vec3 b = normalize(T * im * nxy.x + B * im * nxy.y + N * sqrt(max(0.05, 1.0 - dot(nxy, nxy)))); if (dot(b, N) > 0.2) N = b; }
-    if (mode == 3) { ivec2 wi = ivec2(floor(UV * vec2(4.0))); ev = t.a * v_ex.w / 255.0 * night_e * win_on(wi) * (0.8 + 0.2 * hi3(wi.x, wi.y, 139)); glow = win_col((tb >> 3) & 15, (tb & 128) != 0, wi); }
+    if (mode == 3) {
+      vec3 flat_n = normalize(cross(dx, dy)); if (dot(flat_n, VIEW) < 0.0) flat_n = -flat_n;
+      // the eye's ray in the wall's own measures: tiles across and up, and metres in, for each metre of its way
+      vec3 a1 = cross(dy, flat_n), a2 = cross(flat_n, dx); float det = dot(dx, a1); det = abs(det) < 1e-12 ? 1e-12 : det; vec3 gu = (a1 * du.x + a2 * dv.x) / det, gv = (a1 * du.y + a2 * dv.y) / det, ray = -VIEW; vec3 r = vec3(dot(ray, gu), dot(ray, gv), -dot(ray, flat_n));
+      if (sty > 0) {
+        ivec2 wi = ivec2(floor(g)), id = sty == 2 ? ivec2(wi.x >> 1, wi.y) : wi; bool mixed = (tb & 128) != 0; vec3 tone = win_col((tb >> 3) & 15, mixed, id); float lamp = v_ex.w / 255.0 * night_e * win_on(id) * (0.8 + 0.2 * hi3(id.x, id.y, 139)), on = smoothstep(0.3, 0.7, t.a) * lamp;
+        pane = plain ? 0.0 : smoothstep(0.62, 0.80, m.b); pid = wi; up = g.y * (sty == 2 ? 3.8 : 2.9); sheen = sty == 2 || sty == 11 ? 1.0 : sty == 14 ? 0.8 : 0.6;
+        float wide = max(fwidth(g).x, fwidth(g).y), k = 1.0 - smoothstep(0.10, 0.34, wide); vec2 per = vec2(sty == 2 ? 4.0 : 4.0, 4.0);   // rooms to a tile
+        vec3 far_off = pow(tone, vec3(2.2)) * on * 0.42 + pm_room.rgb * 0.02; inside = far_off; if (pane > 0.0 && k > 0.0) inside = mix(far_off, room(sty == 2 ? vec2(fract(g.x * 0.5), fract(g.y)) : fract(g), vec3(r.xy * per, r.z), id, sty, on, tone), k);
+        ev = t.a * lamp * (1.0 - pane) * 0.55; glow = tone * min(t.rgb * 1.5, vec3(1.0));   // a blind or a curtain, lit from behind
+        inside *= pane;
+      } else if (li == fac_p.w) {   // a shop: its shelves stand half a metre behind the glass
+        pane = smoothstep(0.80, 0.93, m.b) * step(0.21, fract(UV.y)); vec2 q = UV + r.xy / max(r.z, 0.25) * 0.5, tl = fract(q); float row = fract(UV.y), k = v_ex.w / 255.0 * night_e; vec3 tone = pow(TONES[min((tb >> 3) & 15, 11)], vec3(2.2)); pid = ivec2(floor(UV * vec2(2.0, 1.0))); up = 1.5; sheen = 0.6;
+        vec4 s = textureGrad(tex, vec3(q, v_ex.x), dFdx(UV), dFdy(UV)); bool shelf = row < 0.77 && tl.y > 0.22 && tl.y < 0.76 && fract(q.x * 2.0) > 0.05; vec3 thing = shelf ? pow(clamp(s.rgb * 2.0 * 0.62, 0.0, 1.0), vec3(2.2)) : row < 0.77 ? vec3(0.05) : vec3(0.16);
+        inside = pane * thing * (tone * k * 1.5 + pm_room.rgb * 0.45); ev = 0.0;
+      } else { ev = t.a * v_ex.w / 255.0 * night_e; glow = win_col((tb >> 3) & 15, (tb & 128) != 0, ivec2(floor(UV * 4.0))) * min(t.rgb * 2.0, vec3(1.0)); }
+      if (pane > 0.0) N = normalize(mix(N, flat_n, pane));
+    }
   }
   if (mat == 1) gloss = 0.93; else if (mat == 3) gloss = 0.95; else if (mat == 4) gloss = max(gloss, 0.55);
   NORMAL = N; ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * (1.0 - 0.8 * ev); ROUGHNESS = clamp(1.0 - gloss * 0.92, 0.06, 1.0); METALLIC = mat == 4 ? 0.5 : 0.0; SPECULAR = mix(0.25, 0.7, gloss); AO = cav; AO_LIGHT_AFFECT = 0.3;
-  EMISSION = pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.6 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * 1.3 + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz);
+  if (pane > 0.004) {   // glass: what is in it is the sky or the street, what is behind it shines through
+    vec2 tilt = vec2(hi3(pid.x, pid.y, 331), hi3(pid.x, pid.y, 332)) - 0.5; vec3 a = normalize(abs(N.y) < 0.99 ? cross(vec3(0.0, 1.0, 0.0), N) : vec3(1.0, 0.0, 0.0)); vec3 gn = normalize(N + (a * tilt.x + cross(N, a) * tilt.y) * (sheen > 0.9 ? 0.030 : 0.018));
+    vec3 back = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, gn), 0.0)).xyz; float sky_k = sky_in(back, up), f0 = 0.16 * sheen * sheen, fr = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(gn, VIEW), 0.0, 1.0), 5.0);
+    NORMAL = normalize(mix(N, gn, pane)); ALBEDO *= 1.0 - pane; ROUGHNESS = mix(ROUGHNESS, 0.07, pane); SPECULAR = mix(SPECULAR, sheen * mix(0.25, 1.0, sky_k), pane); AO = mix(AO, 1.0, pane); inside = inside * (1.0 - fr) + across(back, up, 0.05) * 0.8 * fr * (1.0 - sky_k) * pane;
+  }
+  EMISSION = inside + pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.6 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * (mat == 1 || v_ex.z < 180.0 ? 0.4 : 0.9) + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz);
 #ifdef TRANS
   ALPHA = COLOR.a;
 #endif

@@ -41,3 +41,11 @@ pm_low={
 "type": "float",
 "value": 0.0
 }
+pm_room={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+pm_city={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
