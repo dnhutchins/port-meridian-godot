@@ -124,7 +124,7 @@ If the frames fail, the reason is found before anything else is built. If only t
 | The longest frame (nothing drawn) | 31.7 ms | 36.1 ms | 42.5 ms | **110 ms: fails** | **36.4 ms: fails** | 33 |
 | Memory | 2.2 GB | 3.5 GB | 2.7 GB | 2.4 GB | 2.6 GB | 4 GB |
 
-One run each; the longest step and frame differ from run to run.
+One run each, but v25.16 at the normal view distance twice: the longest frame was 110 ms once and 39 ms the other time, the longest step 155 and 154 ms. The longest step and frame differ from run to run.
 
 - **The game steps are still the open risk,** but nothing stops the game for long any more. A desktop processor is faster than this one; how much is not known.
 - **Clearing memory took 0.4 to 0.5 s at a time and now takes about 0.04 to 0.06 s,** 13 times in the 3 minutes. V8 goes through the 500 MB the game keeps in 1 ms tasks, each asking for the next, and ClearScript ran them until there were none. `V8Tasks.cs` puts itself where ClearScript's library takes a task from V8, keeps them all, and runs 1.5 to 5 ms of them after each step; V8 is also given 4 s for it, not half a second. V8's helper threads then do most of it, and what is left is its last stage, which can't be cut up.
