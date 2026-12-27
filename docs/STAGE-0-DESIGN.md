@@ -96,7 +96,7 @@ If the frames fail, the reason is found before anything else is built. If only t
 | `game/` | the browser game's v25.12, untouched; `host/check-copy.mjs` compares every file with `host/copy.txt` |
 | `host/build.mjs`, `patches.mjs` | bundles it; the named patches are the only differences, made on the way through. `check-world.mjs` proves they leave the world as it was |
 | `host/src/` | `page.js` the page stand-in, `renderer.js` the renderer's, `frame.js` the frame without a canvas and the F9 drive, `loop.js` a step |
-| `godot/src/` | `GameThread.cs` V8 and its thread, `MeshData.cs` bytes to meshes, `World.cs` what is drawn, `Main.cs` camera, light, input, readout |
+| `godot/src/` | `GameThread.cs` V8 and its thread, `V8Tasks.cs` V8's clearing of memory between the steps, `MeshData.cs` bytes to meshes, `World.cs` what is drawn, `Main.cs` camera, light, input, readout |
 | `godot/shaders/` | the world, the vehicles, the sky |
 
 **Different from the plan above**
@@ -110,23 +110,26 @@ If the frames fail, the reason is found before anything else is built. If only t
 
 **Measured** on a 4-core 2.1 GHz cloud machine without a graphics card. None of this says how fast the picture is.
 
-| The whole F9 drive: 10 km in 3 minutes, normal detail, the packaged Linux build, no picture drawn | First build | After the work on long steps | Limit |
-| --- | --- | --- | --- |
-| A game step, middle | 12.9 ms | 12.3 ms | |
-| 99 game steps in 100 | 53.6 ms | **32.5 ms: fails** | 16.7 |
-| The longest game step | 474 ms | **524 ms: fails** | 50 |
-| Game steps over 50 ms | 101 | 20 | 0 |
-| Godot's own work a frame, 99 in 100 (nothing drawn, held to 145 frames a second) | 8.9 ms | 8.2 ms | |
-| The longest frame (nothing drawn) | 31.7 ms | **36.1 ms: fails** | 33 |
-| Memory | 2.2 GB | 3.5 GB, of it the game's 2.2 | 4 GB |
+| The whole F9 drive: 10 km in 3 minutes, normal detail, the packaged Linux build, no picture drawn | First build | Long steps cut up | **Pauses fixed (now)** | Limit |
+| --- | --- | --- | --- | --- |
+| A game step, middle | 12.9 ms | 12.3 ms | 12.0 ms | |
+| 99 game steps in 100 | 53.6 ms | 32.5 ms | **35.7 ms: fails** | 16.7 |
+| The longest game step | 474 ms | 524 ms | **142 ms: fails** | 50 |
+| Game steps over 50 ms | 101 | 20 | **34: fails** | 0 |
+| Game steps over 200 ms | not noted | 8 | 0 | 0 |
+| Godot's own work a frame, 99 in 100 (nothing drawn, held to 145 frames a second) | 8.9 ms | 8.2 ms | 8.4 ms | |
+| The longest frame (nothing drawn) | 31.7 ms | 36.1 ms | **42.5 ms: fails** | 33 |
+| Memory | 2.2 GB | 3.5 GB | 2.7 GB | 4 GB |
 
 One run each; the longest step and frame differ from run to run.
 
-- **The game steps are still the open risk.** A desktop processor is faster than this one, but how much is not known.
-- **What was done:** more of the world is made in pieces, a town's signs, its far picture and its litter wait for a quiet moment, and at most one town or three squares are unloaded a step (`host/patches.mjs`).
-- **Clearing memory still stops the game for 0.4 to 0.5 s here, 6 times in the 3 minutes.** An earlier version of this section said that this was cured; it was not. V8 goes through the 500 MB the game keeps, in 1 ms tasks that ClearScript runs all at once. Turning the tasks off did not shorten it in Godot, nor did doing it in one go on all cores (0.3 to 0.4 s). So it is only made rarer, 18 times to 6 in the same drive, by letting V8 use more memory: that is where the extra gigabyte goes. **Two real cures, neither tried:** keep fewer objects in JavaScript, or run V8 some other way than through ClearScript, where the tasks fall between the steps. In Node, given a pause after each step, no step of a shorter test passed 200 ms.
-- **ClearScript is at 7.5.1.1** (V8 14.7). The flags are set through V8's own function, which ClearScript has no setting for: look at them again with every new version. V8 is not taken apart at exit (it crashed there), and ends with the process.
-- What else is long: two steps of about 270 ms in which a made town is put into the world, and the first moments of a new place.
+- **The game steps are still the open risk,** but nothing stops the game for long any more. A desktop processor is faster than this one; how much is not known.
+- **Clearing memory took 0.4 to 0.5 s at a time and now takes about 0.04 to 0.06 s,** 13 times in the 3 minutes. V8 goes through the 500 MB the game keeps in 1 ms tasks, each asking for the next, and ClearScript ran them until there were none. `V8Tasks.cs` puts itself where ClearScript's library takes a task from V8, keeps them all, and runs 1.5 to 5 ms of them after each step; V8 is also given 4 s for it, not half a second. V8's helper threads then do most of it, and what is left is its last stage, which can't be cut up.
+- **It leans on the insides of ClearScript's library** (its own names for its functions, all of them in the library's public list). It checks the layout first, and leaves everything alone if it is different: the pauses are back then, and nothing else changes. GitHub's check fails if that happens. Looked at with 7.5.1.1 (V8 14.7), Linux x86-64 only.
+- **A town going into the world took about 270 ms and now takes about 110 at most.** Which of its roads meet a neighbour's is worked out ahead in pieces, and its things are handed to the drawing over the next steps (`host/patches.mjs`).
+- **Before that:** more of the world is made in pieces, a town's signs, its far picture and its litter wait for a quiet moment, and at most one town or three squares are unloaded a step.
+- V8 is not taken apart at exit (it crashed there), and ends with the process.
+- What is still long: a town going in, the last stage of clearing memory on top of a step that was long already, and the first moments of a new place.
 - The same city: the world's fingerprint in Godot is the browser game's own (`15318171`).
 - 20,000 km from the start a town is made and drawn, and the car drives there. Two still pictures were looked at; nobody has looked for shaking while it moves.
 - Meshes are given back: at most 940 at once in the drive, and none asked for that isn't there.

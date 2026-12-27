@@ -68,11 +68,9 @@ public sealed class GameThread
     public void Start() { thread = new Thread(Run, 64 << 20) { IsBackground = true, Name = "game" }; thread.Start(); }
     public void Join() { Stop = true; thread?.Join(3000); }
 
-    // V8 clears its memory in hundreds of small tasks meant to run between other work. ClearScript runs each new task at once, so
-    // that all of them (some 300 ms on a slow machine) fall into one step. Nothing tried made them cheaper (docs/STAGE-0-DESIGN.md,
-    // section 8), so it is done less often: the memory in use may grow to 3.5 times what was left the last time, and the
-    // buffers count towards that and not towards a 64 MB limit of their own. PM_V8 tries other flags. ClearScript has no
-    // setting for it: this is V8's own function, under its name in the Linux library, and it has to come before V8 starts.
+    // How V8 clears its memory: in pieces between the steps (V8Tasks.cs), when twice what was left the last time is in use, the
+    // buffers counted in and not held to a 64 MB limit of their own. PM_V8 tries other flags, PM_SPREAD=0 leaves out the pieces.
+    // ClearScript has no setting for flags: this is V8's own function, under its name in the Linux library, and has to come before V8 starts.
     [DllImport("ClearScriptV8.linux-x64.so", EntryPoint = "_ZN2v82V818SetFlagsFromStringEPKc")] static extern void V8Flag([MarshalAs(UnmanagedType.LPUTF8Str)] string flag);
     static V8ScriptEngine engine;   // never taken apart: V8 crashes if that happens while it is clearing memory, and the game only ends with its process
 
@@ -82,7 +80,8 @@ public sealed class GameThread
         {
             System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;   // no long pauses of C#'s own
             var limits = new V8RuntimeConstraints { MaxNewSpaceSize = 64, MaxOldSpaceSize = 4096 };
-            try { foreach (var f in (System.Environment.GetEnvironmentVariable("PM_V8") ?? "--heap-growing-percent=250 --external-memory-accounted-in-global-limit").Split(' ', StringSplitOptions.RemoveEmptyEntries)) V8Flag(f); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { GD.PushWarning("V8's flag could not be set; expect long steps: " + e.Message); }
+            try { foreach (var f in (System.Environment.GetEnvironmentVariable("PM_V8") ?? "--heap-growing-percent=100 --external-memory-accounted-in-global-limit").Split(' ', StringSplitOptions.RemoveEmptyEntries)) V8Flag(f); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { GD.PushWarning("V8's flag could not be set; expect long steps: " + e.Message); }
+            string spread = System.Environment.GetEnvironmentVariable("PM_SPREAD") ?? "4000"; if (spread != "0") V8Tasks.Install(int.Parse(spread)); GD.Print($"clearing memory in pieces: {V8Tasks.State}");
             var js = engine = new V8ScriptEngine(limits, V8ScriptEngineFlags.AddPerformanceObject) { MaxRuntimeStackUsage = (UIntPtr)(48u << 20) };
             js.AddHostObject("host", new Host(this));
             js.Execute("game.js", File.ReadAllText(Path.Combine(data, "game.js")));
@@ -100,6 +99,7 @@ public sealed class GameThread
                 if (lx != 0 || ly != 0) api.look(lx, ly);
                 if (PadOn) lock (Lock) api.pad(true, ToJs(js, PadButtons), ToJs(js, PadAxes));
                 api.step(dt);
+                V8Tasks.Took = 0; double t1 = Now; if (V8Tasks.Waiting) api.clear(Math.Clamp(13 - (t1 - now) * 1000, 1.5, 5));   // more of it in a short step; never none: kept waiting for 50 ms, V8 finishes in the middle of a step, at twice the cost
                 Times.Enqueue((float)((Now - now) * 1000)); while (Times.Count > 20000) Times.TryDequeue(out _);
                 ulong use = js.GetRuntimeHeapInfo().UsedHeapSize; if (++n % 120 == 0) HeapBytes = (long)use;
                 double ms = (Now - now) * 1000; var h = at?.H;
@@ -107,7 +107,7 @@ public sealed class GameThread
                 {
                     var why = new (string, double)[] { ("making the world", h[50]), ("the rules", h[51]), ("ground", h[35]), ("props", h[36]), ("buildings", h[37]), ("trees", h[38]), ("layers", h[39]), ("vehicles", h[40]), ("lights", h[41]) };
                     Array.Sort(why, (p, q) => q.Item2.CompareTo(p.Item2)); bool cleared = used > use + (100u << 20);
-                    Longs.Enqueue($"{ms,5:F0} ms at {h[34]:F3}: {(cleared ? $"cleared {(used - use) >> 20} MB of memory, " : "")}{why[0].Item1} {why[0].Item2:F0}, {why[1].Item1} {why[1].Item2:F0}"); while (Longs.Count > 2000) Longs.TryDequeue(out _);
+                    Longs.Enqueue($"{ms,5:F0} ms at {h[34]:F3}: {(cleared ? $"cleared {(used - use) >> 20} MB of memory ({V8Tasks.Took:F0} ms; the step before it {(t1 - now) * 1000:F0}), " : "")}{why[0].Item1} {why[0].Item2:F0}, {why[1].Item1} {why[1].Item2:F0}"); while (Longs.Count > 2000) Longs.TryDequeue(out _);
                 }
                 used = use;
             }
@@ -123,6 +123,7 @@ public sealed class GameThread
         public string Seed => g.seed;
         public bool FarView => g.far;
         public void Log(string s) => GD.Print(s);
+        public void Clear(double ms) => V8Tasks.Run(ms);
         string At(string p) => Path.Combine(g.data, p.Replace("..", ""));
         public int Size(string p) { var f = new FileInfo(At(p)); return f.Exists ? (int)f.Length : -1; }
         public void Read(string p, ITypedArray<byte> into) { var b = File.ReadAllBytes(At(p)); into.Write(b, 0, (ulong)b.Length, 0); }

@@ -48,7 +48,10 @@ jobs:
         run: npm run check-world
         working-directory: host
       - name: The built game, played a little without a picture
-        run: timeout 300 build/port-meridian/port-meridian.x86_64 --headless -- --check
+        run: |
+          set -o pipefail
+          timeout 300 build/port-meridian/port-meridian.x86_64 --headless -- --check | tee check.log
+          grep -q "clearing memory in pieces: on" check.log   # (another ClearScript may be laid out differently: V8Tasks.cs)
       - uses: actions/upload-artifact@v4
         with:
           name: port-meridian-linux

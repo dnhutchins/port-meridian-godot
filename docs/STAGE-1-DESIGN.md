@@ -64,4 +64,4 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 
 1. **Which is the look to judge by first:** the gritty city or the neon? Assumed: the gritty city, as Free Roam has it.
 2. **The least powerful machine** it must run on? Decides how much of the above needs a cheaper version. Assumed until said otherwise: a GTX 1660 at 1920 by 1080, 60 frames a second, with the dear parts off.
-3. **Start?** It should wait for the F9 numbers and for how the coupe feels (stage 0's gate). The game still stops for up to half a second now and then on the cloud machine; if it does on the owner's too, that comes before the street.
+3. **Start?** It should wait for the F9 numbers and for how the coupe feels (stage 0's gate). The longest stop on the cloud machine is now about 0.14 s; if the owner still feels it, that comes before the street.

@@ -18,6 +18,7 @@ const API = {
     __pm.cam(p.x, p.y, W.terrainHeight(p.x, p.y) + 45, Math.atan2(n.y - p.y, n.x - p.x), -.04);
   },
   // to the town nearest to a place, with the car (it may be 20,000 km away)
+  clear(ms) { host.Clear(ms); },   // a little of V8's clearing of memory (V8Tasks.cs)
   goto(x, y) {
     const W = __pm.W, R = 60000, S = W.settlementsNear({ x: x - R, y: y - R, w: 2 * R, h: 2 * R }, 0).sort((a, b) => Math.hypot(a.cx - x, a.cy - y) - Math.hypot(b.cx - x, b.cy - y))[0], me = game.view.me, v = game.view.v;
     const [X, Y] = S ? [S.cx, S.cy] : [x, y]; me.x = X; me.y = Y; me.z = undefined; if (v) { v.x = X; v.y = Y; v.z = undefined; v.speed = v.vx = v.vy = 0; } return `${S?.name} at ${Math.round(X)}, ${Math.round(Y)}`;

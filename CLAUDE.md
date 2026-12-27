@@ -11,7 +11,7 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 ## Where it stands
 
 - Decided (2026-12-27): it becomes a desktop game, **Linux first**, and the browser and phone versions end; a repository of its own.
-- **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). It waits for the owner's F9 drive on the RTX 3080 Ti; its section 5 says what the numbers have to be. The game's long steps are the open risk: V8 clearing its memory still stops the game for up to half a second (section 8).
+- **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). It waits for the owner's F9 drive on the RTX 3080 Ti; its section 5 says what the numbers have to be. The game's long steps are the open risk: section 8 has what was done and what is left.
 - Stage 1, the street, is proposed in `docs/STAGE-1-DESIGN.md`; nothing of it is built or agreed.
 - `probes/city/` runs the browser game's client with no page and draws its city in Godot. It is evidence, not the start of the code.
 
@@ -34,7 +34,8 @@ GODOT=... ./build-linux.sh && build/port-meridian/port-meridian.x86_64 --headles
 ```
 
 - `--drive=180` is the F9 drive by itself; run nothing beside it. `--shots=folder` takes six pictures (slow without a graphics card).
-- The drive's report lists each game step over 40 ms and what it was doing. `PM_V8="--trace-gc"` (or any other V8 flags) replaces the game's own flags for V8 in `GameThread.cs`.
+- The drive's report lists each game step over 40 ms and what it was doing. `PM_V8="--trace-gc"` (or any other V8 flags) replaces the game's own flags for V8 in `GameThread.cs`; `PM_SPREAD=0` leaves out `V8Tasks.cs`.
+- **`V8Tasks.cs` depends on how ClearScript's library is laid out.** It checks that at the start and says "clearing memory in pieces: on", or why not; GitHub fails without it. Look at it with every new version of ClearScript.
 - GitHub does the first and the last two on every push, with the copied game's own tests, and keeps the Linux build ("port-meridian-linux" on the run's page).
 - A difference from the browser game's code is a named patch in `host/patches.mjs`, never an edit in `game/`.
 

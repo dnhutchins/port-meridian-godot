@@ -26,6 +26,9 @@ const PATCHES = [
   ['billboards, a road at a time', "    if(!r||!(r.kind==='avenue'||r.kind==='boulevard'||r.kind==='bypass'||r.kind==='highway'))continue;", 'yield;'],
   ['a town\'s far record, later', '    if(u.S&&!FAR_REC.has(u.key))keepFarRecord(', "    if(u.S&&!FAR_REC.has(u.key)&&!(u.layout?.airport?.w>0))__later(u,(function*(){keepFarRecord(farRecord(yield* farTownDataG(W,u,LOOK),performance.now()));})());else if(u.S&&!FAR_REC.has(u.key))keepFarRecord(", 1],
   ['the same, in pieces', "import { farTownData } from './far-data.js';", "import { farTownData, farTownDataG } from './far-data.js';", 1],
+  // a town's things are handed to the drawing one kind at a time, in the steps after it has come (signs before props: they say which way those face)
+  ['a town\'s things, later', "  treeUnit(kind,u);bldUnit(kind,u);propUnit(kind,u);\n  if(kind==='load'){", "  const slow=kind==='load'&&u.S;if(slow)__later(u,(function*(){treeUnit(kind,u);yield;bldUnit(kind,u);yield;addStreetDetail(u);yield;propUnit(kind,u);yield;addAmbientFor(u);})());else{treeUnit(kind,u);bldUnit(kind,u);propUnit(kind,u);}\n  if(kind==='load'){", 1],
+  ['the same, not twice', 'addStreetDetail(u);addLitterFor(u);addAmbientFor(u);', 'if(!slow)addStreetDetail(u);addLitterFor(u);if(!slow)addAmbientFor(u);', 1],
   ['litter of a town that has gone, later', 'removeStreetDetail(u);removeLitterFor(u);removeAmbientFor(u);', '__laterDrop(u);removeStreetDetail(u);removeAmbientFor(u);__later(null,removeLitterFor(u));', 1],
   ['the same, in pieces', 'function removeLitterFor(u){', 'function* removeLitterFor(u){', 1],
   ['the same, inside', 'for(const k of u.litterKeys||[])for(const G of[litterGrid,grimeGrid]){', 'yield;'],
@@ -61,7 +64,27 @@ function windFarm(i,j){`, 1],
   ['houses, one at a time', 'd+=Math.max(step,suburbStep)+rand()*(loc?45:90);', "if(sliceDue())yield 'organic';"],
   ['trees round a town, in pieces', "    const x=B.x+60+rand()*(B.w-120),y=B.y+60+rand()*(B.h-120),r=8+rand()*8;", "if(sliceDue())yield 'organic';"],
   // whether another unit's road is near: most points ask about the same few squares as the one before
-['roads that meet: the last answer kept', "for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++)if(foreign(hkey(cx,cy)))return true;return false;};", "if(c0===__a&&c1===__b&&r0===__c&&r1===__d)return __v;__a=c0;__b=c1;__c=r0;__d=r1;for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++)if(foreign(hkey(cx,cy)))return __v=true;return __v=false;};let __a,__b,__c,__d,__v;", 1],
+  // what putting a finished unit into the world needs, worked out ahead in pieces; it holds as long as no other unit has come or gone (__world)
+  ['into the world: what can be worked out ahead', 'function stepUnit(u){', `let __world=0;
+function* __ahead(u){
+  const ver=__world,H=GLOBAL.roadHash,near=new Map(),cells=[];let a,b,c,d,v;
+  const any=(x,y,rad)=>{const c0=Math.floor((x-rad)/HASH),c1=Math.floor((x+rad)/HASH),r0=Math.floor((y-rad)/HASH),r1=Math.floor((y+rad)/HASH);
+    if(c0===a&&c1===b&&r0===c&&r1===d)return v;a=c0;b=c1;c=r0;d=r1;for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++)if(H.has(hkey(cx,cy)))return v=true;return v=false;};
+  for(const r of roadPaths){if(r.foreign)continue;const l=[];for(let s=0;s<=r.len;s+=SAMPLE_STEP){const p=sampleRoad(r,s);if(any(p.x,p.y,11))l.push(s);}near.set(r,l);if(sliceDue())yield 'ahead';}
+  for(const[k,l]of roadHash){let j=0;for(const smp of l)if(!roadPaths[smp.ri].foreign){smp._u=u;l[j++]=smp;}l.length=j;if(!j)roadHash.delete(k);if(sliceDue())yield 'ahead';}
+  for(const q of buildings){for(let gx=Math.floor(q.x/BGRID);gx<=Math.floor((q.x+q.w)/BGRID);gx++)for(let gy=Math.floor(q.y/BGRID);gy<=Math.floor((q.y+q.h)/BGRID);gy++)cells.push(hkey(gx,gy));if(sliceDue())yield 'ahead';}
+  u.__ahead={ver,near,cells};
+}
+function* __every(len){for(let s=0;s<=len;s+=SAMPLE_STEP)yield s;}
+function stepUnit(u){`, 1],
+  ['the same, before the unit goes in', 'if(r.done){const c0=now();commitUnit(u);', 'if(r.done&&!u.__ahead){u.gen=__ahead(u);return;}if(r.done){const c0=now();commitUnit(u);__world++;u.__ahead=null;', 1],
+  ['the same, units that go', "  for(const u of us)for(const fn of unitListeners.slice())fn('unload',u);", '__world++;'],
+  ['the same: only the points with another unit\'s road near', "    for(let s=0;s<=r.len;s+=SAMPLE_STEP){const p=sampleRoad(r,s);if(!anyForeign(p.x,p.y,11))continue;", "    for(const s of u.__ahead.ver===__world?u.__ahead.near.get(r):__every(r.len)){const p=sampleRoad(r,s);if(!anyForeign(p.x,p.y,11))continue;", 1],
+  ['the same: buildings\' squares', "  for(const b of C.buildings)for(let gx=Math.floor(b.x/BGRID);gx<=Math.floor((b.x+b.w)/BGRID);gx++)for(let gy=Math.floor(b.y/BGRID);gy<=Math.floor((b.y+b.h)/BGRID);gy++)u.cells.b.push(hkey(gx,gy));", "  u.cells.b=u.__ahead.cells;", 1],
+  ['roads\' squares: a new one moves over whole, and is noted as only this unit\'s', "for(const[k,l]of C.roadHash){let d=null;for(const smp of l){if(map[smp.ri]<0)continue;smp.ri=map[smp.ri];smp._u=u;if(!d){d=roadHash.get(k);if(!d)roadHash.set(k,d=[]);u.cells.road.push(k);}d.push(smp);}}\n  linkUnit(u);", "const own=new Set();for(const[k,l]of C.roadHash){for(const smp of l)smp.ri=map[smp.ri];const d=roadHash.get(k);u.cells.road.push(k);if(d)for(const smp of l)d.push(smp);else{roadHash.set(k,l);own.add(k);}}\n  linkUnit(u,own);", 1],
+  ['the same, handed on', 'function linkUnit(u){', 'function linkUnit(u,own){', 1],
+  ['the same, asked instead of looking at every road in the square', "foreign=k=>{let v=fc.get(k);if(v===undefined){v=false;const a=roadHash.get(k);if(a)for(const o of a){const R=roadPaths[o.ri];if(R&&R.unit!==u){v=true;break;}}fc.set(k,v);}return v;};", "foreign=k=>roadHash.has(k)&&!own.has(k);", 1],
+  ['the same: most points ask about the same few squares as the one before', "for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++)if(foreign(hkey(cx,cy)))return true;return false;};", "if(c0===__a&&c1===__b&&r0===__c&&r1===__d)return __v;__a=c0;__b=c1;__c=r0;__d=r1;for(let cx=c0;cx<=c1;cx++)for(let cy=r0;cy<=r1;cy++)if(foreign(hkey(cx,cy)))return __v=true;return __v=false;};let __a,__b,__c,__d,__v;", 1],
   ['the expressway round a city: places for its junction, in pieces', 'const spots=[];for(let i=0;i<N;i+=5){', "if(sliceDue())yield 'ring';"],
   ['the same, places to land', "      for(let s=260;s<=o.len-260;s+=40){\n        const p=sampleRoad(o,s),far=", "      for(let s=260;s<=o.len-260;s+=40){if(sliceDue())yield 'ring';\n        const p=sampleRoad(o,s),far=", 1],
   ['the same, the first part of a way out', 'if(!p.J.lead)continue;if(++n>24)break;', "if(!p.J.lead){if(sliceDue())yield 'ring';continue;}if(++n>24)break;if(sliceDue())yield 'ring';", 1],
