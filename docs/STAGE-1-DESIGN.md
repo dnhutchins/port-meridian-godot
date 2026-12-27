@@ -86,7 +86,7 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - SDFGI needs every wall; the walls that face away from the camera, which the world's shader leaves out, are kept for it.
 - Low sun made waves of the road's bumps, which were made for a high one: they are flattened as it goes down.
 - **Found by the comparison:** a building's big entrance (doors, steps, canopy) isn't drawn in Godot; the browser draws it by hand when you are near (5-car, on the right). It belongs to step 3.
-- **Also missing:** the mountains on the horizon and the glow over a town seen from outside, both part of the browser's hand-drawn sky (8-air).
+- **Also missing:** big signs on roofs (2-street), the mountains on the horizon and the glow over a town seen from outside, both part of the browser's hand-drawn sky (8-air).
 - Windows, lamps, wet roads and falling rain are as they were in stage 0 (steps 3 to 5). In the night and rain pairs only the light is new.
 
 **Not checked:** how any of it looks or what it costs on a real graphics card; SDFGI while driving, where it may miss what arrives after it has looked.
