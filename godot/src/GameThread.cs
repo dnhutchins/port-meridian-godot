@@ -67,12 +67,20 @@ public sealed class GameThread
     public void Start() { thread = new Thread(Run, 64 << 20) { IsBackground = true, Name = "game" }; thread.Start(); }
     public void Join() { Stop = true; thread?.Join(3000); }
 
+    // V8 clears its memory in hundreds of small tasks meant to run between other work. ClearScript runs each new task at once, so
+    // that all of them (300 ms and more) fell into one step. Without the tasks V8 does it bit by bit as memory is used. ClearScript
+    // has no setting for it: this is V8's own function, under its name in the Linux library, and it has to come before V8 starts.
+    [DllImport("ClearScriptV8.linux-x64.so", EntryPoint = "_ZN2v82V818SetFlagsFromStringEPKc")] static extern void V8Flag([MarshalAs(UnmanagedType.LPUTF8Str)] string flag);
+    static V8ScriptEngine engine;   // never taken apart: V8 crashes if that happens while it is clearing memory, and the game only ends with its process
+
     void Run()
     {
         try
         {
+            System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;   // no long pauses of C#'s own
             var limits = new V8RuntimeConstraints { MaxNewSpaceSize = 64, MaxOldSpaceSize = 4096 };
-            using var js = new V8ScriptEngine(limits, V8ScriptEngineFlags.AddPerformanceObject) { MaxRuntimeStackUsage = (UIntPtr)(48u << 20) };
+            try { V8Flag("--no-incremental-marking-task"); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { GD.PushWarning("V8's flag could not be set; expect long steps: " + e.Message); }
+            var js = engine = new V8ScriptEngine(limits, V8ScriptEngineFlags.AddPerformanceObject) { MaxRuntimeStackUsage = (UIntPtr)(48u << 20) };
             js.AddHostObject("host", new Host(this));
             js.Execute("game.js", File.ReadAllText(Path.Combine(data, "game.js")));
             dynamic api = js.Script.__api;

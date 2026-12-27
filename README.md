@@ -2,6 +2,31 @@
 
 A planned move of [Port Meridian](https://github.com/dnhutchins/port-meridian), a procedurally generated open world with a cyberpunk blackout story, from the browser to a desktop game in Godot.
 
-![The starting city, made by the browser game's code and drawn by Godot](docs/pictures/probe-air.jpg)
+![Stage 0: the car park, the city from the air, a street by day and night](docs/pictures/stage-0.jpg)
 
-There is no game here yet, only the plan ([`docs/GODOT-PLAN.md`](docs/GODOT-PLAN.md)), the design of its first stage ([`docs/STAGE-0-DESIGN.md`](docs/STAGE-0-DESIGN.md)) and the probe that made this picture ([`probes/city`](probes/city)). To play Port Meridian today, use the browser game.
+So far this is **stage 0, the proof**: Free Roam in Godot, on Linux. The world, traffic, vehicles, day and night are there. People, sound, the HUD, map, menus, saves and the story aren't. To play the whole game today, use the browser game.
+
+## Run it
+
+Take **port-meridian-linux** from the newest green run on the [Actions page](https://github.com/dnhutchins/port-meridian-godot/actions), unpack it and start it. Nothing else has to be installed; it wants a graphics card with Vulkan.
+
+```bash
+unzip port-meridian-linux.zip && tar -xzf port-meridian-linux.tar.gz && ./port-meridian/port-meridian.x86_64
+```
+
+From a checkout, with Node 22, the .NET SDK 10 and Godot 4.8 (.NET):
+
+```bash
+GODOT=/path/to/godot ./run.sh
+```
+
+| Key | |
+| --- | --- |
+| W A S D, mouse, E, Space | as in the browser game; a gamepad works too |
+| F3 | frame and step times |
+| F9 | the test drive: 3 minutes by itself, then the numbers, also written to a file |
+| F10, F11, Esc | day or night, full screen, let the mouse go (again: quit) |
+
+Options go after `--`: `--far` (detail twice as far), `--seed=name`, `--fps`.
+
+The plan is [`docs/GODOT-PLAN.md`](docs/GODOT-PLAN.md); how this stage works and what was measured, [`docs/STAGE-0-DESIGN.md`](docs/STAGE-0-DESIGN.md).

@@ -110,6 +110,21 @@ If the frames fail, the reason is found before anything else is built. If only t
 
 **Measured** on a 4-core 2.1 GHz cloud machine without a graphics card. None of this says how fast the picture is.
 
-@@M@@
+| The whole F9 drive: 10 km in 3 minutes, normal detail, the packaged Linux build, no picture drawn | Measured | Limit |
+| --- | --- | --- |
+| A game step, middle | 12.9 ms | |
+| 99 game steps in 100 | **53.6 ms: fails** | 16.7 |
+| The longest game step | **474 ms: fails** | 50 |
+| Godot's own work a frame, 99 in 100 | 8.9 ms (nothing drawn, and held to 145 frames a second) | |
+| The longest frame | 31.7 ms (nothing drawn) | 33 |
+| Memory | 2.2 GB, of it the game's 1.0 GB | 4 GB |
+
+- **The game steps are the open risk.** A desktop processor is faster than this one, but how much is not known; the longest steps may fail there too. What is left of them is mostly the world being made ahead of you (a stage of a town's roads in one piece) and the first meshes of a new place.
+- **Clearing memory cost 300 ms at a time, about every 5 seconds, and no longer does.** V8 cuts that work into 1 ms tasks and ClearScript ran them all at once. `GameThread.cs` turns the tasks off with V8's own flag, which ClearScript has no setting for: **look at it again with every new version of ClearScript.** It comes at a price: V8 must not be taken apart at exit (it crashed there), so it is left to end with the process.
+- The same city: the world's fingerprint in Godot is the browser game's own (`15318171`).
+- 20,000 km from the start a town is made and drawn, and the car drives there. Two still pictures were looked at; nobody has looked for shaking while it moves.
+- Meshes are given back: at most 940 at once in the drive, and none asked for that isn't there.
+
+**Not checked by anyone yet:** a real graphics card, how it feels to drive, keys and gamepad by hand, `--far` in Godot, another Linux than this one (Ubuntu) and GitHub's.
 
 **Not there:** people (you too, on foot), the driver at the wheel, trains, insides, far towns, rain, sound, the HUD, map, menus and saves. The game starts anew each time.

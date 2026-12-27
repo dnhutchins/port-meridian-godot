@@ -31,10 +31,11 @@ async function profile(name, f) {
 }
 await profile('standing in the car', () => { timed(200); return 200; });
 if (process.argv.includes('short')) process.exit();
-console.log('F9:', A.drive(180)); A.step(1 / 60); const T = [], P = {}; let most = 0;
+console.log('F9:', A.drive(180)); A.step(1 / 60); const T = [], P = {}; let most = 0; const { PerformanceObserver } = await import('node:perf_hooks'), gcs = []; new PerformanceObserver(l => { for (const e of l.getEntries()) gcs.push([e.duration, e.detail.kind]); }).observe({ entryTypes: ['gc'] });
 const keys = ['ground', 'props', 'buildings', 'trees', 'layers', 'vehicles', 'lights'], worst = [];
 const LONG = process.argv.includes('long');
 await profile('driving', async () => { while (A.state().drive && (LONG || T.length < 2400)) { const t = performance.now(); A.step(1 / 60); const ms = performance.now() - t; T.push(ms); keys.forEach((k, i) => { P[k] = (P[k] || 0) + last.h[35 + i]; }); const R = A.state().perf; P.stream = (P.stream || 0) + R.stream; P.sim = (P.sim || 0) + R.sim; if (ms > 40) worst.push([ms, `stream ${R.stream.toFixed(0)} sim ${R.sim.toFixed(0)} ` + keys.map((k, i) => k + ' ' + last.h[35 + i].toFixed(0)).join(' '), last.h[34].toFixed(2)]); most = Math.max(most, live.size); if (T.length % 60 === 0) await turn(); } return T.length; });
 const n = T.length; console.log('driving, ms:', sum(T), '|', ['stream', 'sim', ...keys].map(k => k + ' ' + (P[k] / n).toFixed(1)).join(', ')); worst.sort((a, b) => b[0] - a[0]); console.log(worst.slice(0, 12).map(w => '  ' + w[0].toFixed(0) + ' ms at ' + w[2] + ': ' + w[1]).join('\n'));
+await turn(); console.log('clearing memory: times', gcs.length, 'longest', gcs.sort((a, b) => b[0] - a[0]).slice(0, 5).map(g => g[0].toFixed(0) + ' ms').join(' '));
 console.log('meshes now', live.size, 'most', most, 'freed', freed, 'unknown ids', unknown, 'lights', last.nl, 'todo', A.state().todo);
 if (unknown) process.exitCode = 1; process.exit();
