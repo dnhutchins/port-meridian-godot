@@ -89,4 +89,17 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - **Also missing:** big signs on roofs (2-street), the mountains on the horizon and the glow over a town seen from outside, both part of the browser's hand-drawn sky (8-air).
 - Windows, lamps, wet roads and falling rain are as they were in stage 0 (steps 3 to 5). In the night and rain pairs only the light is new.
 
-**Not checked:** how any of it looks or what it costs on a real graphics card; SDFGI while driving, where it may miss what arrives after it has looked.
+**The first look, on the owner's machine** (RTX 3080 Ti, 2026-12-27). The owner's four sheets, as read by Claude; **the owner's own verdict is still to come:**
+
+- `field` (SDFGI) is too dark by day: at noon the shaded street in 5-car is nearly black. At night it is the better one: lamps light the walls round them.
+- `screen` holds up by day; at night its walls away from the lamps are black.
+- In both, lit shop windows burn out at dusk and night (4-shops), and at dusk many panes look lit where the sun is only reflected (6-towers, 7-roof).
+- Litter that the browser shows at 1-crossing is missing from Godot's pictures; it was there in the cloud's. Not looked into.
+
+**The F9 drive with the new light** (1280 by 720, far, `screen`, held to 60 a second): 10,769 frames, middle 16.7 ms, 99 in 100 within 18.1, longest 29.2. 17 frames took over 20 ms and none over 33. Game steps: middle 8.7 ms, 99 in 100 within 25.5, longest 127, 7 over 50 ms.
+
+- **With the frame rate held to 60, "99 in 100 within 16.7 ms" can hardly be met:** frames spread a little to both sides of 16.7. Limits for the picture should be read from a drive with `--fps`.
+- **What the light costs is still not known:** the rate was held, and the window was small.
+- The 114 ms frame of the drive before didn't come back. Its cause is still unknown.
+
+**Not checked:** the cost at full size; SDFGI while driving, where it may miss what arrives after it has looked.
