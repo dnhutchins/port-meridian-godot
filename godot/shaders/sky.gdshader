@@ -24,7 +24,7 @@ void sky() {
   float y = EYEDIR.y;
   if (AT_QUARTER_RES_PASS) { vec4 q = clouds(EYEDIR); COLOR = q.rgb; ALPHA = q.a; }
   else {
-    vec3 H = pow(hor, vec3(2.2)) * bright, T = pow(top, vec3(2.2)) * bright; T *= mix(vec3(1.0), vec3(0.84, 0.94, 1.08), day * (1.0 - cloud)); vec2 to_sun = normalize(sun_dir.xz + 1e-4), at = normalize(EYEDIR.xz + 1e-5); float toward = dot(to_sun, at), d = dot(EYEDIR, sun_dir), up = max(y, 0.0);
+    vec3 H = pow(hor, vec3(2.2)) * bright, T = pow(top, vec3(2.2)) * bright; T *= mix(vec3(1.0), vec3(0.66, 0.90, 1.18), day * (1.0 - cloud)); vec2 to_sun = normalize(sun_dir.xz + 1e-4), at = normalize(EYEDIR.xz + 1e-5); float toward = dot(to_sun, at), d = dot(EYEDIR, sun_dir), up = max(y, 0.0);
     H = mix(H, mix(vec3(0.17, 0.2, 0.32) * bright * 0.7, H * vec3(1.25, 1.0, 0.8), smoothstep(-0.9, 0.9, toward)), dusk * 0.8);
     vec3 c = mix(H, T, 1.0 - exp(-up * 4.2)) ; c = mix(c, c * 0.86, smoothstep(0.3, 1.0, up));
     float seen = (1.0 - cloud * 0.95) * smoothstep(-0.07, 0.03, sun_dir.y);

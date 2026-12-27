@@ -116,7 +116,7 @@ void fragment() {
   }
   if (mat == 1) gloss = 0.93; else if (mat == 3) gloss = 0.95; else if (mat == 4) gloss = max(gloss, 0.55);
   NORMAL = N; ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * (1.0 - 0.8 * ev); ROUGHNESS = clamp(1.0 - gloss * 0.92, 0.06, 1.0); METALLIC = mat == 4 ? 0.5 : 0.0; SPECULAR = mix(0.25, 0.7, gloss); AO = cav; AO_LIGHT_AFFECT = 0.3;
-  EMISSION = pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.95 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * 1.3 + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz);
+  EMISSION = pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.6 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * 1.3 + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz);
 #ifdef TRANS
   ALPHA = COLOR.a;
 #endif
