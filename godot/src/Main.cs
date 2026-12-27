@@ -163,7 +163,9 @@ public partial class Main : Node3D
             var s = $"Port Meridian, stage 0: the test drive\n{DateTime.Now:yyyy-MM-dd HH:mm}   {RenderingServer.GetVideoAdapterName()}   {OS.GetProcessorName()}   {size.X} x {size.Y}   detail {(m.game.View > 1 ? "far" : "normal")}\n{way}\n\n"
                 + $"frames {f.Count}, {1000 / f.Average():F0} a second\nframe ms: middle {At(f, .5):F1}, 99 in 100 {At(f, .99):F1}, longest {At(f, 1):F1}\nstep ms:  middle {At(g, .5):F1}, 99 in 100 {At(g, .99):F1}, longest {At(g, 1):F1}\nmemory: the game's {Heap / 1048576:F0} MB, all {All / 1048576:F0} MB\n\n"
                 + $"99 frames in 100 within 16.7 ms: {mark(ok(At(f, .99), 16.9))}\nno frame over 33 ms: {mark(ok(At(f, 1), 33.4))}\n99 steps in 100 within 16.7 ms: {mark(ok(At(g, .99), 16.7))}\nno step over 50 ms: {mark(ok(At(g, 1), 50))}\nunder 4 GB in all: {mark(All < 4L << 30)}\n";
-            string dir = ProjectSettings.GlobalizePath("user://"), name = $"drive-{DateTime.Now:yyyyMMdd-HHmmss}"; File.WriteAllText(Path.Combine(dir, name + ".txt"), s); File.WriteAllText(Path.Combine(dir, name + ".csv"), csv.ToString()); return s + "\nwritten to " + Path.Combine(dir, name + ".txt");
+            var longs = m.game.Longs.ToArray().OrderDescending().ToList(); int over = G.Count(v => v > 50);
+            string more = $"\nsteps over 50 ms: {over}. Those over 40 ms, how far along the way and what they were doing:\n" + string.Join("\n", longs) + "\n";
+            string dir = ProjectSettings.GlobalizePath("user://"), name = $"drive-{DateTime.Now:yyyyMMdd-HHmmss}"; File.WriteAllText(Path.Combine(dir, name + ".txt"), s + more); File.WriteAllText(Path.Combine(dir, name + ".csv"), csv.ToString()); return s + "\nwritten to " + Path.Combine(dir, name + ".txt");
         }
     }
     Log log; string way = "";
@@ -173,7 +175,7 @@ public partial class Main : Node3D
         if (steps[^1].H[28] < 0) { game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await Wait(2); }   // on foot: into the car beside you
         var said = new System.Threading.Tasks.TaskCompletionSource<string>(); game.Asks.Enqueue(a => { try { said.SetResult((string)a.drive(seconds)); } catch (Exception e) { said.SetResult(e.Message); } });
         while (!said.Task.IsCompleted) await Next(); way = said.Task.Result; Say(way); if (!way.Contains("km in")) return null;
-        await Wait(.5); game.Times.Clear(); log = new Log(); while (steps[^1].H[34] >= 0) { while (game.Times.TryDequeue(out var ms)) log.G.Add(ms); await Next(); }
+        await Wait(.5); game.Times.Clear(); game.Longs.Clear(); log = new Log(); while (steps[^1].H[34] >= 0) { while (game.Times.TryDequeue(out var ms)) log.G.Add(ms); await Next(); }
         var s = log.End(this, way); log = null; GD.Print(s); Say(s); noteUntil = GameThread.Now + 60; return s;
     }
     async void StartDrive(double seconds) => await StartDriveAsync(seconds);

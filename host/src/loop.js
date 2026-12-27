@@ -34,7 +34,7 @@ const API = {
     put(V.v ? Math.abs(V.v.speed || 0) : -1, V.me.x, V.me.y, game.todo, out.held, out.made, game.drive ? game.drive.t / game.drive.T : -1);   // 28..34
     put(game.part.ground, game.part.props, game.part.buildings, game.part.trees, game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
     put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
-    put(...e.light, V.sun.amb, V.sun.dif);                                                                                             // 45..49
+    put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim);                                                                                             // 45..49, 50 51 ms of making the world and of the rules
     let n = 0; const near = V.lights.length > 48 ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
     for (const l of near) { if (n >= 48) break; const o = n++ * LIGHT_FLOATS, k = l.cone; lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r, l.g, l.b, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
     host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS);

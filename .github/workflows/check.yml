@@ -44,6 +44,9 @@ jobs:
           rm godot.zip templates.zip
           echo "GODOT=$(ls "$RUNNER_TEMP"/godot/*/Godot*.x86_64)" >> "$GITHUB_ENV"
       - run: ./build-linux.sh
+      - name: The patched game makes the same world
+        run: npm run check-world
+        working-directory: host
       - name: The built game, played a little without a picture
         run: timeout 300 build/port-meridian/port-meridian.x86_64 --headless -- --check
       - uses: actions/upload-artifact@v4

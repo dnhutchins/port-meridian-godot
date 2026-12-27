@@ -48,6 +48,7 @@ public sealed class GameThread
     public readonly ConcurrentQueue<Step> Spare = new();
     public readonly ConcurrentQueue<Action<dynamic>> Asks = new();   // from Godot's thread, done before the next step
     public readonly ConcurrentQueue<float> Times = new();            // ms of each step, for the readout
+    public readonly ConcurrentQueue<string> Longs = new();           // steps over 40 ms and what they were doing, for the drive's report
     public volatile bool Running, Stop, Failed;
     public volatile string Status = "starting";
     public (int size, int layers, byte[] color, byte[] mat) Textures;
@@ -68,8 +69,10 @@ public sealed class GameThread
     public void Join() { Stop = true; thread?.Join(3000); }
 
     // V8 clears its memory in hundreds of small tasks meant to run between other work. ClearScript runs each new task at once, so
-    // that all of them (300 ms and more) fell into one step. Without the tasks V8 does it bit by bit as memory is used. ClearScript
-    // has no setting for it: this is V8's own function, under its name in the Linux library, and it has to come before V8 starts.
+    // that all of them (some 300 ms on a slow machine) fall into one step. Nothing tried made them cheaper (docs/STAGE-0-DESIGN.md,
+    // section 8), so it is done less often: the memory in use may grow to 3.5 times what was left the last time, and the
+    // buffers count towards that and not towards a 64 MB limit of their own. PM_V8 tries other flags. ClearScript has no
+    // setting for it: this is V8's own function, under its name in the Linux library, and it has to come before V8 starts.
     [DllImport("ClearScriptV8.linux-x64.so", EntryPoint = "_ZN2v82V818SetFlagsFromStringEPKc")] static extern void V8Flag([MarshalAs(UnmanagedType.LPUTF8Str)] string flag);
     static V8ScriptEngine engine;   // never taken apart: V8 crashes if that happens while it is clearing memory, and the game only ends with its process
 
@@ -79,13 +82,13 @@ public sealed class GameThread
         {
             System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;   // no long pauses of C#'s own
             var limits = new V8RuntimeConstraints { MaxNewSpaceSize = 64, MaxOldSpaceSize = 4096 };
-            try { V8Flag("--no-incremental-marking-task"); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { GD.PushWarning("V8's flag could not be set; expect long steps: " + e.Message); }
+            try { foreach (var f in (System.Environment.GetEnvironmentVariable("PM_V8") ?? "--heap-growing-percent=250 --external-memory-accounted-in-global-limit").Split(' ', StringSplitOptions.RemoveEmptyEntries)) V8Flag(f); } catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { GD.PushWarning("V8's flag could not be set; expect long steps: " + e.Message); }
             var js = engine = new V8ScriptEngine(limits, V8ScriptEngineFlags.AddPerformanceObject) { MaxRuntimeStackUsage = (UIntPtr)(48u << 20) };
             js.AddHostObject("host", new Host(this));
             js.Execute("game.js", File.ReadAllText(Path.Combine(data, "game.js")));
             dynamic api = js.Script.__api;
             Status = "building the city"; api.start(); Status = "running"; Running = true;
-            double last = Now - 1 / 60.0; int n = 0;
+            double last = Now - 1 / 60.0; int n = 0; ulong used = 0;
             while (!Stop)
             {
                 double now = Now, wait = last + 1 / 60.0 - now;
@@ -98,13 +101,21 @@ public sealed class GameThread
                 if (PadOn) lock (Lock) api.pad(true, ToJs(js, PadButtons), ToJs(js, PadAxes));
                 api.step(dt);
                 Times.Enqueue((float)((Now - now) * 1000)); while (Times.Count > 20000) Times.TryDequeue(out _);
-                if (++n % 120 == 0) HeapBytes = (long)js.GetRuntimeHeapInfo().UsedHeapSize;
+                ulong use = js.GetRuntimeHeapInfo().UsedHeapSize; if (++n % 120 == 0) HeapBytes = (long)use;
+                double ms = (Now - now) * 1000; var h = at?.H;
+                if (ms > 40 && h != null)
+                {
+                    var why = new (string, double)[] { ("making the world", h[50]), ("the rules", h[51]), ("ground", h[35]), ("props", h[36]), ("buildings", h[37]), ("trees", h[38]), ("layers", h[39]), ("vehicles", h[40]), ("lights", h[41]) };
+                    Array.Sort(why, (p, q) => q.Item2.CompareTo(p.Item2)); bool cleared = used > use + (100u << 20);
+                    Longs.Enqueue($"{ms,5:F0} ms at {h[34]:F3}: {(cleared ? $"cleared {(used - use) >> 20} MB of memory, " : "")}{why[0].Item1} {why[0].Item2:F0}, {why[1].Item1} {why[1].Item2:F0}"); while (Longs.Count > 2000) Longs.TryDequeue(out _);
+                }
+                used = use;
             }
         }
         catch (Exception e) { Failed = true; Status = "stopped: " + (e is ScriptEngineException s ? s.ErrorDetails : e.ToString()); GD.PushError(Status); }
     }
     static object ToJs(V8ScriptEngine js, double[] a) { dynamic r = js.Evaluate("[]"); foreach (var v in a) r.push(v); return r; }
-    double stamp;
+    double stamp; Step at;
 
     /// What the JavaScript calls (`host`).
     public sealed class Host(GameThread g)
@@ -143,7 +154,7 @@ public sealed class GameThread
             s.Draws = Fit(s.Draws, nd); if (nd > 0) d.Read(0, (ulong)nd, s.Draws, 0); s.Nd = nd;
             s.Groups = Fit(s.Groups, ng); if (ng > 0) gr.Read(0, (ulong)ng, s.Groups, 0); s.Ng = ng;
             s.Lights = Fit(s.Lights, nl); if (nl > 0) l.Read(0, (ulong)nl, s.Lights, 0); s.Nl = nl;
-            s.Ops = g.OpCount; s.Time = g.stamp; g.Steps.Enqueue(s);
+            s.Ops = g.OpCount; s.Time = g.stamp; g.at = s; g.Steps.Enqueue(s);
         }
     }
 }

@@ -1,6 +1,11 @@
 // Put into game.js, inside start(), by build.mjs: the frame without a canvas. It asks the game's own functions what stands
 // where, all round, and leaves the seeing to Godot.
 var __all;
+// work put off (build.mjs says which): a couple of milliseconds a step, a unit at a time, in the order the units came
+var __laterQ;
+function __later(u, g) { (__laterQ ||= []).push([u, g]); }
+function __laterDrop(u) { if (__laterQ) __laterQ = __laterQ.filter(j => j[0] !== u); }
+function __laterWork(ms) { const until = performance.now() + ms; while (__laterQ?.length && performance.now() < until) if (__laterQ[0][1].next().done) __laterQ.shift(); }
 function __wholePoly(points, tex, su, sv, ou, ov) {
   const c = activeCamera, n = points.length; if (PJ_A.length < n) pjGrow(PJ_A, n);
   const p0 = points[0], shU = tex ? uvShift(tex, (p0.u ?? p0.x) * su + ou) : 0, shV = tex ? uvShift(tex, (p0.v ?? p0.y) * sv + ov) : 0;
@@ -65,7 +70,7 @@ function __render() {
   __timed('props', () => propFrame(c));
   __timed('buildings', () => drawBuildingChunks(c, env.night > .3 && gridK > .5, performance.now()));
   __timed('trees', () => __trees(c));
-  __timed('layers', () => __layerFrame(c));
+  __timed('layers', () => { __laterWork(2); __layerFrame(c); });
   __all = false;
   __timed('vehicles', () => {
     const night = env.night > .3;
