@@ -23,7 +23,7 @@ function element(id = '', tag = '') {
     addEventListener(t, f) { (on[t] ||= []).push(f); }, appendChild: c => (kids.push(c), c), append: (...c) => { kids.push(...c); }, insertBefore: c => c,
     getAttribute: () => null, hasAttribute: () => false, querySelector: () => element(), querySelectorAll: () => [], contains: () => false, closest: () => null,
     click() { for (const f of on.click || []) f({ preventDefault: nothing, stopPropagation: nothing, target: el }); },
-    getContext: () => ctx ||= canvas2d(), getBoundingClientRect: () => ({ left: 0, top: 0, width: g.innerWidth, height: g.innerHeight, right: g.innerWidth, bottom: g.innerHeight }), toDataURL: () => ''
+    getContext: t => t === 'webgl2' ? card : ctx ||= canvas2d(), getBoundingClientRect: () => ({ left: 0, top: 0, width: g.innerWidth, height: g.innerHeight, right: g.innerWidth, bottom: g.innerHeight }), toDataURL: () => ''
   };
   for (const k of ['removeEventListener', 'prepend', 'before', 'after', 'insertAdjacentHTML', 'insertAdjacentElement', 'remove', 'replaceChildren', 'setAttribute', 'removeAttribute', 'focus', 'blur', 'scrollIntoView', 'play', 'pause', 'load']) el[k] = nothing;
   return el;
@@ -31,7 +31,8 @@ function element(id = '', tag = '') {
 const byId = new Map(), $ = id => { if (!byId.has(id)) byId.set(id, element(id)); return byId.get(id); };
 const kept = new Map();
 g.localStorage = { getItem: k => kept.has(k) ? kept.get(k) : null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: k => { kept.delete(k); }, key: i => [...kept.keys()][i], get length() { return kept.size; } };
-if (host.FarView) kept.set('pm.view.v25', '"far"'); else kept.set('pm.view.v25', '"normal"');
+if (host.View) kept.set('pm.view.v25', JSON.stringify(host.View));   // asked for; otherwise the game decides by the graphics card's name (reach.js)
+const card = { getExtension: () => null, getParameter: () => host.Card, RENDERER: 1 };
 g.location = { hash: '#seed=' + host.Seed + '&game=free-roam', search: '', href: 'http://game/', origin: 'http://game', reload: nothing };
 g.history = { replaceState: nothing };
 
@@ -45,7 +46,20 @@ g.window = g; g.innerWidth = 1280; g.innerHeight = 720; g.devicePixelRatio = 1; 
 g.matchMedia = () => ({ matches: false, addEventListener: nothing, addListener: nothing });
 g.requestAnimationFrame = () => 0; g.cancelAnimationFrame = nothing; g.screen = { width: 1280, height: 720 };
 g.getComputedStyle = () => ({ getPropertyValue: () => '#55d7d6' });
-g.Worker = undefined; g.Audio = g.Image = function () { return element(); };
+// the game's far worker (far-worker.js): a second engine beside this one. What it says comes as text, a town in many small
+// pieces, and is taken in for a moment each step
+let worker = null, town = null; if (!g.URL) g.URL = class { constructor(u) { this.href = String(u); } };
+g.Worker = class { constructor() { worker = this; host.WorkerStart(); } postMessage(m) { host.WorkerPost(JSON.stringify(m)); } };
+export function hearWorkers(ms) {
+  if (!worker) return; const until = performance.now() + ms;
+  while (performance.now() < until) {
+    const s = host.WorkerTake(); if (!s) return; const m = JSON.parse(s);
+    if (m.t === 'part') { town.data.buildings.push(...m.b); continue; }
+    if (m.t === 'town') { town = m; const d = m.data; d.buildings = []; d.lamps = new Float32Array(d.lamps); for (const r of d.roads) r.pts = new Float32Array(r.pts); continue; }
+    worker.onmessage({ data: m.t === 'whole' ? town : m }); if (m.t === 'whole') { town = null; return; }
+  }
+}
+g.Audio = g.Image = function () { return element(); };
 
 // timers, run between steps
 let timers = [], timerId = 0;

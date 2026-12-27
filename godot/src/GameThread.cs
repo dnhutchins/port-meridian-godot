@@ -16,9 +16,9 @@ namespace PortMeridian;
 public sealed class Step
 {
     public double[] H = new double[56];
-    public float[] Meshes = [], Draws = [], Lights = [];
+    public float[] Meshes = [], Draws = [], Lights = [], Solid = [], Clear = [];     // the last two: triangles that are new every step
     public int[] Groups = [];
-    public int Nm, Nd, Ng, Nl, Ops;
+    public int Nm, Nd, Ng, Nl, Ns, Nc, Ops;
     public double Time;     // when the step began, on Clock
     public double Ox => H[1];
     public double Oy => H[2];
@@ -27,19 +27,19 @@ public sealed class Step
 /// A mesh to be made or taken away. They are done in the order the game asked for them.
 public sealed class Op
 {
-    public int Id, Kind;            // Kind: 0 ground, 1 buildings, 2 props, 3 a layer, 9 trees, -1 take away, 100 a model, 101 a part of one
+    public int Id, Kind;            // Kind: 0 ground, 1 buildings, 2 props, 3 a layer, 9 trees, 10 a far town's blocks, 11 its lamps, -1 take away, 100 a model, 101 a part of one
     public double Ox, Oy;
     public Task<Built> Work;
-    public int Model, First, Count;
+    public int Model, First, Count, Shape;
 }
 
-public sealed class Built { public Godot.Collections.Array Opaque, Trans; public float[] Trees; public int[] TreeCounts; public ModelData Model; public int Triangles; }
+public sealed class Built { public Godot.Collections.Array Opaque, Trans; public float[] Trees; public int[] TreeCounts; public ModelData Model; public int Triangles; public float[] Rows; public Aabb Box; }
 public sealed class ModelData { public byte[] V; public int[] I; }
 
 /// The game itself: the browser version's JavaScript in V8, on a thread of its own, 60 steps a second.
 public sealed class GameThread
 {
-    public const int DrawFloats = 22, MeshFloats = 5, LightFloats = 14;
+    public const int DrawFloats = 22, MeshFloats = 5, LightFloats = 14, LooseFloats = 20;
     public static readonly Stopwatch Clock = Stopwatch.StartNew();
     public static double Now => Clock.Elapsed.TotalSeconds;
 
@@ -63,10 +63,11 @@ public sealed class GameThread
     public bool PadOn;
     public readonly double[] PadButtons = new double[17], PadAxes = new double[4];
 
-    readonly string data, seed; readonly bool far; Thread thread;
-    public GameThread(string data, string seed, bool far) { this.data = data; this.seed = seed; this.far = far; }
+    public readonly Godot.Collections.Array[] Shapes = new Godot.Collections.Array[5];
+    readonly string data, seed, view, card; readonly int lights; Thread thread; FarWorker towns;
+    public GameThread(string data, string seed, string view, string card, int lights) { this.data = data; this.seed = seed; this.view = view; this.card = card; this.lights = lights; }
     public void Start() { thread = new Thread(Run, 64 << 20) { IsBackground = true, Name = "game" }; thread.Start(); }
-    public void Join() { Stop = true; thread?.Join(3000); }
+    public void Join() { Stop = true; thread?.Join(3000); towns?.End(); }
 
     // How V8 clears its memory: in pieces between the steps (V8Tasks.cs), when twice what was left the last time is in use, the
     // buffers counted in and not held to a 64 MB limit of their own. PM_V8 tries other flags, PM_SPREAD=0 leaves out the pieces.
@@ -105,7 +106,7 @@ public sealed class GameThread
                 double ms = (Now - now) * 1000; var h = at?.H;
                 if (ms > 40 && h != null)
                 {
-                    var why = new (string, double)[] { ("making the world", h[50]), ("the rules", h[51]), ("ground", h[35]), ("props", h[36]), ("buildings", h[37]), ("trees", h[38]), ("layers", h[39]), ("vehicles", h[40]), ("lights", h[41]) };
+                    var why = new (string, double)[] { ("making the world", h[50]), ("the rules", h[51]), ("ground", h[35]), ("props", h[36]), ("buildings", h[37]), ("trees", h[38]), ("layers", h[39]), ("vehicles", h[40]), ("lights", h[41]), ("far towns", h[53]) };
                     Array.Sort(why, (p, q) => q.Item2.CompareTo(p.Item2)); bool cleared = used > use + (100u << 20);
                     Longs.Enqueue($"{ms,5:F0} ms at {h[34]:F3}: {(cleared ? $"cleared {(used - use) >> 20} MB of memory ({V8Tasks.Took:F0} ms; the step before it {(t1 - now) * 1000:F0}), " : "")}{why[0].Item1} {why[0].Item2:F0}, {why[1].Item1} {why[1].Item2:F0}"); while (Longs.Count > 2000) Longs.TryDequeue(out _);
                 }
@@ -121,7 +122,12 @@ public sealed class GameThread
     public sealed class Host(GameThread g)
     {
         public string Seed => g.seed;
-        public bool FarView => g.far;
+        public string View => g.view;       // "far", "normal", or nothing: the game decides by the card's name
+        public string Card => g.card;
+        public int FarLights => g.lights;
+        public void WorkerStart() => g.towns = new FarWorker(Path.Combine(g.data, "far-worker.js"));
+        public void WorkerPost(string s) => g.towns.In.Add(s);
+        public string WorkerTake() => g.towns.Out.TryDequeue(out var s) ? s : null;
         public void Log(string s) => GD.Print(s);
         public void Clear(double ms) => V8Tasks.Run(ms);
         string At(string p) => Path.Combine(g.data, p.Replace("..", ""));
@@ -143,11 +149,13 @@ public sealed class GameThread
             Add(new Op { Id = id, Kind = kind, Ox = ox, Oy = oy, Work = Task.Run(() => MeshData.World(v, i, nv, opaque, kind is 1 or 2)) });
         }
         public void Trees(int id, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); Add(new Op { Id = id, Kind = 9, Ox = x, Oy = y, Work = Task.Run(() => MeshData.Trees(b, n)) }); }
+        public void Shape(int k, int nv, ITypedArray<byte> v, int ni, ITypedArray<byte> idx) => g.Shapes[k] = MeshData.Shape(v.ToArray(), nv, Indices(idx, ni, false));
+        public void Far(int id, int shape, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); Add(new Op { Id = id, Kind = shape == 4 ? 11 : 10, Shape = shape, Count = n, Ox = x, Oy = y, Work = Task.Run(() => shape == 4 ? MeshData.FarLamps(b, n) : MeshData.FarBlocks(b, n)) }); }
         public void Free(int id) => Add(new Op { Id = id, Kind = -1 });
         public void Model(int id, int nv, int ni, bool wide, ITypedArray<byte> v, ITypedArray<byte> idx) => Add(new Op { Id = id, Kind = 100, Work = Task.FromResult(new Built { Model = new ModelData { V = v.ToArray(), I = Indices(idx, ni, wide) } }) });
         public void Prim(int id, int model, int first, int count) => Add(new Op { Id = id, Kind = 101, Model = model, First = first, Count = count });
         static T[] Fit<T>(T[] a, int n) => a.Length >= n ? a : new T[Math.Max(n, a.Length * 2)];
-        public void Frame(ITypedArray<double> h, int nh, ITypedArray<float> m, int nm, ITypedArray<float> d, int nd, ITypedArray<int> gr, int ng, ITypedArray<float> l, int nl)
+        public void Frame(ITypedArray<double> h, int nh, ITypedArray<float> m, int nm, ITypedArray<float> d, int nd, ITypedArray<int> gr, int ng, ITypedArray<float> l, int nl, ITypedArray<float> so, int ns, ITypedArray<float> cl, int nc)
         {
             if (!g.Spare.TryDequeue(out var s)) s = new Step();
             h.Read(0, (ulong)nh, s.H, 0);
@@ -155,6 +163,7 @@ public sealed class GameThread
             s.Draws = Fit(s.Draws, nd); if (nd > 0) d.Read(0, (ulong)nd, s.Draws, 0); s.Nd = nd;
             s.Groups = Fit(s.Groups, ng); if (ng > 0) gr.Read(0, (ulong)ng, s.Groups, 0); s.Ng = ng;
             s.Lights = Fit(s.Lights, nl); if (nl > 0) l.Read(0, (ulong)nl, s.Lights, 0); s.Nl = nl;
+            s.Solid = Fit(s.Solid, ns); if (ns > 0) so.Read(0, (ulong)ns, s.Solid, 0); s.Ns = ns; s.Clear = Fit(s.Clear, nc); if (nc > 0) cl.Read(0, (ulong)nc, s.Clear, 0); s.Nc = nc;
             s.Ops = g.OpCount; s.Time = g.stamp; g.at = s; g.Steps.Enqueue(s);
         }
     }

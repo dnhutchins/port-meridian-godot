@@ -27,6 +27,6 @@ GODOT=/path/to/godot ./run.sh
 | F9 | the test drive: 3 minutes by itself, then the numbers, also written to a file |
 | F10, F11, Esc | day or night, full screen, let the mouse go (again: quit) |
 
-Options go after `--`: `--far` (detail twice as far), `--seed=name`, `--fps`.
+Options go after `--`: `--far` or `--normal` (the view distance; without either the game chooses by your graphics card), `--seed=name`, `--fps`.
 
 The plan is [`docs/GODOT-PLAN.md`](docs/GODOT-PLAN.md); how this stage works and what was measured, [`docs/STAGE-0-DESIGN.md`](docs/STAGE-0-DESIGN.md).

@@ -93,11 +93,11 @@ If the frames fail, the reason is found before anything else is built. If only t
 
 | Where | What |
 | --- | --- |
-| `game/` | the browser game's v25.12, untouched; `host/check-copy.mjs` compares every file with `host/copy.txt` |
+| `game/` | the browser game's v25.16 (`947fa48`; v25.12 until 2026-12-27), untouched; `host/check-copy.mjs` compares every file with `host/copy.txt` |
 | `host/build.mjs`, `patches.mjs` | bundles it; the named patches are the only differences, made on the way through. `check-world.mjs` proves they leave the world as it was |
 | `host/src/` | `page.js` the page stand-in, `renderer.js` the renderer's, `frame.js` the frame without a canvas and the F9 drive, `loop.js` a step |
-| `godot/src/` | `GameThread.cs` V8 and its thread, `V8Tasks.cs` V8's clearing of memory between the steps, `MeshData.cs` bytes to meshes, `World.cs` what is drawn, `Main.cs` camera, light, input, readout |
-| `godot/shaders/` | the world, the vehicles, the sky |
+| `godot/src/` | `GameThread.cs` V8 and its thread, `FarWorker.cs` the second V8 that makes the far towns, `V8Tasks.cs` V8's clearing of memory between the steps, `MeshData.cs` bytes to meshes, `World.cs` what is drawn, `Main.cs` camera, light, input, readout |
+| `godot/shaders/` | the world and the far towns, far lamps, what is new each step, the vehicles, the sky |
 
 **Different from the plan above**
 
@@ -106,20 +106,23 @@ If the frames fail, the reason is found before anything else is built. If only t
 - **Vehicles** are one MultiMesh for each kind of part, not a node each.
 - **Trees** are simple solid ones of Godot's own at every distance.
 - **The meshes' order matters:** they are made and freed strictly in the order the game asks, and a step's list of what shows counts only when all before it is in. Otherwise a chunk that changes its detail would blink.
+- **Far towns are in after all** (with v25.16, whose clearer air would have shown them missing): blocks, streets, lamps, lit crowns and warning lights, from the game's own far records. Its far worker runs in a second V8 on a thread of its own and sends a town as text in small pieces.
+- **Fire, explosions, smoke, skid marks, the lamps of far cars, airport lights and a car's underside** are the triangles the browser draws by hand, handed over each step. Walls of the screen door are kept, so near and far give way to each other as in the browser.
+- **At VIEW DISTANCE: FAR** Godot lights the street with the nearest 128 lamps; the browser has up to 240, and painted pools of light beyond them. Smokestacks' far plumes and the glow over towns aren't drawn.
 - **The mouse** goes through the game, as planned (item 7).
 
 **Measured** on a 4-core 2.1 GHz cloud machine without a graphics card. None of this says how fast the picture is.
 
-| The whole F9 drive: 10 km in 3 minutes, normal detail, the packaged Linux build, no picture drawn | First build | Long steps cut up | **Pauses fixed (now)** | Limit |
-| --- | --- | --- | --- | --- |
-| A game step, middle | 12.9 ms | 12.3 ms | 12.0 ms | |
-| 99 game steps in 100 | 53.6 ms | 32.5 ms | **35.7 ms: fails** | 16.7 |
-| The longest game step | 474 ms | 524 ms | **142 ms: fails** | 50 |
-| Game steps over 50 ms | 101 | 20 | **34: fails** | 0 |
-| Game steps over 200 ms | not noted | 8 | 0 | 0 |
-| Godot's own work a frame, 99 in 100 (nothing drawn, held to 145 frames a second) | 8.9 ms | 8.2 ms | 8.4 ms | |
-| The longest frame (nothing drawn) | 31.7 ms | 36.1 ms | **42.5 ms: fails** | 33 |
-| Memory | 2.2 GB | 3.5 GB | 2.7 GB | 4 GB |
+| The whole F9 drive: 10 km in 3 minutes, the packaged Linux build, no picture drawn | First build | Long steps cut up | Pauses fixed (v25.12) | **v25.16, normal** | **v25.16, far** | Limit |
+| --- | --- | --- | --- | --- | --- | --- |
+| A game step, middle | 12.9 ms | 12.3 ms | 12.0 ms | 11.6 ms | 15.6 ms | |
+| 99 game steps in 100 | 53.6 ms | 32.5 ms | 35.7 ms | **35.7 ms: fails** | **43.8 ms: fails** | 16.7 |
+| The longest game step | 474 ms | 524 ms | 142 ms | **155 ms: fails** | **142 ms: fails** | 50 |
+| Game steps over 50 ms | 101 | 20 | 34 | **36: fails** | **60: fails** | 0 |
+| Game steps over 200 ms | not noted | 8 | 0 | 0 | 0 | 0 |
+| Godot's own work a frame, 99 in 100 (nothing drawn, held to 145 frames a second) | 8.9 ms | 8.2 ms | 8.4 ms | 9.5 ms | 9.5 ms | |
+| The longest frame (nothing drawn) | 31.7 ms | 36.1 ms | 42.5 ms | **110 ms: fails** | **36.4 ms: fails** | 33 |
+| Memory | 2.2 GB | 3.5 GB | 2.7 GB | 2.4 GB | 2.6 GB | 4 GB |
 
 One run each; the longest step and frame differ from run to run.
 
@@ -130,10 +133,11 @@ One run each; the longest step and frame differ from run to run.
 - **Before that:** more of the world is made in pieces, a town's signs, its far picture and its litter wait for a quiet moment, and at most one town or three squares are unloaded a step.
 - V8 is not taken apart at exit (it crashed there), and ends with the process.
 - What is still long: a town going in, the last stage of clearing memory on top of a step that was long already, and the first moments of a new place.
+- **The far view costs about 4 ms a game step on this slow machine** (more traffic, more far towns); normal costs what it did. V8 clears memory 16 times in the normal drive and 25 in the far one.
 - The same city: the world's fingerprint in Godot is the browser game's own (`15318171`).
 - 20,000 km from the start a town is made and drawn, and the car drives there. Two still pictures were looked at; nobody has looked for shaking while it moves.
-- Meshes are given back: at most 940 at once in the drive, and none asked for that isn't there.
+- Meshes are given back: at most about 1,350 at once in a short fast drive at the normal view distance and 2,450 at the far one (the far towns' tiles count too), and none asked for that isn't there.
 
-**Not checked by anyone yet:** a real graphics card, how it feels to drive, keys and gamepad by hand, `--far` in Godot, another Linux than this one (Ubuntu) and GitHub's.
+**Not checked by anyone yet:** a real graphics card, how it feels to drive, keys and gamepad by hand, another Linux than this one (Ubuntu) and GitHub's.
 
-**Not there:** people (you too, on foot), the driver at the wheel, trains, insides, far towns, rain, sound, the HUD, map, menus and saves. The game starts anew each time.
+**Not there:** people (you too, on foot), the driver at the wheel, trains, insides, rain, sound, the HUD, map, menus and saves. The game starts anew each time.

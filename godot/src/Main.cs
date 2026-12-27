@@ -9,8 +9,8 @@ using Godot;
 namespace PortMeridian;
 
 /// Port Meridian, stage 0: Free Roam, played from the browser version's own rules, drawn by Godot.
-/// Options, after `--`: --seed=name  --far (detail reaches twice as far)  --fps (no vsync)  --at=x,y (with --shots: the town nearest to there, in the game's 0.1 m units)
-///   --shots=folder (pictures, then quit)  --drive=seconds (the F9 drive once, its numbers, then quit)  --check (no pictures: does it all add up?)
+/// Options, after `--`: --seed=name  --far or --normal (how far you see and detail reaches; without it the game chooses by the graphics card, as in the browser)  --fps (no vsync)  --at=x,y (with --shots: the town nearest to there, in the game's 0.1 m units)
+///   --shots=folder (pictures, then quit; with --part=start, town, roof or roll only those)  --drive=seconds (the F9 drive once, its numbers, then quit)  --check (no pictures: does it all add up?)
 public partial class Main : Node3D
 {
     GameThread game; World world; Camera3D cam; DirectionalLight3D sun; Godot.Environment env; ShaderMaterial sky; Label text, title; readonly List<SpotLight3D> spots = []; readonly List<OmniLight3D> omnis = [];
@@ -31,11 +31,11 @@ public partial class Main : Node3D
         env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky, RadianceSize = Sky.RadianceSizeEnum.Size128, ProcessMode = Sky.ProcessModeEnum.Incremental }, AmbientLightSource = Godot.Environment.AmbientSource.Color, ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
             TonemapMode = Godot.Environment.ToneMapper.Linear, FogEnabled = true, FogMode = Godot.Environment.FogModeEnum.Depth, FogSkyAffect = 0, FogDepthCurve = .75f, SsaoEnabled = true, SsaoRadius = 1.4f, SsaoIntensity = 1.6f, GlowEnabled = true, GlowIntensity = .5f, GlowBloom = 0, GlowHdrThreshold = 1.1f };
         AddChild(new WorldEnvironment { Environment = env });
-        for (int i = 0; i < 48; i++) { var l = new SpotLight3D { Visible = false }; AddChild(l); spots.Add(l); } for (int i = 0; i < 12; i++) { var l = new OmniLight3D { Visible = false }; AddChild(l); omnis.Add(l); }
+        for (int i = 0; i < Spots; i++) { var l = new SpotLight3D { Visible = false }; AddChild(l); spots.Add(l); } for (int i = 0; i < 24; i++) { var l = new OmniLight3D { Visible = false }; AddChild(l); omnis.Add(l); }
         var ui = new CanvasLayer(); AddChild(ui); text = new Label { Position = new(14, 10) }; text.AddThemeFontSizeOverride("font_size", 13); text.AddThemeConstantOverride("outline_size", 5); text.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .8f)); ui.AddChild(text);
         title = new Label { Position = new(14, 40) }; title.AddThemeFontSizeOverride("font_size", 26); ui.AddChild(title);
         if (opt.ContainsKey("fps")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far")); world = new World(GetWorld3D().Scenario);
+        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots); world = new World(GetWorld3D().Scenario);
         if (opt.ContainsKey("shots") || opt.ContainsKey("check")) { game.FixedStep = 1 / 60.0; RenderingServer.RenderLoopEnabled = false; }   // nothing is drawn but the pictures: without a graphics card that is most of the time
         if (RenderingServer.GetVideoAdapterName().Contains("llvmpipe")) { GetViewport().Msaa3D = Viewport.Msaa.Disabled; RenderingServer.DirectionalShadowAtlasSetSize(2048, false); env.SsaoEnabled = env.GlowEnabled = false; }   // drawn by the processor
         Resized(); GetWindow().SizeChanged += Resized; game.Start();
@@ -58,6 +58,7 @@ public partial class Main : Node3D
         if (steps.Count > 0) Draw(now); double t2 = GameThread.Now;
         takeMs += (t1 - t0) * 1000 * .05 - takeMs * .05; prepMs += (t2 - t1) * 1000 * .05 - prepMs * .05; Readout();
     }
+    const int Spots = 128;     // lights at once; at VIEW DISTANCE: FAR the game has up to 240, the nearest are taken
     bool busy;     // pictures: take every mesh that is ready
     void Draw(double now)
     {
@@ -66,7 +67,7 @@ public partial class Main : Node3D
         int i = steps.Count - 1; double at = game.FixedStep > 0 ? double.MaxValue : now - delay; while (i > 0 && steps[i].Time > at) i--;
         var a = steps[i]; var b = steps[Math.Min(i + 1, steps.Count - 1)]; float t = b == a ? 1 : (float)Math.Clamp((at - a.Time) / Math.Max(1e-6, b.Time - a.Time), 0, 1);
         for (int q = 0; q < i - 1 && steps.Count > 3 && steps[0] != shown; q++) { game.Spare.Enqueue(steps[0]); steps.RemoveAt(0); }
-        world.Origin(b.Ox, b.Oy); world.Parts(a, b, t); Camera(a, b, t); Light(b, a, t);
+        world.Origin(b.Ox, b.Oy); world.Parts(a, b, t); world.Loose(b); Camera(a, b, t); Light(b, a, t);
     }
     static double Mix(double a, double b, double t) => a + (b - a) * t;
     void Camera(Step a, Step b, float t)
@@ -76,7 +77,7 @@ public partial class Main : Node3D
         var f = new Vector3((float)(Math.Cos(yaw) * Math.Cos(pitch)), (float)Math.Sin(pitch), (float)(Math.Sin(yaw) * Math.Cos(pitch))); var r = new Vector3((float)-Math.Sin(yaw), 0, (float)Math.Cos(yaw)); var u = r.Cross(f); if (roll != 0) { r = r.Rotated(f, (float)roll); u = u.Rotated(f, (float)roll); }
         var p = new Vector3((float)((x - b.Ox) * .1), (float)(z * .1), (float)((y - b.Oy) * .1)); cam.Transform = new Transform3D(new Basis(r, u, -f), p);
         const float near = .25f; float h = (float)(near / focal); cam.SetFrustum(h, new Vector2(0, (float)((B[10] - .5) * h)), near, 7000);   // the horizon stands above the middle, as in the browser
-        world.Look(p, (float)B[23], new Vector2((float)((B[43] - b.Ox) * .1), (float)((B[44] - b.Oy) * .1)));
+        world.Look(p, (float)B[23], new Vector2((float)((B[43] - b.Ox) * .1), (float)((B[44] - b.Oy) * .1)), (float)(focal * GetWindow().Size.Y), (float)B[52], new Vector3((float)B[45], (float)B[46], (float)B[47]));
     }
     Vector3 lastHor;
     void Light(Step b, Step a, float t)
@@ -184,6 +185,7 @@ public partial class Main : Node3D
     SignalAwaiter Next() => ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     async System.Threading.Tasks.Task Wait(double s) { double t = GameThread.Now + s; while (GameThread.Now < t) await Next(); }
     async System.Threading.Tasks.Task Settle(int least = 60) { busy = true; while (steps.Count == 0) { if (game.Failed) { GetTree().Quit(1); return; } await Next(); } double from = steps[^1].H[0]; while (!game.Failed && Tell() && (steps[^1].H[0] < from + least || steps[^1].H[31] > 0 && steps[^1].H[0] < from + 1500 || game.Ops.Count > 5)) await Next(); }
+    async System.Threading.Tasks.Task Steps(int n) { double from = steps[^1].H[0]; while (!game.Failed && steps[^1].H[0] < from + n) await Next(); }
     double toldAt; bool Tell() { if (GameThread.Now > toldAt + 5) { toldAt = GameThread.Now; var h = steps[^1].H; GD.Print($"  {toldAt:F0} s: step {h[0]:F0}, {h[42]:F1} ms, to come {h[31]:F0} + {game.Ops.Count}, {world.Count} meshes, frame {(frames.Count > 9 ? frames.TakeLast(9).Average() : 0):F1} ms (meshes {takeMs:F1}, state {prepMs:F1})"); } return true; }
     async System.Threading.Tasks.Task GetIn() { game.Asks.Enqueue(a => a.key("KeyE", true)); await Settle(6); game.Asks.Enqueue(a => a.key("KeyE", false)); await Settle(120); }
     async void AutoDrive(double seconds) { await Settle(120); busy = false; await Wait(1); var s = await StartDriveAsync(seconds); GetTree().Quit(s == null ? 1 : 0); }
@@ -197,8 +199,16 @@ public partial class Main : Node3D
             var p = at.Split(',').Select(double.Parse).ToArray(); await Settle(5); await GetIn(); game.Asks.Enqueue(a => GD.Print("to " + (string)a.@goto(p[0], p[1]))); await Settle(300); game.Asks.Enqueue(a => GD.Print((string)a.toRoad())); Clock(780); await Settle(300);
             await Shot("far-town"); game.Asks.Enqueue(a => a.key("KeyW", true)); await Settle(90); await Shot("far-driving"); GetTree().Quit(); return;
         }
-        Clock(780); await Settle(250); await Shot("1-start"); await GetIn(); await Shot("2-car"); if (opt.ContainsKey("two")) { GetTree().Quit(); return; }
-        Cam("air"); await Settle(120); await Shot("3-air"); Cam("street"); await Settle(200); await Shot("4-street-day"); Clock(1320); await Settle(90); await Shot("5-street-night"); Cam(""); await Settle(90); await Shot("6-car-night"); GetTree().Quit();
+        bool Part(string p) => opt.GetValueOrDefault("part", p) == p; void Tap(string c) { game.Asks.Enqueue(a => a.key(c, true)); game.Asks.Enqueue(a => a.key(c, false)); }
+        Clock(780); await Settle(Part("start") ? 250 : 60); if (Part("start")) await Shot("1-start"); await GetIn(); if (Part("start")) { await Shot("2-car"); Clock(1320); await Settle(90); await Shot("6-car-night"); }
+        if (Part("town")) { Clock(780); Cam("air"); await Settle(120); await Shot("3-air"); Cam("street"); await Settle(200); await Shot("4-street-day"); Clock(1320); await Settle(90); await Shot("5-street-night"); }
+        if (Part("roof")) { Clock(780); Cam("roof"); await Settle(300); await Shot("7-roof-day"); Clock(1320); await Settle(90); await Shot("8-roof-night"); }
+        if (Part("roll"))
+        {   // a car on its roof: from behind, from the seat, on fire, the explosion, the shell that is left
+            double fire = -1; async System.Threading.Tasks.Task Till(double f) { for (int i = 0; i < 1500 && fire < f; i++) { game.Asks.Enqueue(a => fire = Convert.ToDouble(a.rolled(false))); await Steps(2); } }
+            Clock(1140); Cam(""); await Settle(60); game.Asks.Enqueue(a => a.roll()); await Steps(50); await Shot("roll-1"); Tap("KeyV"); await Steps(5); await Shot("roll-2"); Tap("KeyV"); await Steps(5); Tap("KeyE"); await Steps(20); game.Asks.Enqueue(a => a.rolled(true)); await Till(3.2); await Shot("roll-3"); await Till(99); await Steps(5); await Shot("roll-4"); await Steps(40); await Shot("roll-5"); await Steps(400); await Shot("roll-6");
+        }
+        GetTree().Quit();
     }
     async void Check()
     {

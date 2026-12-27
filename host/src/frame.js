@@ -1,6 +1,6 @@
 // Put into game.js, inside start(), by build.mjs: the frame without a canvas. It asks the game's own functions what stands
 // where, all round, and leaves the seeing to Godot.
-var __all;
+var __all, __lo, __tiles, __miss = 0;   // __lo: seen from the camera after all, though __all; __tiles: far towns' tiles still to be made this step
 // work put off (build.mjs says which): a couple of milliseconds a step, a unit at a time, in the order the units came
 var __laterQ;
 function __later(u, g) { (__laterQ ||= []).push([u, g]); }
@@ -67,6 +67,7 @@ function __render() {
   setupFrameLighting(); glFrame.shadow = null; STACKS_DRAWN.length = 0; FAR_STACKS.length = 0;
   __all = true;
   __timed('ground', () => { farGroundFrame(); drawFarTerrain(c); drawTerrain(c); drawFarRoads(c); });
+  __timed('far', () => { __host.looseFrom(env.night > .3 ? c : null); __tiles = 3; __miss = 0; drawFarTowns(c); __lo = false; __host.looseFrom(null); });
   __timed('props', () => propFrame(c));
   __timed('buildings', () => drawBuildingChunks(c, env.night > .3 && gridK > .5, performance.now()));
   __timed('trees', () => __trees(c));
@@ -76,9 +77,15 @@ function __render() {
     const night = env.night > .3;
     for (const v of vehicles) {
       if (v.hidden || cameraMode === 'first' && v === currentVehicle && !inCab(v)) continue;
-      const d2 = (v.x - c.x) ** 2 + (v.y - c.y) ** 2, far = isAir(v.type) ? 7000 : v.dormant ? 2600 * VIEW : 6300; if (d2 > far * far || !inFrustum(v.x, v.y, 150)) continue;
+      const d2 = (v.x - c.x) ** 2 + (v.y - c.y) ** 2, far = isAir(v.type) ? 7000 : v.dormant ? 2600 * VIEW : 7000; if (d2 > far * far || !inFrustum(v.x, v.y, 150)) continue;
       drawVehicle(v, night, c, true);
+      if (VIEW > 1 && night && d2 > (1750 * VIEW) ** 2 && !isAir(v.type) && lampsOn(v)) { __lo = true; __host.looseFrom(c); farCarLamps(v, c, smooth01((Math.sqrt(d2) - 1750 * VIEW) / 150) * (1 - smooth01((Math.sqrt(d2) - 6300) / 700))); __lo = false; __host.looseFrom(null); }
     }
+  });
+  __timed('loose', () => {
+    __lo = true; __host.looseFrom(c); emitLevel = matLevel = toneLevel = 0;
+    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); drawSkids(c); blaze.ground(); drawPropEffects(); drawParticles(c); blaze.draw(c);
+    __lo = false; __host.looseFrom(null); emitLevel = matLevel = toneLevel = 0;
   });
   __timed('lights', () => { __lights = env.night > .2 ? (gatherLights(c, env.night), LL_LIST) : []; });
 }
@@ -112,7 +119,7 @@ function __driveStep(dt) {
 }
 globalThis.__game = {
   driveStart: __driveStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
-  get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString() }; },
+  get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString() }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
-  get todo() { return (__laterQ?.length || 0) + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
+  get todo() { return (__laterQ?.length || 0) + __miss + (farK < .05 ? farMissing : 0) + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
 };

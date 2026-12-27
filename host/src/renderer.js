@@ -2,12 +2,24 @@
 // what is to be drawn this step is written into flat arrays (see loop.js, and State.cs, which reads them).
 import { DEEP_R, NEAR_R } from '#client/mesh';
 import { VIEW } from '#client/reach';
+import { SHAPE_DATA } from '#client/far-instances';
 export const MESH = { GROUND: 0, BUILDING: 1, PROP: 2, LAYER: 3 };
-export const DRAW_FLOATS = 22, MESH_FLOATS = 5, LIGHT_FLOATS = 14, STRIDE = 40;
+export const DRAW_FLOATS = 22, MESH_FLOATS = 5, LIGHT_FLOATS = 14, LOOSE_FLOATS = 20, STRIDE = 40;
 const grow = (a, n) => { if (n <= a.length) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 let ids = 0;
 export const out = { draws: new Float32Array(65536), nd: 0, groups: new Int32Array(1024), ng: 0, meshes: new Float32Array(8192), nm: 0, ox: 0, oy: 0, made: 0, held: 0, hide: [], phide: [] };
-export function beginStep(x, y) { out.nd = out.ng = out.nm = 0; out.ox = Math.round(x / 10000) * 10000; out.oy = Math.round(y / 10000) * 10000; out.hide = []; out.phide = []; }
+export function beginStep(x, y) { out.nd = out.ng = out.nm = 0; out.ox = Math.round(x / 10000) * 10000; out.oy = Math.round(y / 10000) * 10000; out.hide = []; out.phide = []; loose[0].n = loose[1].n = 0; }
+// what is new every step (fire, smoke, points of light far off, a car's underside): single triangles, solid and see-through. Each
+// goes as a row of a MultiMesh: its corners as the columns of the transform (metres, height second), its colour, whether it shines, its bias
+export const loose = [{ v: new Float32Array(1 << 12), n: 0 }, { v: new Float32Array(1 << 14), n: 0 }], MOST_LOOSE = 30000;
+let from = null;   // the camera they are given from; none: they aren't wanted
+export function looseFrom(c) { from = c; }
+function looseTri(A, B, C, r, g, b, alpha, bias, emit) {
+  const q = loose[alpha >= .985 && !emit ? 0 : 1]; if (q.n >= MOST_LOOSE) return; if ((q.n + 1) * LOOSE_FLOATS > q.v.length) q.v = grow(q.v, (q.n + 1) * LOOSE_FLOATS);
+  const dx = from.x - out.ox, dy = from.y - out.oy, dz = from.z, F = q.v, o = q.n++ * LOOSE_FLOATS;
+  F[o] = (A.x + dx) * .1; F[o + 1] = (B.x + dx) * .1; F[o + 2] = (C.x + dx) * .1; F[o + 4] = (A.z + dz) * .1; F[o + 5] = (B.z + dz) * .1; F[o + 6] = (C.z + dz) * .1; F[o + 8] = (A.y + dy) * .1; F[o + 9] = (B.y + dy) * .1; F[o + 10] = (C.y + dy) * .1;
+  F[o + 12] = r / 255; F[o + 13] = g / 255; F[o + 14] = b / 255; F[o + 15] = alpha; F[o + 16] = emit > 0 ? 1 : 0; F[o + 17] = bias;
+}
 
 const bytes = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
 function send(kind, m) {
@@ -20,7 +32,8 @@ function send(kind, m) {
 let L = null; const f32 = [new Float32Array(1 << 16), new Float32Array(1 << 14)], u8 = f32.map(a => new Uint8Array(a.buffer)), nv = [0, 0];
 const c8 = v => v < 0 ? 0 : v > 255 ? 255 : Math.round(v), s8 = v => Math.max(-127, Math.min(127, Math.round(v * 127)));
 function tri(A, B, C, r, g, b, alpha, t, bias, emit, nightE, mat = 0, d0 = 0, d1 = 0, tone = 0) {
-  if (!L || mat === 255) return;                       // (flat shadows: Godot has real ones)
+  if (mat === 255) return;                             // (flat shadows: Godot has real ones)
+  if (!L) { if (from) looseTri(A, B, C, r, g, b, alpha, bias, emit); return; }
   const k = alpha >= .985 || t ? 0 : 1; if (k && emit > 0) return;   // (painted pools of light)
   if ((nv[k] + 3) * 10 > f32[k].length) { f32[k] = grow(f32[k], (nv[k] + 3) * 10); u8[k] = new Uint8Array(f32[k].buffer); }
   const F = f32[k], U = u8[k];
@@ -51,6 +64,8 @@ export function createGLBackend(textures) {
   const ts = textures[0].gl.size, all = k => { const a = new Uint8Array(ts * ts * 4 * textures.length); textures.forEach((t, i) => a.set(t.gl[k], i * ts * ts * 4)); return a; };
   host.Textures(ts, textures.length, all('color'), all('mat'));
   host.Reach(VIEW, DEEP_R, NEAR_R);
+  SHAPE_DATA.forEach((S, i) => host.Shape(i, S.verts.length / 8, bytes(S.verts), S.idx.length, bytes(S.idx)));
+  const show = (id, n, a, b, c) => { out.meshes = grow(out.meshes, out.nm + MESH_FLOATS); out.meshes.set([id, n, a, b, c], out.nm); out.nm += MESH_FLOATS; };
   let group = null, who = 0; const prims = new Map();
   const R = {
     canvas: { width: 1, height: 1, addEventListener() {} }, renderer: 'Godot', shadowsOK: false, shadowInfo: {}, triangles: 0, postInfo: 'Godot',
@@ -63,6 +78,12 @@ export function createGLBackend(textures) {
     objHide(l) { out.hide = l; }, propHide(l) { out.phide = l; },
     treeCreate(pk) { return { id: ++ids, pk, sent: false }; },
     trees(I, x, y) { if (!I.sent) { I.sent = true; host.Trees(I.id, x, y, I.pk.n, I.pk.data); I.pk = null; } },
+    // a far town's blocks (far-instances.js), an item for each shape, and its street lamps; uf below 0: the town itself isn't here
+    instCreate(pk) { return { ids: pk.groups.map(g => { const id = ++ids; out.made++; out.held++; host.Far(id, g.shape, pk.ox, pk.oy, g.count, pk.data.slice(g.first * 64, (g.first + g.count) * 64)); return id; }) }; },
+    inst(I, g, count, ox, oy, lo, share, uf, ready) { show(I.ids[g], count, lo, share, ready ? uf : -1); },
+    lampCreate(U) { return { ids: [], U }; },
+    lamps(I, ox, oy, share, ready, uf) { if (I.U) { const id = ++ids; out.made++; out.held++; I.ids.push(id); I.n = I.U.length / 20; host.Far(id, 4, ox, oy, I.n, I.U); I.U = null; } show(I.ids[0], I.n, 0, share, ready ? uf : -1); },
+    instFree(I) { for (const id of I.ids) { host.Free(id); out.held--; } I.ids = []; },
     treeFree(I) { if (I && I.sent) host.Free(I.id); },
     modelCreate(m) { const id = ++ids, V = new Uint8Array(m.verts); host.Model(id, V.length / 24, m.idx.length, m.idx.BYTES_PER_ELEMENT === 4, V, bytes(m.idx)); return { id }; },
     setGroundLayers(grass) { host.Grass(grass); },

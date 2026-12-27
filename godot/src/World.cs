@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using RS = Godot.RenderingServer;
 
@@ -9,12 +10,12 @@ namespace PortMeridian;
 /// rendering server: a thousand meshes that come and go need no nodes.
 public sealed class World
 {
-    sealed class Item { public Rid Mesh, Inst, Mesh2, Inst2, Multi, Multi2; public int Kind, Tris; public double Ox, Oy; public bool HasOpaque, HasTrans, Near, Seen, Shown; public Vector4 Param = new(-9, 0, 0, 0); }
+    sealed class Item { public Rid Mesh, Inst, Mesh2, Inst2, Multi, Multi2; public int Kind, Tris, Count; public double Ox, Oy; public bool HasOpaque, HasTrans, Near, Seen, Shown; public Vector4 Param = new(-9, 0, 0, 0); }
     sealed class Prim { public Godot.Collections.Array Arrays; public Rid Mesh; public Batch Solid, Far, Clear; }
     sealed class Batch { public Rid Multi, Inst; public float[] Buf = []; public int Kind, N, Cap, Shown = -1; }
 
     readonly Rid scenario; readonly Dictionary<int, Item> items = []; readonly Dictionary<int, ModelData> models = []; readonly List<Prim> prims = [null];
-    readonly ShaderMaterial[] mats = new ShaderMaterial[12]; ShaderMaterial solid, clear; readonly List<Material> keep = []; ArrayMesh pine, broad; readonly List<Batch> used = [];
+    readonly ShaderMaterial[] mats = new ShaderMaterial[12]; ShaderMaterial solid, clear, far, lamp, loose, looseClear; readonly Rid[] shapes = new Rid[5]; readonly List<Material> keep = []; ArrayMesh pine, broad; readonly List<Batch> used = [];
     static readonly StringName Inst = "inst"; double ox, oy;
     public int Applied, Triangles, DrawnParts; public int Count => items.Count;
     public World(Rid scenario) { this.scenario = scenario; }
@@ -34,6 +35,9 @@ public sealed class World
             var m = mats[i] = Make("world", trans ? ", depth_draw_never" : "", kind[0], kind[1], near ? "NEARD" : "", trans ? "TRANS" : "");
             m.SetShaderParameter("mat_tex", mat); m.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); m.SetShaderParameter("grass", g.GrassLayer);
         }
+        far = Make("world", ", skip_vertex_transform", "FAR"); far.SetShaderParameter("mat_tex", mat); far.SetShaderParameter("grass", -1f); far.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); far.SetShaderParameter("origin", Vector2I.Zero);
+        lamp = Make("lamp", ", unshaded, skip_vertex_transform"); loose = Make("loose", ", unshaded, skip_vertex_transform"); looseClear = Make("loose", ", unshaded, skip_vertex_transform, depth_draw_never", "TRANS"); g.Shapes[4] = MeshData.Square();
+        for (int i = 0; i < 5; i++) { shapes[i] = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(shapes[i], RS.PrimitiveType.Triangles, g.Shapes[i], null, null, (RS.ArrayFormat)(i < 4 ? MeshData.ShapeFormat : 0)); RS.MeshSurfaceSetMaterial(shapes[i], 0, (i < 4 ? far : lamp).GetRid()); }
         solid = Make("model", ""); clear = Make("model", "", "TRANS"); pine = MeshData.Tree(true); broad = MeshData.Tree(false);
         var bark = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = .95f, MetallicSpecular = .2f }; keep.Add(bark); pine.SurfaceSetMaterial(0, bark); broad.SurfaceSetMaterial(0, bark);
     }
@@ -64,6 +68,11 @@ public sealed class World
             }
             it.Shown = true;
         }
+        else if (o.Kind is 10 or 11)
+        {
+            it.Multi = RS.MultimeshCreate(); RS.MultimeshAllocateData(it.Multi, o.Count, RS.MultimeshTransformFormat.Transform3D, true, true); RS.MultimeshSetMesh(it.Multi, shapes[o.Shape]); RS.MultimeshSetBuffer(it.Multi, b.Rows);
+            it.Inst = RS.InstanceCreate2(it.Multi, scenario); RS.InstanceSetCustomAabb(it.Inst, b.Box); RS.InstanceGeometrySetCastShadowsSetting(it.Inst, RS.ShadowCastingSetting.Off); RS.InstanceSetVisible(it.Inst, false); it.HasOpaque = true; Triangles += it.Tris;
+        }
         else
         {
             Triangles += it.Tris; int m = Math.Min(o.Kind == 3 ? 0 : o.Kind, 2) * 4;
@@ -85,13 +94,38 @@ public sealed class World
         for (int i = 0; i < s.Nm; i += GameThread.MeshFloats)
         {
             if (!items.TryGetValue((int)s.Meshes[i], out var it) || it.Kind == 9) continue; it.Seen = true;
+            if (it.Kind >= 10)
+            {   // the biggest `Count` of them are worth seeing from here
+                int n = (int)s.Meshes[i + 1]; if (n != it.Count) { it.Count = n; RS.MultimeshSetVisibleInstances(it.Multi, n); }
+                var f = new Vector4(s.Meshes[i + 2], s.Meshes[i + 3], MathF.Round(s.Meshes[i + 4] * 32) / 32, 0); if (f != it.Param) { it.Param = f; RS.InstanceGeometrySetShaderParameter(it.Inst, Inst, f); } continue;
+            }
             bool near = s.Meshes[i + 1] > .5f; var p = new Vector4(s.Meshes[i + 2], s.Meshes[i + 3], MathF.Round(s.Meshes[i + 4] * 32) / 32, 0);
             if (near != it.Near) { it.Near = near; int m = Math.Min(it.Kind == 3 ? 0 : it.Kind, 2) * 4 + (near ? 2 : 0); if (it.HasOpaque) RS.InstanceSetSurfaceOverrideMaterial(it.Inst, 0, mats[m].GetRid()); if (it.HasTrans) RS.InstanceSetSurfaceOverrideMaterial(it.Inst2, 0, mats[m + 1].GetRid()); }
             if (p != it.Param) { it.Param = p; if (it.HasOpaque) RS.InstanceGeometrySetShaderParameter(it.Inst, Inst, p); if (it.HasTrans) RS.InstanceGeometrySetShaderParameter(it.Inst2, Inst, p); }
         }
         foreach (var it in items.Values) if (it.Kind != 9 && it.Seen != it.Shown) { it.Shown = it.Seen; if (it.HasOpaque) RS.InstanceSetVisible(it.Inst, it.Seen); if (it.HasTrans) RS.InstanceSetVisible(it.Inst2, it.Seen); }
     }
-    public void Look(Vector3 cam, float night, Vector2 hide) { foreach (var m in mats) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("hide_at", hide); } }
+    /// The triangles that are new every step: a row each, as the game wrote it (renderer.js), in buffers that are kept: a mesh
+    /// made anew every step has the renderer wait for the graphics card every time.
+    Step looseOf; readonly Rid[] looseMulti = new Rid[2], looseInst = new Rid[2]; readonly int[] looseCap = new int[2], looseShown = new int[2]; Rid triangle; float[] looseBuf = [];
+    public void Loose(Step s)
+    {
+        if (s == looseOf) return; looseOf = s; const int L = GameThread.LooseFloats;
+        for (int k = 0; k < 2; k++)
+        {
+            var (v, nf) = k == 0 ? (s.Solid, s.Ns) : (s.Clear, s.Nc); int n = nf / L; if (n == 0 && looseShown[k] == 0) continue;
+            if (!looseMulti[k].IsValid)
+            {
+                if (!triangle.IsValid) { triangle = RS.MeshCreate(); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = new Vector3[] { new(0, 0, 0), new(1, 0, 0), new(2, 1, 0) }; RS.MeshAddSurfaceFromArrays(triangle, RS.PrimitiveType.Triangles, a); }
+                looseMulti[k] = RS.MultimeshCreate(); RS.MultimeshSetMesh(looseMulti[k], triangle); looseInst[k] = RS.InstanceCreate2(looseMulti[k], scenario); RS.InstanceGeometrySetMaterialOverride(looseInst[k], (k == 0 ? loose : looseClear).GetRid());
+                RS.InstanceGeometrySetCastShadowsSetting(looseInst[k], RS.ShadowCastingSetting.Off); RS.InstanceSetCustomAabb(looseInst[k], new Aabb(new Vector3(-9000, -2000, -9000), new Vector3(18000, 8000, 18000)));
+            }
+            if (n > looseCap[k]) { while (looseCap[k] < n) looseCap[k] = Math.Max(256, looseCap[k] * 2); RS.MultimeshAllocateData(looseMulti[k], looseCap[k], RS.MultimeshTransformFormat.Transform3D, true, true); }
+            if (n > 0) { if (looseBuf.Length != looseCap[k] * L) looseBuf = new float[looseCap[k] * L]; Array.Copy(v, looseBuf, nf); RS.MultimeshSetBuffer(looseMulti[k], looseBuf); }
+            if (n != looseShown[k]) { looseShown[k] = n; RS.MultimeshSetVisibleInstances(looseMulti[k], n); RS.InstanceSetVisible(looseInst[k], n > 0); }
+        }
+    }
+    public void Look(Vector3 cam, float night, Vector2 hide, float focal, float reach, Vector3 light) { foreach (var m in new[] { far, lamp }) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("focal_px", focal); m.SetShaderParameter("far_reach", reach); } loose.SetShaderParameter("light", light); looseClear.SetShaderParameter("light", light); foreach (var m in mats) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("hide_at", hide); } }
 
     // ---- the vehicles: where each part is between the last two steps
     readonly Dictionary<int, (int from, int n)> before = [];
@@ -127,6 +161,6 @@ public sealed class World
     }
     public void Clear()
     {
-        foreach (var it in items.Values) Drop(it); items.Clear(); foreach (var u in used) { RS.FreeRid(u.Inst); RS.FreeRid(u.Multi); } used.Clear(); foreach (var p in prims) if (p != null && p.Mesh.IsValid) RS.FreeRid(p.Mesh);
+        foreach (var it in items.Values) Drop(it); items.Clear(); foreach (var r in looseInst.Concat(looseMulti).Append(triangle).Concat(shapes)) if (r.IsValid) RS.FreeRid(r); foreach (var u in used) { RS.FreeRid(u.Inst); RS.FreeRid(u.Multi); } used.Clear(); foreach (var p in prims) if (p != null && p.Mesh.IsValid) RS.FreeRid(p.Mesh);
     }
 }

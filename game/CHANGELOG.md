@@ -1,5 +1,86 @@
 # Changelog
 
+## v25.16 — Smooth Drive
+
+The game stopped for a third of a second now and then on a long drive, and once for two thirds. There were two causes, and nothing looks or plays differently for removing them.
+
+- **The longest stop was a railway.** Working out what lies ahead is done a small piece each frame. But a wind farm asked for the railway lines near it, all at once, with every lane and lake along them. Those now come a piece at a time too, and a line whose path is known to pass elsewhere isn't worked out at all.
+- **The others were the browser clearing away memory.** It has to look at every object the game keeps, and it hurries when the game makes many new ones.
+  - Fewer kept: litter and grime are rows of numbers instead of an object for each piece; a distant highway's points and a distant town's streets are made only when somebody asks. The page keeps 340 MB instead of 455 after the same drive.
+  - Fewer made: 13 MB a frame on a fast drive instead of 17. The height of the land remembers the nine towns round you, a person's skeleton is worked out without throwaway lists, and the renderer uses one table where it made a new one for each draw.
+- **The world is the same** (generator `52`), and so are saves.
+- **Checked:**
+  - A long fast drive at VIEW DISTANCE: FAR on an Intel HD 4600, 600 frames with idle time between them, as on a faster computer, one run of each: the four longest frames were 625, 385, 351 and 298 ms in v25.15; 149, 116, 99 and 95 now. Frames over 60 ms: 18 before, 9 now. A typical frame is about 1.5 ms quicker.
+  - The same world: 40,000 heights of land, the lakes, wind farms and railways over a wide area, and the roads and buildings along a drive are the same to the last digit; so is the traffic, in two runs of a minute (compared with v25.15).
+  - The same picture (also before Rollover): of three views at NORMAL and FAR, two are within 0.1%. The third, a road by day, differs by 0.11% and 0.23%: loose paper blowing about, clouds and the like; two pictures of the old version differ by 0.07% there.
+  - New tests: no step of the look-ahead works out more than one corner's lakes (it fails on the old way); a highway's points; the land's height; taking litter away with its town.
+  - Lint, the build and the smoke test (at NORMAL and at FAR) pass on top of Rollover. The quick check: 590 tests, 572 passed, 0 failed, 18 long ones skipped.
+- **Not checked:** a fast graphics card, so how it feels there; a drive of many minutes; the Docker images. Some short pauses are left: a clean-up still costs 100 to 250 ms on this machine, and one lake can take some 90. The long tests were left to GitHub.
+
+## v25.15 — Rollover
+
+- **Cars are real bodies now** (`docs/CAR-PHYSICS-DESIGN.md`): weight, four sprung wheels and a shell, moved by ordinary physics. They tip, tumble, slide on their roofs with sparks flying, and lie where they stop.
+  - What rolls a car: a hard hit in the side (from about 70 km/h, car to car), one wheel on a ramp, a kerb struck while sliding sideways, a crooked landing, a wall. Vans and trucks also when you swerve flat out.
+  - What doesn't: ordinary driving. Speed, braking and turning on the road are as they were, and hard corners don't tip a car, a coupe or a pickup.
+  - In the air S lifts the nose, and A and D lean the car.
+  - It goes for everybody: traffic you hit, parked cars, police, the derby.
+  - Every vehicle has an underside, and from the driver's seat the world really is upside down.
+- **A car that has rolled over catches fire, and explodes 4 to 5 seconds later.** So does one that is smashed up completely, which used to be a dead car waiting for a tow.
+  - Press E and get away from it. Caught in the blast, you wake up a few streets away, $150 poorer. A little farther off you are only thrown.
+  - The blast throws cars, people and street furniture, and sets the nearest cars alight, so one can follow another.
+  - People from the traffic get out and run. Nobody is killed.
+  - A burnt shell is left. It goes once nobody is near.
+  - A car of your own is rebuilt by the garage, for 22% of its price.
+  - In Cops & Robbers, blowing up a car is a crime, and being knocked out ends the chase and the job.
+  - No blast hurts you during one of the story's scenes or fights.
+- A towed car is set back on its wheels.
+- The world is the same; the generator is `52` because the simulation changed.
+- **Checked:**
+  - Driving with the new body against driving without it: speed, braking and turning match within 5% for every type. With its wheels flat on the road a car is still moved by the old code.
+  - Dropped, thrown, struck and driven off ramps, every type comes to rest, on the ground and the right way in its numbers. About 70 cars driven wildly through the city: none sank, jumped or got stuck. 464 cars left leaning on ramps could all be driven off.
+  - An hour of hard driving by the police's driver: no car rolled over by itself.
+  - A car park of 50 with one set alight: 5 went up before it died out, and a tick took no longer than on a quiet street.
+  - By eye, from pictures: rolling, lying on the roof (four types, outside and from the seat), fire and explosion by day and night, waking up.
+  - The quick check passes on top of v25.14 (586 tests: 568 passed, 0 failed, 18 long ones skipped), and so do lint and the build. So does the browser smoke test.
+- **Not checked:** how it feels to drive, which only the owner can judge; how it sounds; the frame rate with explosions on a real graphics card; a phone or gamepad; the story played through with it; the camera-shot comparison; the Docker images. The 17 longest tests are left to GitHub.
+
+## v25.14 — Full Streets
+
+The second of three releases that push the horizon out (`docs/HORIZON-DESIGN.md`). The fuller streets are for VIEW DISTANCE: FAR; at NORMAL every car and walker moves as before.
+
+- **Traffic and walkers twice as far.** Cars are kept to about 760 m (from 380) and people walking to about 520 m (from 260): in a city some 45 more cars and 60 more people. They are thinner than near you, and real: the car you see far off is the one that reaches you.
+- **The street round you is as busy as before.** The new ones are a second ring, with numbers of its own. A share of it goes on the road you are on, since that is what you see from a street.
+- **Nobody appears in plain view ahead of you.** Whoever is added comes in behind you, past the distance at which cars fade out, or behind a building.
+- **Distant cars have lamps after dark:** white coming, red going.
+- **Traffic costs less at either setting.** A car used to look at every other vehicle and walker in the town to see who was in its way; now it asks only the squares around it.
+- **The world is the same** (generator `51`), and so are saves.
+- **Checked:**
+  - The quicker way gives the same traffic: every car, walker and message over a minute, walking and driving, in two runs, is the same to the last digit as in v25.13. A tick takes 2.2 ms instead of 3.4.
+  - The wide streets, a tick (median): 3.1 ms standing downtown (1.8 without), 4.0 driving into town (3.0 without). The slowest one in twenty takes about 2 ms more. Drawing them: 0 to 6 ms more a frame on an Intel HD 4600.
+  - How full: 27 cars near you (26 before) and 44 beyond; 41 walkers (40) and 62 beyond. From six streets, some three cars and nine walkers in sight past 380 m, where there was mostly nothing.
+  - No car was added in plain view in 100 seconds of standing and driving. A new test holds that, the numbers, and the search by squares against a plain one.
+  - Pictures by day and night: two streets, a rooftop, and a road with cars set along it.
+  - Lint, the build and the smoke test pass; the smoke test was run at NORMAL and at FAR (`PM_REACH=far`). The quick check: 568 tests, 550 passed, 0 failed, 18 long ones skipped.
+- **Not checked:** a fast graphics card; chases, jobs and the story played through at FAR beyond what the smoke test does; a closed street with a longer queue; tunnels and the expressway with more traffic; a phone; the Docker images. The long tests were left to GitHub.
+
+## v25.13 — Clear Air
+
+The first of three releases that push the horizon out (`docs/HORIZON-DESIGN.md`). All of it is for VIEW DISTANCE: FAR; NORMAL is as it was.
+
+- **You see twice as far from the street.** The haze used to close at 820 m by night and 1,040 m by day; now it does at 1,640 m and 2,080 m. It still begins close by, so what is far still looks far.
+- **The far city shows from the ground.** Skylines, streets and lamps past the detailed city (880 m) used to be drawn only by day or from higher up. A town appears from the street once its real outline is ready; the made-up outlines that stand in for it meanwhile are for the air only.
+- **Weather keeps its weight.** Rain and storms open up less than clear air, and full fog is as thick as before.
+- **The blackout is dark to the horizon.** Far street lamps never followed the grid, which the haze hid at street level. They do now, from the street and from the air.
+- **The world and the simulation are the same** (generator `51`).
+- **Checked:**
+  - FAR against v25.12 in pictures: a long street by day, dusk and night, in rain and fog; a rooftop; open ground outside the city; the story's blackout from a street and a rooftop.
+  - NORMAL against v25.12: no pixel differs in the pictures compared, by day, at night and in fog.
+  - Driving into the city at night, two runs of each version in turn on an Intel HD 4600: 31 and 33 ms of processor time a frame before, 32 and 32 ms after. Memory is the same within 7 MB.
+  - New tests for the clearer air in every thickness of fog, and for the rules above.
+  - Lint, the build and the smoke test pass (the smoke test at NORMAL). The quick check: 565 tests, 547 passed, 0 failed, 18 long ones skipped.
+- **Not checked:** a fast graphics card; the story's power-on scene played through at FAR; flying; tunnels, the expressway and Cops & Robbers at FAR; a phone; the Docker images. The long tests were left to GitHub.
+- **Known:** the game's own cars still live within about 380 m of you and walkers within 260 m, so the streets beyond look empty. That is the next release.
+
 ## v25.12 — Farther
 
 - **Lights and detail reach twice as far** on a computer with its own graphics card, so less appears and changes close ahead of you:

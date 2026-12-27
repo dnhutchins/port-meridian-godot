@@ -6,9 +6,12 @@
 // story module: engine-alone.test.mjs fails if it does. The story's own half is the Blackout's index.js.
 import * as W from './world.js';
 import {
-  stepPlayer, stepVehicle, collidePair, moveAgainstWalls, pushFootOutOfVehicles, applyCrash, crashDamage, initVehicleZ, updateAttitude,
+  stepPlayer, stepVehicle, stepLoose, collidePair, moveAgainstWalls, pushFootOutOfVehicles, applyCrash, crashDamage, initVehicleZ, updateAttitude,
   WORLD_TO_METERS, CMD_MAX_DT, NEUTRAL_CMD, KMH_PER_WORLD_SPEED, FOOT_RUN
 , strideRate, setWetness, planeHeight, planeFloor, footZ, vehicleFloorZ } from './physics.js';
+import { nearGrid } from './near-grid.js';
+import { endBody } from './car-body.js';
+import { createFires, FARE_HOME } from './fire.js';
 import { weatherAt, fixedWeather, WEATHER_KINDS } from './weather.js';
 import { PROP_SPEC, PROP_RESPAWN, vehiclePropContacts, vehicleHitProp, footPropContacts, makeKnock, FENCE_SPEC, FENCE_RESPAWN, vehicleFenceContacts, vehicleHitFence, makeFenceBreak } from './props.js';
 
@@ -102,15 +105,36 @@ export function createSim(opts = {}) {
   // Keep the streets around every player busy; quietly drop what nobody can see any more.
   function settlementNear(q) { for (const S of W.settlementsNear({ x: q.x - 800, y: q.y - 800, w: 1600, h: 1600 })) return S; return null; }
   const TRAFFIC_MIX = { city: ['compact', 'compact', 'compact', 'sport', 'pickup', 'van', 'truck', 'bus'], town: ['compact', 'compact', 'pickup', 'van', 'sport', 'truck'], country: ['compact', 'pickup', 'pickup', 'van', 'truck', 'truck', 'sport'] };
+  // (v25.14) With opts.wideStreets there is a second ring of traffic and walkers past the first: real ones, by the same rules, at half
+  // the first ring's density (it has three times the ground, and half as many again). Whoever is added then is added out of sight: past
+  // WIDE.unseen, where the client no longer draws a car, behind the player, or with a building in between.
+  const WIDE = opts.wideStreets ? { cars: 7800, carsGo: 9400, peds: 5200, pedsGo: 6400, share: 1.5, along: .4, along0: .15, unseen: 7000 } : null;
+  function inSight(q, x, y) {   // roughly: is there no building on the straight line from the player?
+    if ((q.alt || 0) > 40 || (q.z !== undefined && q.z - W.terrainHeight(q.x, q.y) > 60)) return true;   // from up there one sees over them
+    const d = Math.hypot(x - q.x, y - q.y), ux = (x - q.x) / d, uy = (y - q.y) / d;
+    for (let s = 60; s < d - 60; s += 40) if (hitBuilding(q.x + ux * s, q.y + uy * s, 4, 4)) return false;
+    return true;
+  }
+  function addCar({ r, s, p }, kind) {
+    const rk = r.kind === 'highway' || r.kind === 'country' || r.ist || r.ramp ? 'country' : (kind === 'city' ? 'city' : 'town');
+    const type = TRAFFIC_MIX[rk][Math.floor(rnd() * TRAFFIC_MIX[rk].length)], dir = r.oneway ? 1 : rnd() < .5 ? 1 : -1, lat = r.width * .2 * dir, spec = TYPES[type];
+    spawnVehicle(type, p.x - p.ty * lat, p.y + p.tx * lat, Math.atan2(p.ty * dir, p.tx * dir), type === 'bus' || type === 'truck' ? null : W.PAINT[Math.floor(rnd() * W.PAINT.length)],
+      { ai: { ri: r.index, s, dir, lat, speed: spec.cruise * .6, cruise: spec.cruise * (.85 + rnd() * .3), wait: 0, stun: 0, cool: 0, honk: 0 }, ...(r.raised ? { z: W.raisedZ(r, s) } : {}) });
+  }
+  function addWalker(spot) {
+    const side = rnd() < .5 ? 1 : -1, sh = W.halfAt(spot.r, spot.s) + 14, x = spot.p.x - spot.p.ty * side * sh, y = spot.p.y + spot.p.tx * side * sh;
+    if (W.onOtherRoad(x, y, spot.r.index, 4) || hitBuilding(x, y, 4, 4)) return false;
+    addPed(spot.r, spot.s, side); return true;
+  }
   function populate() {
     const foci = [...players.values()].map(posOf);
     const near = (x, y, d) => foci.some(q => Math.abs(q.x - x) < d && Math.abs(q.y - y) < d);
     for (let i = vehicles.length - 1; i >= 0; i--) {
       const v = vehicles[i];
       if (v.driver || v.dormant || v.towed || v.service || v.owner) continue;
-      if (!near(v.x, v.y, 5600)) dropVehicle(v);
+      if (!near(v.x, v.y, WIDE ? WIDE.carsGo : 5600)) dropVehicle(v);
     }
-    for (let i = peds.length - 1; i >= 0; i--) if (!peds[i].fare && !near(peds[i].x, peds[i].y, 3600)) dropPed(i);
+    for (let i = peds.length - 1; i >= 0; i--) if (!peds[i].fare && !near(peds[i].x, peds[i].y, WIDE ? WIDE.pedsGo : 3600)) dropPed(i);
     for (const P of players.values()) {
       // a player who just arrived (joined, respawned far away) gets a full street at once
       const q = posOf(P), warm = !P.popAt || Math.hypot(P.popAt.x - q.x, P.popAt.y - q.y) > 6000; P.popAt = { x: q.x, y: q.y };
@@ -122,21 +146,41 @@ export function createSim(opts = {}) {
       const head = q.vx !== undefined && Math.hypot(q.vx, q.vy) > 30 ? Math.atan2(q.vy, q.vx) : (q.a || 0), hx = Math.cos(head), hy = Math.sin(head);
       // out of sight: well away, and behind the player unless it's far off
       const hidden = (r, p) => warm ? !vehicles.some(o => Math.abs(o.x - p.x) < 90 && Math.abs(o.y - p.y) < 90) : hiddenFar(r, p);
-      const hiddenFar = (r, p) => { const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy); return (d > 3300 || dx * hx + dy * hy < 0) && !vehicles.some(o => Math.abs(o.x - p.x) < 90 && Math.abs(o.y - p.y) < 90); };
+      const hiddenFar = (r, p) => { const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy); return (dx * hx + dy * hy < 0 || (WIDE ? d > WIDE.unseen || !inSight(q, p.x, p.y) : d > 3300)) && !vehicles.some(o => Math.abs(o.x - p.x) < 90 && Math.abs(o.y - p.y) < 90); };
       for (let k = 0; k < (warm ? want : 3) && cars < want; k++) {
         const spot = (kind === 'city' && rnd() < .3 && W.raisedSpotNear(q.x, q.y, warm ? 250 : 2300, 3800, rnd, 12, hidden)) || W.roadSpotNear(q.x, q.y, warm ? 250 : 2300, 3800, rnd, 30, (r, p) => hidden(r, p) && !(r.lane && rnd() < .7)); if (!spot) break;   // country lanes stay quiet
-        const { r, s, p } = spot, rk = r.kind === 'highway' || r.kind === 'country' || r.ist || r.ramp ? 'country' : (kind === 'city' ? 'city' : 'town');
-        const type = TRAFFIC_MIX[rk][Math.floor(rnd() * TRAFFIC_MIX[rk].length)], dir = r.oneway ? 1 : rnd() < .5 ? 1 : -1, lat = r.width * .2 * dir, spec = TYPES[type];
-        spawnVehicle(type, p.x - p.ty * lat, p.y + p.tx * lat, Math.atan2(p.ty * dir, p.tx * dir), type === 'bus' || type === 'truck' ? null : W.PAINT[Math.floor(rnd() * W.PAINT.length)],
-          { ai: { ri: r.index, s, dir, lat, speed: spec.cruise * .6, cruise: spec.cruise * (.85 + rnd() * .3), wait: 0, stun: 0, cool: 0, honk: 0 }, ...(r.raised ? { z: W.raisedZ(r, s) } : {}) });
-        cars++;
+        addCar(spot, kind); cars++;
       }
       for (let k = 0; k < (warm ? wantPeds * 2 : 4) && people < wantPeds; k++) {
         const spot = W.roadSpotNear(q.x, q.y, warm ? 150 : 1300, 2600, rnd, 20, (r, p) => r.kind !== 'highway' && r.kind !== 'country' && !r.ist && !r.ramp && hidden(r, p)); if (!spot) break;
-        const side = rnd() < .5 ? 1 : -1, sh = W.halfAt(spot.r, spot.s) + 14, x = spot.p.x - spot.p.ty * side * sh, y = spot.p.y + spot.p.tx * side * sh;
-        if (W.onOtherRoad(x, y, spot.r.index, 4) || hitBuilding(x, y, 4, 4)) continue;
-        addPed(spot.r, spot.s, side); people++;
+        if (addWalker(spot)) people++;
       }
+      if (WIDE) outerRing(q, kind, warm, want, wantPeds, hidden);
+    }
+  }
+  // From a street one sees along that street and little else: a share of the outer ring goes on the road the player is on.
+  function alongRoad(q, r0, r1, tries, filter) {
+    const at = W.roadHere(q.x, q.y, q.z), r = at && roadPaths[at.ri]; if (!r) return null;
+    for (let i = 0; i < tries; i++) {
+      const s = at.s + (rnd() < .5 ? -1 : 1) * (r0 + rnd() * (r1 - r0)); if (s < 40 || s > r.len - 40) continue;
+      const p = sampleRoad(r, s), d = Math.hypot(p.x - q.x, p.y - q.y); if (d > r0 && d < r1 && filter(r, p, s)) return { r, s, p };
+    }
+    return null;
+  }
+  function outerRing(q, kind, warm, want, wantPeds, hidden) {
+    const out = (o, r0, r1) => { const d = Math.max(Math.abs(o.x - q.x), Math.abs(o.y - q.y)); return d >= r0 && d < r1; };
+    let cars = 0, people = 0; const along = warm ? WIDE.along0 : WIDE.along;   // (they turn off as they go: filled at .4 the road would start full and thin out)
+    for (const v of vehicles) if (v.ai && out(v, 3800, WIDE.cars)) cars++;
+    for (const p of peds) if (out(p, 2600, WIDE.peds)) people++;
+    const wantCars = Math.round(want * WIDE.share), wantOut = Math.round(wantPeds * WIDE.share);
+    for (let k = 0; k < (warm ? wantCars : 4) && cars < wantCars; k++) {
+      const spot = (rnd() < along && alongRoad(q, 3800, WIDE.cars, 12, hidden)) || (kind === 'city' && rnd() < .3 && W.raisedSpotNear(q.x, q.y, 3800, WIDE.cars, rnd, 12, hidden)) || W.roadSpotNear(q.x, q.y, 3800, WIDE.cars, rnd, 30, (r, p) => !(r.lane && rnd() < .7) && hidden(r, p)); if (!spot) break;
+      addCar(spot, kind); cars++;
+    }
+    for (let k = 0; k < (warm ? wantOut * 2 : 4) && people < wantOut; k++) {
+      const ok = (r, p) => r.kind !== 'highway' && r.kind !== 'country' && !r.ist && !r.ramp && !r.raised && hidden(r, p);
+      const spot = (rnd() < along && alongRoad(q, 2600, WIDE.peds, 12, ok)) || W.roadSpotNear(q.x, q.y, 2600, WIDE.peds, rnd, 20, ok); if (!spot) break;
+      if (addWalker(spot)) people++;
     }
   }
   let streamStats = { pending: 0 }, popT = 0;
@@ -257,8 +301,33 @@ export function createSim(opts = {}) {
     let total = 0; for (const c of P.cmds) total += c.dt;
     while (total > 1 && P.cmds.length) { const c = P.cmds.shift(); total -= c.dt; P.ack = c.q; }
   }
+  // ---------------------------------------------------------------- cars that burn (v25.15, fire.js)
+  // a driver of the traffic's gets out of a burning car: down beside it for a moment, then up and away
+  function driverOut(v) {
+    if (!v.aboard || peds.length > 400) return; v.aboard = false;
+    const ns = nearestRoadSample(v.x, v.y, 400), r = ns && roadPaths[ns.ri]; if (!r || r.raised) return;
+    const q = sampleRoad(r, ns.s), side = (v.x - q.x) * -q.ty + (v.y - q.y) * q.tx < 0 ? -1 : 1, p = addPed(r, ns.s, side), out = TYPES[v.type].width * .5 + 12, k = -Math.sin(v.a) * -q.ty * side + Math.cos(v.a) * q.tx * side < 0 ? -1 : 1;
+    p.x = v.x - Math.sin(v.a) * out * k; p.y = v.y + Math.cos(v.a) * out * k; p.a = Math.atan2(p.y - v.y, p.x - v.x); p.down = .9; p.dvx = p.dvy = 0;
+  }
+  // caught in a blast. out: it was too near: the dark, and then a pavement a few streets off
+  function hurt(P, out, v) {
+    if (P.dead || cart.spares?.(P)) return;
+    if (!out) { emit(P.id, { t: 'fx', k: 'thrown' }); return; }
+    P.dead = 3.4; if (P.vehicle) { const c = P.vehicle; c.driver = null; c.occupied = false; P.x = c.x; P.y = c.y; P.vehicle = null; P.hidden = true; }
+    P.lastVehicle = null; P.chute = false; if (P.tow) cancelTow(P, null); P.stats.wasted = (P.stats.wasted || 0) + 1;
+    emit(P.id, { t: 'fx', k: 'wasted', id: v.id }); cart.wasted?.(P);
+  }
+  function wake(P) {
+    P.dead = 0; P.hidden = false; const x = P.x, y = P.y, sp = roadSpotNear(x, y, 1300, 2600, 200) || roadSpotNear(x, y, 500, 6000, 300);
+    if (sp) { const h = W.halfAt(sp.r, sp.s) + 14, side = rnd() < .5 ? -1 : 1; P.x = sp.p.x - sp.p.ty * h * side; P.y = sp.p.y + sp.p.tx * h * side; P.a = Math.atan2(sp.p.ty, sp.p.tx); }
+    P.vx = P.vy = 0; hop(P); const cost = Math.min(P.cash, FARE_HOME); P.cash -= cost; P.dirty = true;
+    emit(P.id, { t: 'fx', k: 'woke' }); toast(P, cost ? `You come round a few streets away. The ambulance was $${cost}.` : 'You come round a few streets away.');
+  }
+  const fires = createFires({ vehicles, peds, players, random: rnd, emit, toast, scarePeds, knockProp, isDown, driverOut, hurt, price: TYPE_PRICE });
+
   function outOfDoor(P) { const I = P.inside?.I; if (!I) return; const k = W.exitOut(I, P.ix, P.iy, 4); if (k >= 0) leaveBuilding(P, k); }
   function processPlayer(P) {
+    if (P.dead) { P.cmds.length = 0; return; }   // (v25.15)
     if (cart.commands?.(P)) { P.cmds.length = 0; return; }   // it moved them itself, or holds them
     const hooks = hooksFor(P);
     for (const c of P.cmds) { stepPlayer(P, c, c.dt, hooks); P.ack = c.q; }
@@ -349,7 +418,7 @@ export function createSim(opts = {}) {
 
   // ---------------------------------------------------------------- interact (E)
   function interact(id) {
-    const P = players.get(id); if (!P) return;
+    const P = players.get(id); if (!P || P.dead) return;
     if (cart.interact?.(P)) return;
     if (P.rail) {
       const R = P.rail;
@@ -376,7 +445,7 @@ export function createSim(opts = {}) {
       const v = P.vehicle;
       if (W.AIR.has(v.type) && planeHeight(v) > 12) { toast(P, 'Land first, or hold E to bail out.'); return; }
       if (v.air) { toast(P, 'Wait until you land.'); return; }
-      if (Math.abs(v.speed) > 38) { toast(P, 'Slow down before getting out.'); return; }
+      if (Math.abs(v.speed) > 38 || (v.rb && Math.hypot(v.vx, v.vy) > 45)) { toast(P, 'Slow down before getting out.'); return; }
       // step out beside it, at its level: on a roof, onto the roof if there's room
       const s = TYPES[v.type], out = (v.type === 'jet' || v.type === 'interceptor' ? 40 : W.AIR.has(v.type) ? 22 : s.width * .5) + 16, vz = vehicleFloorZ(v);
       const level = (x, y) => { const G = W.playerGround(x, y, vz); return G.g + G.surf; };
@@ -386,7 +455,7 @@ export function createSim(opts = {}) {
       const spot = spots.find(q => fits(q.x, q.y, true)) || spots.find(q => fits(q.x, q.y, false)) || { x: v.x, y: v.y };
       P.x = clamp(spot.x, -LIM, LIM); P.y = clamp(spot.y, -LIM, LIM); P.vx = P.vy = 0; hop(P); P.z = vz; P.vz = 0;
       v.occupied = false; v.driver = null; v.speed = 0; v.throttle = 0; v.idleT = 0; P.vehicle = null; P.lastVehicle = v;
-      toast(P, v.damage >= 1 ? 'Back on foot. Press C to call a tow.' : 'Back on foot.');
+      toast(P, v.fire !== undefined ? 'Back on foot. Now run!' : 'Back on foot.');
       return;
     }
     if (P.inside) { insideInteract(P); return; }
@@ -394,6 +463,9 @@ export function createSim(opts = {}) {
     const door = W.doorAtPoint(P.x, P.y, 16, P.z), v = nearestVehicle(P);
     if (door && (!v || Math.hypot(v.x - P.x, v.y - P.y) > 30)) { enterBuilding(P, door.b, door.door); return; }
     if (!v) { toast(P, 'No vehicle nearby.'); return; }
+    if (v.fire !== undefined) { toast(P, 'It’s on fire!'); return; }
+    if (v.burnt) { toast(P, 'There’s nothing left of it.'); return; }
+    if (v.over) { toast(P, 'It’s lying on its ' + (v.rb && v.rb.u[2] < -.5 ? 'roof.' : 'side.')); return; }
     if (!v.ai && Math.abs(v.speed) > 25) { toast(P, 'Wait for the vehicle to stop.'); return; }
     const jacked = !!v.ai;
     if (jacked) { v.ai = null; scarePeds(v, 160); }
@@ -446,10 +518,16 @@ export function createSim(opts = {}) {
       v.a = Math.atan2(p.ty * ai.dir, p.tx * ai.dir);
     }
   }
+  // (v25.14) every car asks only the squares round it who is there. The answers are the same as asking everybody.
+  const carsBy = nearGrid(), pedsBy = nearGrid();
   function updateTraffic(dt) {
     pullOuts(dt);
+    carsBy.fill(vehicles); pedsBy.fill(peds);
+    let last = null;
     for (const v of vehicles) {
-      const ai = v.ai; if (!ai) continue;
+      if (last) carsBy.move(last); last = null;
+      const ai = v.ai; if (!ai || v.rb) continue;   // (v25.15: tumbling, it is updateLooseVehicles' business)
+      last = v;
       if (ai.exit) { driveOut(v, ai, dt); continue; }
       if (ai.stun > 0) {
         ai.stun -= dt; moveAgainstWalls(v, dt); const f = Math.exp(-dt * 3); v.vx *= f; v.vy *= f;
@@ -471,12 +549,12 @@ export function createSim(opts = {}) {
         const dx = ox - v.x, dy = oy - v.y, f = dx * hx + dy * hy; if (f <= 0 || f > look + len) return;
         if (Math.abs(-dx * hy + dy * hx) > lat) return; const g = f - len; if (g < gap) { gap = g; byPlayer = isPlayer; }
       };
-      for (const o of vehicles) {
-        if (o === v || o.alt > 20 || Math.abs((o.z ?? v.z ?? 0) - (v.z ?? o.z ?? 0)) > 30) continue; const dx = o.x - v.x, dy = o.y - v.y; if (dx * dx + dy * dy > (look + 90) ** 2) continue;
+      carsBy.around(v.x, v.y, look + 90, o => {
+        if (o === v || o.alt > 20 || Math.abs((o.z ?? v.z ?? 0) - (v.z ?? o.z ?? 0)) > 30) return; const dx = o.x - v.x, dy = o.y - v.y; if (dx * dx + dy * dy > (look + 90) ** 2) return;
         const os = TYPES[o.type]; probe(o.x, o.y, (sp.width + os.width) * .45, (sp.length + os.length) * .5, !!o.driver);
-      }
+      });
       for (const P of players.values()) if (!P.vehicle && !P.riding && !P.inside && Math.abs(P.x - v.x) < look + 40 && Math.abs(P.y - v.y) < look + 40) probe(P.x, P.y, 15, sp.length * .5 + 6, true);
-      for (const p of peds) { if (p.hidden) continue; const dx = p.x - v.x, dy = p.y - v.y; if (dx * dx + dy * dy > (look + 40) ** 2) continue; probe(p.x, p.y, sp.width * .5 + 5, sp.length * .5 + 5, false); }
+      pedsBy.around(v.x, v.y, look + 40, p => { if (p.hidden) return; const dx = p.x - v.x, dy = p.y - v.y; if (dx * dx + dy * dy > (look + 40) ** 2) return; probe(p.x, p.y, sp.width * .5 + 5, sp.length * .5 + 5, false); });
       const cruise = ai.cruise * (road.ist || road.loop ? 2.1 : road.link ? 1.7 : road.ramp ? 1.25 : road.kind === 'highway' ? 1.6 : road.kind === 'country' ? 1.3 : 1);
       let target = cruise; if (gap < look) target = cruise * clamp((gap - 10) / look, 0, 1);
       const halted = !!cart.trafficStops?.(v); if (halted) target = 0;
@@ -512,6 +590,7 @@ export function createSim(opts = {}) {
       if (r.overs) { const O = W.overAt(v.x, v.y); if (O && O.rise > 0 && r.overs.includes(O.F)) v.z = O.z; }
       if (r.tunnels) { const T = W.tunnelAt(v.x, v.y); if (T && r.tunnels.includes(T.F)) v.z = T.z; }   // (v25.1, v25.2) up on an overpass, down in a tunnel
     }
+    if (last) carsBy.move(last);
   }
   function updatePeds(dt) {
     const fast = [];
@@ -561,10 +640,10 @@ export function createSim(opts = {}) {
       if (c.sig >= 0) { const S = W.signalOf(c.sig); safe = signalState(S, elapsed, c.axis) === 0 && signalState(S, elapsed + 4.5, c.axis) === 0; }
       else {
         safe = true;
-        for (const v of vehicles) {
-          if (!(v.ai || v.driver) || Math.abs(v.x - q.x) > 200 || Math.abs(v.y - q.y) > 200 || Math.abs(v.speed) < 8) continue;
-          if ((q.x - v.x) * Math.cos(v.a) + (q.y - v.y) * Math.sin(v.a) > -20 * Math.sign(v.speed)) { safe = false; break; }
-        }
+        carsBy.around(q.x, q.y, 200, v => {   // (nothing on wheels has moved since updateTraffic)
+          if (!safe || !(v.ai || v.driver) || Math.abs(v.x - q.x) > 200 || Math.abs(v.y - q.y) > 200 || Math.abs(v.speed) < 8) return;
+          if ((q.x - v.x) * Math.cos(v.a) + (q.y - v.y) * Math.sin(v.a) > -20 * Math.sign(v.speed)) safe = false;
+        });
       }
       if (safe && C.wait > .4 + (p.ri % 3) * .3) C.go = true;
       else if (C.wait > 32) { p.cross = null; p.crossCool = 8; return; }
@@ -610,6 +689,11 @@ export function createSim(opts = {}) {
   function updateLooseVehicles(dt) {
     for (const v of vehicles) {
       if (v.pilotless) { if (v.driver) v.pilotless = null; else { flyPilotless(v, dt); continue; } }
+      if (v.rb && !v.driver && !v.towed) {   // (v25.15) tumbling, or lying where it ended
+        stepLoose(v, dt); v.idleT = (v.idleT || 0) + dt;
+        if (v.ai) { if (v.over) { v.ai = null; v.aboard = true; } else if (v.ai.exit) { v.ai.exit = null; v.ai.stun = .4; } else v.ai.stun = Math.max(v.ai.stun, .4); }
+        continue;
+      }
       if (v.driver || v.ai || v.towed || v.service) continue;
       v.idleT = (v.idleT || 0) + dt;
       if (Math.abs(v.vx) + Math.abs(v.vy) < .5 && !v.spin) { v.vx = v.vy = 0; v.speed = 0; continue; }
@@ -627,12 +711,12 @@ export function createSim(opts = {}) {
   }
   function resolveCollisions() {
     const driven = [];
-    for (const v of vehicles) if (v.driver && !v.towed && !(W.AIR.has(v.type) && v.alt > 20)) driven.push(v);
+    for (const v of vehicles) if ((v.driver || (v.rb && Math.hypot(v.vx, v.vy) > 15)) && !v.towed && !(W.AIR.has(v.type) && v.alt > 20)) driven.push(v);   // (v25.15: or tumbling)
     driven.forEach((v, i) => { v._di = i; });
     for (const a of driven) {
       for (const o of vehicles) {
         if (o === a || o.alt > 20 || o.towed) continue;
-        if (o._di !== undefined && o.driver && o._di < a._di) continue;
+        if (o._di !== undefined && o._di < a._di) continue;
         if (Math.abs(o.x - a.x) > 140 || Math.abs(o.y - a.y) > 140) continue;
         if (Math.abs(vehicleFloorZ(a) - vehicleFloorZ(o)) > 14) continue;   // different levels (a deck roof, the street)
         // (v24.1) for a cartridge that asks: which of the two was driving into the other
@@ -643,13 +727,14 @@ export function createSim(opts = {}) {
         if (rel > 45) {
           const PA = players.get(a.driver), PB = o.driver ? players.get(o.driver) : null;
           const k = cart.crashed?.(a, o, rel, by) ?? 1;   // how much of the blow the cars feel
+          if (PA) o.blame = PA.id; if (PB) a.blame = PB.id;   // (v25.15: whose doing it is, if it burns)
           applyCrash(a, rel * k, PA ? hooksFor(PA) : NO_HOOKS);
           if (PB) applyCrash(o, rel * .8 * k, hooksFor(PB)); else crashDamage(o, rel * .8 * k);
         }
       }
     }
     for (const v of driven) delete v._di;
-    for (const P of players.values()) if (!P.vehicle && !P.riding && !P.inside) pushFootOutOfVehicles(P, vehicles);
+    for (const P of players.values()) if (!P.vehicle && !P.riding && !P.inside && !P.dead) pushFootOutOfVehicles(P, vehicles);
   }
 
   // ---------------------------------------------------------------- mechanics & garage
@@ -714,12 +799,13 @@ export function createSim(opts = {}) {
 
   // ---------------------------------------------------------------- tow service
   function callTow(id) {
-    const P = players.get(id); if (!P || cart.away?.(P)) return;   // (away: not in the world just now)
+    const P = players.get(id); if (!P || P.dead || cart.away?.(P)) return;   // (away: not in the world just now)
     if (P.tow) { cancelTow(P, 'Tow cancelled.'); return; }
     const v = P.vehicle || (P.lastVehicle && dist(P, P.lastVehicle) < 150 && !P.lastVehicle.driver ? P.lastVehicle : null);
     if (!v || W.AIR.has(v.type)) { toast(P, 'Stand by — or sit in — the car you want towed, then press C.'); return; }
     if (v.air) { toast(P, 'Land first!'); return; }
-    if (v.damage < .05) { toast(P, "Your car's fine — no tow needed."); return; }
+    if (v.fire !== undefined || v.burnt) { toast(P, v.burnt ? 'There’s nothing left to tow.' : 'It’s on fire! Get away from it.'); return; }
+    if (v.damage < .05 && !v.over) { toast(P, "Your car's fine — no tow needed."); return; }
     const near = nearestRoadSample(v.x, v.y, 900);
     if (!near || !MECHANICS.length) { toast(P, 'No tow truck can reach you here.'); return; }
     let spawn = null;
@@ -795,7 +881,7 @@ export function createSim(opts = {}) {
     if (tow.phase === 'enroute') {
       if (Math.hypot(car.x - tow.reqX, car.y - tow.reqY) > 220) { cancelTow(P, 'You drove off — tow cancelled.'); return; }
       if (towDrive(P, dt)) {
-        tow.phase = 'hook'; tow.t = 0; tow.from = { x: car.x, y: car.y, a: car.a };
+        tow.phase = 'hook'; tow.t = 0; tow.from = { x: car.x, y: car.y, a: car.a, roll: car.roll || 0 };
         if (P.vehicle === car) {
           P.vehicle = null; car.occupied = false; car.driver = null;
           P.x = car.x + Math.cos(car.a + Math.PI / 2) * (TYPES[car.type].width * .5 + 16); P.y = car.y + Math.sin(car.a + Math.PI / 2) * (TYPES[car.type].width * .5 + 16); P.a = car.a; hop(P);
@@ -804,8 +890,9 @@ export function createSim(opts = {}) {
       }
     } else if (tow.phase === 'hook') {
       const T = clamp(tow.t / 2.6, 0, 1), e = T * T * (3 - 2 * T), h = hookPose(truck, car);
-      car.towed = true; car.vx = car.vy = 0; car.speed = 0;
+      endBody(car); car.towed = true; car.vx = car.vy = 0; car.speed = 0;
       poseCar(car, tow.from.x + (h.x - tow.from.x) * e, tow.from.y + (h.y - tow.from.y) * e, tow.from.a + angleWrap(h.a - tow.from.a) * e, e);
+      if (tow.from.roll) { const r = car.roll = tow.from.roll * Math.max(0, 1 - e * 1.6), s = TYPES[car.type]; car.z += (1 - Math.cos(r)) * s.width * .35 + Math.abs(Math.sin(r)) * s.width * .3; }   // (v25.15) set back on its wheels
       if (T >= 1) {
         let best = null;
         for (const m of MECHANICS) { const r = findRoute(tow.ri, tow.s, m.ri, m.s); if (r && (!best || r.cost < best.r.cost)) best = { m, r }; }
@@ -879,7 +966,7 @@ export function createSim(opts = {}) {
   // Vehicles knock pedestrians down.
   function hitPeds() {
     for (const v of vehicles) {
-      if (!v.driver || Math.abs(v.speed) < 24 || v.alt > 10 || v.air) continue;
+      if (!(v.driver || v.rb) || (v.rb ? Math.hypot(v.vx, v.vy) : Math.abs(v.speed)) < 24 || v.alt > 10 || v.air) continue;
       const s = TYPES[v.type], ca = Math.cos(v.a), sa = Math.sin(v.a), R = s.length * .6 + 8;
       for (const p of peds) {
         if (p.hidden || p.down > 0) continue;
@@ -939,6 +1026,8 @@ export function createSim(opts = {}) {
     }
     resolveCollisions();
     hitPeds();
+    fires.tick(dt, (v, P) => cart.exploded?.(v, P));
+    for (const P of players.values()) if (P.dead && (P.dead -= dt) <= 0) wake(P);
     for (const P of players.values()) { updateTow(P, dt); updateMechanics(P, dt); updatePlaces(P, dt); }
     respawnT -= dt; if (respawnT <= 0) { respawnT = 2; replenishTraffic(); respawnProps(); }
     popT -= dt; if (popT <= 0) { popT = .5; populate(); }
@@ -949,7 +1038,7 @@ export function createSim(opts = {}) {
   function statusFor(id) {
     const P = players.get(id); if (!P) return null;
     const v = P.vehicle, m = v && !W.AIR.has(v.type) ? mechanicFor(v) : null, tow = P.tow;
-    const st = { cash: P.cash, stats: P.stats, riding: P.riding, garage: P.garage, owned: P.ownedCarId, vid: v ? v.id : null };
+    const st = { dead: P.dead || 0, cash: P.cash, stats: P.stats, riding: P.riding, garage: P.garage, owned: P.ownedCarId, vid: v ? v.id : null };
     cart.status?.(P, st);
     if (P.rail) { st.rail = { ...P.rail, fare: RAIL_FARE }; if (P.rail.phase === 'ticket') { const L = railLineOf(P.rail); if (L) { const T = trainAt(L, P.rail); st.rail.standing = T.standing; st.rail.arrives = T.arrives; st.rail.board = canBoard(P, P.rail, L); } } }
     if (!v && !P.riding) {

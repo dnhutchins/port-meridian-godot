@@ -3,6 +3,7 @@
 //   PROP  props: each from one distance to another
 //   NEARD the depth lift worked out per pixel (close to the camera, where a big polygon reaches past it)
 //   TRANS see-through
+//   FAR   a far town's blocks: a shape and its measures (MeshData.FarBlocks), what INST_VS does in the browser
 #include "res://shaders/tables.gdshaderinc"
 uniform sampler2DArray tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray mat_tex : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -12,9 +13,29 @@ uniform vec3 reach_r;      // VIEW, DEEP_R, NEAR_R
 uniform vec2 hide_at;      // the centre of the building the camera is in or by
 uniform ivec2 origin;      // which kilometre the scene is drawn round
 uniform float grass;       // the layer that is grass
+uniform float focal_px;    // how many pixels a thing as big as it is far off takes up
+uniform float far_reach;   // where the far layer ends
 instance uniform vec4 inst; // ground: reach, inner · buildings: lit, near detail there, faded in · props: lit, -, faded in
 varying flat vec4 v_ex; varying flat vec4 v_mat; varying flat vec2 v_kb; varying vec3 v_n; varying vec3 v_w;
-
+#ifdef FAR
+varying flat vec2 v_ab;    // the share of the screen door it has
+void vertex() {
+  vec3 at = MODEL_MATRIX[3].xyz, A = MODEL_MATRIX[0].xyz, Z = MODEL_MATRIX[1].xyz, R = MODEL_MATRIX[2].xyz; vec2 size = A.xy, cc = (at.xz - cam.xz) * 10.0 + 0.5 * size;
+  int pk = int(INSTANCE_CUSTOM.w + 0.5), tone = pk & 255, fl = (pk >> 8) & 15, em = pk >> 12, face = int(UV.x + 0.5), sty = int(COLOR.a + 0.5);
+  float dc = length(cc), px = A.z * focal_px / max(dc, 1e-3), a = inst.x, reach = 8800.0; bool tiny = px < 6.0, house = (fl & 4) != 0, hide = dc > far_reach + R.x || px < 3.0;
+  if (inst.z >= 0.0) { if ((fl & 1) != 0 && dc < reach + R.x) hide = true; a = max(a, inst.z * (1.0 - smoothstep(reach - 900.0, reach - 100.0, dc))); }   // the town itself is here: it has what is near
+  float b = inst.x + inst.y * smoothstep(3.0, 4.2, px); v_ab = vec2(a, b >= 0.999 ? 2.0 : b);
+  float z0 = Z.x, z1 = Z.y, pitch = 0.0, wl = 0.0; if (house) { if (tiny) z1 += 0.5 * Z.z; else pitch = Z.z; } else if (tiny) z1 = Z.z;
+  float zt = VERTEX.z > 1.5 ? z1 + pitch : VERTEX.z > 0.5 ? z1 : z0; vec3 n = CUSTOM0.xyz, col = COLOR.rgb; vec2 p = face < 7 ? VERTEX.xy * size : 0.5 * size + VERTEX.xy * 0.5 * min(size.x, size.y); int mode = 0; UV = vec2(0.0);
+  if (face < 4) {
+    mode = 4; float bays = max(1.0, floor((face < 2 ? size.x : size.y) / 43.0 + 0.5)), fsv = 64.0 / (4.0 * ((fl & 2) != 0 ? 38.0 : 29.0)); UV = vec2((CUSTOM0.w * 16.0 * bays + R.y) / 64.0, (zt * fsv + R.z) / 64.0);
+    vec2 row = cut_row(sty); float fn = floor(Z.y / FLOOR_H + 1e-6), t = (Z.y - fn * FLOOR_H) / FLOOR_H * 64.0; if (row.x >= 0.0 && Z.y > 0.0 && t > row.x + 0.01 && t < row.y - 0.01) wl = ((fn * FLOOR_H + (row.x - LINE_GAP) / 64.0 * FLOOR_H) * fsv + R.z) / 16.0;   // plain above a row of windows the top cuts
+  } else if (face == 4 || face == 5) { col = INSTANCE_CUSTOM.rgb; if (face == 5) n = normalize(vec3(n.xy * pitch, dot(abs(n.xy), 0.5 * size))); }
+  v_w = at + vec3(p.x, zt, p.y) * 0.1; v_n = n.xzy; v_kb = vec2(1.0, 0.0); COLOR = vec4(col, 1.0);
+  v_ex = vec4(wl * 255.0, float(mode == 4 ? 4 + ((sty >> 3) << 4) : 0), 0.0, float(em)); v_mat = vec4(0.0, float(mode == 4 ? (sty & 7) + tone : 0), 0.0, 0.0);
+  VERTEX = (VIEW_MATRIX * vec4(v_w, 1.0)).xyz; NORMAL = (VIEW_MATRIX * vec4(v_n, 0.0)).xyz; POSITION = hide || v_ab.y <= v_ab.x ? vec4(0.0, 0.0, -2.0, 1.0) : PROJECTION_MATRIX * vec4(VERTEX, 1.0);
+}
+#else
 void vertex() {
   v_ex = floor(CUSTOM0 * 255.0 + 0.5); v_mat = floor(CUSTOM1 * 255.0 + 0.5); v_kb = vec2(1.0, CUSTOM2.w * 0.1);
   v_n = CUSTOM3.z > 0.5 ? NORMAL : vec3(0.0); v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -45,6 +66,7 @@ void vertex() {
   } else POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 #endif
 }
+#endif
 
 float hi3(int a, int b, int c) { uint h = uint(a) * 374761393u + uint(b) * 668265263u + uint(c) * 1442695041u; h = (h ^ (h >> 13u)) * 1274126177u; h ^= h >> 16u; return float(h) * (1.0 / 4294967296.0); }
 float pulse(float x, float w, float a, float b) { w = max(w, 1e-3); float x0 = x - 0.5 * w, x1 = x + 0.5 * w; vec2 f = floor(vec2(x0, x1)), r = vec2(x0, x1) - f, i = f * (b - a) + clamp(r - a, vec2(0.0), vec2(b - a)); return clamp((i.y - i.x) / w, 0.0, 1.0); }
@@ -55,8 +77,11 @@ float lit_g(ivec2 ci, int L, int sty, float pm) { ivec2 g = ivec2(ci.x >> L, ci.
 float vn(vec2 km, int cells) { vec2 p = km * float(cells), i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); ivec2 a = ivec2(i) + origin * cells; return mix(mix(hi3(a.x, a.y, 7), hi3(a.x + 1, a.y, 7), f.x), mix(hi3(a.x, a.y + 1, 7), hi3(a.x + 1, a.y + 1, 7), f.x), f.y); }
 
 void fragment() {
+#ifdef FAR
+  float door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))); if (door < v_ab.x || door >= v_ab.y) discard;
+#endif
   if (v_kb.x < 0.999 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) >= v_kb.x) discard;
-#ifndef OBJ
+#if !defined(OBJ) && !defined(FAR)
   if (inst.x > 0.0 && !IN_SHADOW_PASS) { vec2 g = (v_w.xz - cam.xz) * 10.0; float r2 = dot(g, g); if (r2 > inst.x * inst.x || r2 < inst.y * inst.y) discard; }
 #endif
 #ifdef NEARD

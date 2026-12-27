@@ -75,6 +75,42 @@ public static class MeshData
     }
     static float Hash(float x, float y) { float v = MathF.Sin(x * 12.9898f + y * 78.233f) * 43758.547f; return v - MathF.Floor(v); }
 
+    /// A shape of a far block (far-instances.js, 8 floats a corner), or, for the lamps, a square.
+    public static GArray Shape(byte[] v, int nv, int[] idx)
+    {
+        var P = new Vector3[nv]; var c = new float[nv * 4]; var U = new Vector2[nv];
+        for (int i = 0; i < nv; i++) { var b = v.AsSpan(i * 32, 32); P[i] = new(F(b, 0), F(b, 4), F(b, 8)); U[i] = new(F(b, 12), 0); for (int k = 0; k < 4; k++) c[i * 4 + k] = F(b, 16 + k * 4); }
+        var a = new GArray(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = P; a[(int)Mesh.ArrayType.TexUV] = U; a[(int)Mesh.ArrayType.Custom0] = c; a[(int)Mesh.ArrayType.Index] = idx; return a;
+    }
+    public const long ShapeFormat = (long)(RenderingServer.ArrayFormat.FormatVertex | RenderingServer.ArrayFormat.FormatTexUV | RenderingServer.ArrayFormat.FormatIndex | RenderingServer.ArrayFormat.FormatCustom0) | (long)RenderingServer.ArrayCustomFormat.RgbaFloat << 13;
+    public static GArray Square() { var a = new GArray(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = new Vector3[] { new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0) }; a[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2, 0, 2, 3 }; return a; }
+
+    /// A tile's far blocks as MultiMesh rows. The transform's columns carry the block's measures, which the shader (FAR in
+    /// world.gdshaderinc) puts together: width, depth, size · bottom, top, ridge over its base · radius, the windows' shifts · its corner.
+    public static Built FarBlocks(byte[] d, int n)
+    {
+        var f = new float[n * 20]; Vector3 lo = new(1e9f, 1e9f, 1e9f), hi = -lo;
+        for (int i = 0; i < n; i++)
+        {
+            var b = d.AsSpan(i * 64, 64); var o = f.AsSpan(i * 20, 20); float x = F(b, 0), y = F(b, 4), w = F(b, 8), h = F(b, 12), z0 = F(b, 16), z1 = F(b, 20), z = F(b, 24), ex = F(b, 28); int flags = b[57]; bool house = (flags & 4) != 0;
+            o[0] = w; o[4] = h; o[8] = F(b, 32); o[1] = z0 - z; o[5] = z1 - z; o[9] = house ? ex : ex - z; o[2] = F(b, 36); o[6] = F(b, 40); o[10] = F(b, 44); o[3] = x * S; o[7] = z * S; o[11] = y * S;
+            o[12] = b[48] / 255f; o[13] = b[49] / 255f; o[14] = b[50] / 255f; o[15] = b[51]; o[16] = b[52] / 255f; o[17] = b[53] / 255f; o[18] = b[54] / 255f; o[19] = b[55] + 256 * flags + 4096 * b[56];
+            lo = lo.Min(new Vector3(x, z0, y) * S); hi = hi.Max(new Vector3(x + w, z1 + (house ? ex : 0), y + h) * S);
+        }
+        return new Built { Rows = f, Box = new Aabb(lo, hi - lo), Triangles = n * 10 };
+    }
+    /// Its street lamps: a place, how soon it is left out far off, a colour.
+    public static Built FarLamps(byte[] d, int n)
+    {
+        var f = new float[n * 20]; Vector3 lo = new(1e9f, 1e9f, 1e9f), hi = -lo;
+        for (int i = 0; i < n; i++)
+        {
+            var b = d.AsSpan(i * 20, 20); var o = f.AsSpan(i * 20, 20); var p = new Vector3(F(b, 0), F(b, 8), F(b, 4)) * S; o[0] = 1; o[5] = 1; o[10] = 1; o[3] = p.X; o[7] = p.Y; o[11] = p.Z; o[12] = b[16] / 255f; o[13] = b[17] / 255f; o[14] = b[18] / 255f; o[15] = 1; o[16] = F(b, 12);
+            lo = lo.Min(p); hi = hi.Max(p);
+        }
+        return new Built { Rows = f, Box = new Aabb(lo, hi - lo).Grow(6), Triangles = n * 2 };
+    }
+
     /// The two trees, a simple solid of each: 0 a conifer (radius 1, true height), 1 a broadleaf (all in radii).
     public static ArrayMesh Tree(bool conifer)
     {

@@ -7,12 +7,14 @@ const isAir = t => W.AIR.has(t);   // plane, jet, helicopter (local `W` widths s
 import {
   vehAxes, vehBaseRaw, CMD_MAX_DT, WORLD_TO_METERS, KMH_PER_WORLD_SPEED, NEUTRAL_CMD, strideRate, setWetness, planeHeight, vehicleFloorZ
 } from '#engine/physics';
+import * as carBody from '#engine/car-body';
 import { linkHash, seedOf, gameOf } from './choose-game.js';
 import { createSim, createPlayerState, pedLook, CLOCK_START } from '#engine/sim';
 import { followYaw, turnPose, LOOK_HOLD } from '#engine/foot-camera';
 import { ISO_H, IN } from '#engine/interiors';
 import { streetName } from '#engine/streets';
 import { createTouchHud } from './touch-hud.js';
+import { createBlaze } from './blaze.js';
 import { createJournal } from './journal.js';
 import { createHud } from './hud.js';
 import { createBigMap } from './big-map.js';
@@ -23,7 +25,7 @@ import { GAME_VERSION, dailySeed, normalizeCitySeed } from '#engine';
 import { createRadioController, RADIO_STATIONS } from './audio/radio.js';
 import { createSfx } from './audio/sfx.js';
 import { createGLBackend } from './gl-renderer.js';
-import { VIEW, VIEWS, VIEW_KEY, VIEW_NAME } from './reach.js';
+import { VIEW, VIEWS, VIEW_KEY, VIEW_NAME, airReach } from './reach.js';
 import { packMesh, uvShift, propSteps, stepRuns, MESH_OBJ_STRIDE, REC_SLOTS, OBJ_NEAR, OBJ_FAR, OBJ_DAY, OBJ_NIGHT, OBJ_HOUSE, OBJ_PART, OBJ_SMALL, OBJ_DEEP, DEEP_R, NEAR_R } from './mesh.js';
 import { createGroundChunks, CHUNK } from './ground-chunks.js';
 import { buildMaterials, windowLine } from './textures.js';
@@ -97,7 +99,7 @@ let avatarPose = null; const turning = {};   // (v22.14: the body's last heading
 const localAvatar = { x: 0, y: 0, a: 0, phase: 0, panic: 0, speed: 0, ri: 2718, hero: true, player: true,
   shirt: '#397d88', pants: '#27333d', skin: '#c99a76', hair: '#29231f', shoe: '#24282b', sleeve: true, longHair: false, scale: 1.02, build: 1.02 };
 function updateLocalAvatar(dt) {
-  localAvatar.x = me.x; localAvatar.y = me.y; localAvatar.a = me.a; localAvatar.z = me.z;
+  localAvatar.x = me.x; localAvatar.y = me.y; localAvatar.a = me.a; localAvatar.z = me.z; localAvatar.down = me.dead > 0 ? me.dead : 0;
   const sp = Math.hypot(me.vx, me.vy), afoot = !currentVehicle && !riding && !me.inside;
   if (afoot) localAvatar.speed = turnPose(turning, me.a, sp, dt); else { localAvatar.speed = sp; turning.was = undefined; turning.bank = 0; }
   localAvatar.onSpot=afoot&&sp<2&&localAvatar.speed>2;   // (v25.11) stepping round where they stand
@@ -143,6 +145,7 @@ function startOfflineSim() {
   saveGuard = SAVES.guardSave(store, seed);
   sim = createSim({
     emit: offlineEmit,
+    wideStreets: VIEW > 1,   // (v25.14) traffic and walkers farther off too, where the clearer air shows the streets
     cartridge: CARTRIDGE.sim?.createSim ? CARTRIDGE.sim : undefined,
     saved: store.get(key, null),   // (a solo game is kept in this browser, per world seed)
     onSave: state => { if (!saveGuard.blocked) store.set(key, state); }
@@ -196,7 +199,7 @@ function onFx(m) {
       const v = vehicleById.get(m.id) || currentVehicle;
       if (v) { const { f } = vehAxes(v), s = TYPES[v.type]; dustBurst(v.x + f[0] * s.length * .45, v.y + f[1] * s.length * .45, vehBaseRaw(v) + 4, 6, m.p / 200); }
       shake = Math.min(1, Math.max(shake, m.p / 260)); sfx.crash(m.p);
-      if (crashToastCool <= 0) { toast(v && v.damage >= 1 ? 'Your ride is wrecked — press C for a tow.' : 'Crash!'); crashToastCool = 1; }
+      if (crashToastCool <= 0) { toast(v && v.damage >= 1 && isAir(v.type) ? 'Your ride is wrecked.' : 'Crash!'); crashToastCool = 1; }
       break;
     }
     case 'scrape': {   // (v23.6) along a wall
@@ -215,7 +218,12 @@ function onFx(m) {
       break;
     }
     case 'blocked': if (blockedCool <= 0) { toast(m.plane ? 'Careful — the aircraft needs room.' : 'Blocked. Find another way.'); blockedCool = 1.2; } break;
-    case 'dead': if (deadCool <= 0) { toast("The engine's dead — press C to call a tow."); deadCool = 4; } break;
+    case 'fire': break;   // (blaze.js sees it for itself)
+    case 'explode': blaze.explode(m); break;
+    case 'thrown': shake = 1; sfx.thud(300); break;
+    case 'wasted': bigText('KNOCKED OUT', 'red', 2.4); if (cameraMode === 'first') setCameraMode('third'); break;
+    case 'woke': snapCamera(); break;
+    case 'dead': if (deadCool <= 0) { toast(viewVeh()?.fire !== undefined ? "The engine's dead. Get out!" : "The engine's dead."); deadCool = 4; } break;
     case 'land':
       if (m.impact > 70) { shake = Math.max(shake, m.impact / 420); sfx.thud(m.impact); }
       if (m.impact > 60) dustBurst(m.x, m.y, m.z, 10, m.impact / 150);
@@ -311,7 +319,7 @@ function applyWeather(e) {
   const fogCol = mix3([28, 32, 38], [178, 184, 188], day);
   e.hor = mix3(e.hor, fogCol, w.fog * .75); e.top = mix3(e.top, fogCol, w.fog * .55);
   e.fog = e.hor;
-  e.fogStart *= 1 - .88 * w.fog; e.fogEnd *= (1 - .83 * w.fog) * (1 - .22 * w.rain);
+  e.fogStart *= 1 - .88 * w.fog; e.fogEnd *= (1 - .83 * w.fog) * (1 - .22 * w.rain) * airReach(w.fog);
   const gloom = (cl * .24 + w.storm * .14 + w.fog * .06) * day;
   e.light = e.light.map(v => v * (1 - gloom));
   e.ground = mix3(e.ground, g, cl * .4);
@@ -506,7 +514,7 @@ function updateParticles(dt) {
   squealLevel += (ownSlip - squealLevel) * (1 - Math.exp(-dt * 10));
   smokeClock -= dt; if (smokeClock > 0) return; smokeClock = .07;
   for (const v of vehicles) {
-    if (v.hidden || v.damage < .5 || isAir(v.type) || Math.abs(v.x - camera.x) > 900 || Math.abs(v.y - camera.y) > 900) continue;
+    if (v.hidden || v.damage < .5 || v.fire !== undefined || v.burnt || isAir(v.type) || Math.abs(v.x - camera.x) > 900 || Math.abs(v.y - camera.y) > 900) continue;
     const s = TYPES[v.type], { f } = vehAxes(v), base = vehBaseRaw(v), dark = v.damage >= 1 ? 45 : 110;
     puff(v.x + f[0] * s.length * .36 + (rnd() - .5) * 6, v.y + f[1] * s.length * .36 + (rnd() - .5) * 6, base + 12, v.vx * .3, v.vy * .3, 14 + rnd() * 8, 1.4 + rnd(), 3, 12, [dark, dark, dark + 6], .5);
   }
@@ -860,7 +868,8 @@ function cutOut(poly,Q){
 // ===========================================================================
 // FAR LAYER. Past DRAW_FAR the detailed world stops; what's beyond is drawn cheaply, and only as
 // far as the haze lets you see. The haze lifts as you climb: on the ground it ends about 1 km
-// out as before, from about 150 m up you see 4-5 km, enough for the next town on the horizon.
+// out (2 km at VIEW DISTANCE: FAR, v25.13, airReach), from about 150 m up you see 4-5 km, enough
+// for the next town on the horizon.
 // ===========================================================================
 const FAR_MAX=62000;let farReach=DRAW_FAR,farK=0,farOff=false;   // farOff: __pm.far=false, for comparing
 function setFarReach(c){
@@ -1584,7 +1593,7 @@ function farStreetMesh(L,T){
   return T.streets;
 }
 function drawFarRecord(L,c,R,lo,hi,ready,uf,lights){
-  const share=hi-lo;
+  const share=hi-lo,lit=VIEW>1?share*gridK:share;   // lit: the lamps' share. (v25.13) They follow the grid: the haze doesn't hide them from a dark street any more
   for(const T of L.tiles){   // 4 km tiles: whole tiles out of reach or view are skipped
     const dt=Math.hypot(T.cx-c.x,T.cy-c.y);
     if(dt-T.rad>R||!inFrustumFar(T.cx,T.cy,T.rad,R))continue;
@@ -1614,14 +1623,14 @@ function drawFarRecord(L,c,R,lo,hi,ready,uf,lights){
     // street lamps after dark (the real ones are drawn out to 4200, fading from 3600)
     const Lp=L.lamps,lampPx=Math.max(1.1,1.15/glScale);   // at least one rendered pixel, whatever the resolution scale
     if(groundMeshes&&farInst){   // (v21.5) as instances, the same tests per lamp on the GPU
-      if(T.lamps.length){if(!T.lampGPU)farLampGPU(L,T);GLR.lamps(T.lampGPU,Math.floor(T.x0),Math.floor(T.y0),share,ready,uf,R,lampPx);}
+      if(T.lamps.length){if(!T.lampGPU)farLampGPU(L,T);GLR.lamps(T.lampGPU,Math.floor(T.x0),Math.floor(T.y0),lit,ready,uf,R,lampPx);}
       continue;
     }
     emitLevel=255;
     for(const i of T.lamps){
       const x=Lp[i],y=Lp[i+1],d=Math.hypot(x-c.x,y-c.y);if(d>R||d<300)continue;
       const thin=d>6000?Math.pow(6000/d,.95):1;if(thin<1&&hash3(i,L.items.length,5)>thin)continue;   // far out, fewer
-      let k=share;if(ready)k*=uf*smooth01((d-3600)/600)+(1-uf);
+      let k=lit;if(ready)k*=uf*smooth01((d-3600)/600)+(1-uf);
       if(k<.05||!inFrustumFar(x,y,20,R))continue;
       // a lamp's own size, never less than about a pixel: a point of light far off that only grows as you come in
       farLight(x,y,Lp[i+2],8*Math.sqrt(k),LAMP_RGB[L.lampT[i>>2]],c,lampPx);
@@ -1649,17 +1658,20 @@ function drawFarRecord(L,c,R,lo,hi,ready,uf,lights){
 }
 function drawFarTowns(c){
   const high=farReach>=DRAW_FAR+300,t=performance.now(),R=high?farReach:DRAW_FAR+300,lights=env.night>.3,want=[];
+  // (v25.13) with the clearer air the far towns show from the street as well: only their real outlines there, since a stand-in
+  // up close looks like what it is; those come with the climb (at NORMAL as before, wherever the haze reaches)
+  const guess=VIEW>1?smooth01(farK/.05):1;
   for(const S of W.settlementsNear({x:c.x-R,y:c.y-R,w:2*R,h:2*R},0)){
     const u=W.unitOf(S.key),ready=!!u&&u.state==='ready';   // a pending unit has nothing to draw yet
     if(!high&&ready)continue;   // down low the loaded world is all there is
     const rec=FAR_REC.get(S.key);
     if(!rec&&high)want.push([Math.hypot(S.cx-c.x,S.cy-c.y),S.key]);
-    if(!rec&&!high)continue;    // down low, stand-ins would look like what they are
+    if(!rec&&(!high||guess<=0))continue;    // down low, stand-ins would look like what they are
     const L=rec||standinOf(S),d=Math.hypot(L.cx-c.x,L.cy-c.y);
     if(d-L.rad>R||!inFrustumFar(L.cx,L.cy,L.rad,R))continue;
     const uf=ready?unitFade(u,t):0,rf=rec?smooth01((t-rec.at)/FADE_MS):0;
     if(rec){rec.used=t;drawFarRecord(rec,c,R,0,rf,ready,uf,lights);if(rec.stacks)for(const q of rec.stacks){const dq=Math.hypot(q.x-c.x,q.y-c.y);if(dq>DRAW_FAR&&dq<R&&inFrustumFar(q.x,q.y,600,R))FAR_STACKS.push(q);}}
-    if(rf<1)drawFarRecord(standinOf(S),c,R,rf,1,ready,uf,lights);
+    if(rf<1&&guess>0)drawFarRecord(standinOf(S),c,R,rf,rf+(1-rf)*guess,ready,uf,lights);
   }
   if(high)farWant(want);else farMissing=0;
   if(++farSweep>120){farSweep=0;sweepFarGPU();}
@@ -2011,7 +2023,7 @@ const GROUND=createGroundChunks({
   free:m=>GLR.meshFree(m),draw:(m,near,reach)=>GLR.mesh(m,near,reach)
 });
 // a knocked-about car's paint: duller the more its body is dented (quantised, so colours cache)
-const dentCol=v=>{const b=Math.max(v.body||0,v.damage>=1?.8:0);return b<.15?v.color:shade(v.color,1-Math.round(b*4)/4*.32);};
+const dentCol=v=>{if(v.burnt)return'#26221f';const b=Math.max(v.body||0,v.damage>=1?.8:0);return b<.15?v.color:shade(v.color,1-Math.round(b*4)/4*.32);};
 // (v25.0) the pavement where the kerb drops for a lot's way in: concrete, low at the road and nearly level behind; d0 and d1 say
 // how far it is down at either end (the flares go from 0 to 1)
 function drawDropped(run,a,b,na,nb,side,ha,hb,near){
@@ -3065,7 +3077,7 @@ function poseFigure(look,F,c,lx,ly,sit,a,speed=0,phase=0){
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 function boardAnim(who,kind,v,from){
   if(v&&isAir(v.type)){if(MODELS[v.type]?.inside&&planeHeight(v)<3&&Math.abs(v.speed||0)<20)BOARD.set(who,{kind,v,t0:nowS(),from});return;}   // (v25.3; not when you jump)
-  const c=v&&cabinOf(v.type);if(!c||!c.door)return;
+  const c=v&&cabinOf(v.type);if(!c||!c.door||v.over)return;
   if(kind==='out')v.left=true;else v.left=false;
   BOARD.set(who,{kind,v,t0:nowS(),from});
 }
@@ -3117,7 +3129,7 @@ function drawBoarding(who,B,c0){
 }
 const boardingOf=(who,kind)=>{const B=BOARD.get(who);return B&&(!kind||B.kind===kind)?B:null;};
 // lamps are lit only on a vehicle someone is driving (the same test as its headlight pool); a parked one stays dark
-const lampsOn=v=>!!(v.ai||v.occupied||v===currentVehicle||Math.abs(v.speed)>3);
+const lampsOn=v=>!v.burnt&&!!(v.ai||v.occupied||v===currentVehicle||Math.abs(v.speed)>3);
 function vehicleLights(at,xf,xr,W,f0,f1,r0,r1,night){
   emitLevel=night?255:0;
   for(const s of[-1,1])fp([at(xf,s*W*.38,f0),at(xf,s*W*.18,f0),at(xf,s*W*.18,f1),at(xf,s*W*.38,f1)],night?'#fff4d0':'#e9e1bb',1,.8);
@@ -3470,6 +3482,7 @@ function drawVehicleModel(v,F,night,M,see,door=0){
         if(v.service||night)emit=1; if(on){R=2.09;G=2.12;B=1.94;}                // '#7a5410' lens → '#ffb21f'
       }
       let alpha=1;
+      if(v.burnt){if(pr.kind==='glass')continue;emit=0;const k=pr.kind==='paint'?1:.3;R*=k;G*=k*.96;B*=k*.92;}   // (v25.15) a shell: no glass, no lamps, everything black
       if(pr.kind==='glass'&&clear)continue;
       if(pr.kind==='glass'){   // as the built-in drawing: lit from inside on a bus at night, see-through when the cabin is drawn behind it
         if(night&&P&&P.litGlass){emit=200/255;R=6.94;G=3.77;B=2.36;if(see)alpha=.82;}
@@ -3598,6 +3611,20 @@ function drawMarkings(v,night,near){
       drawText(v.mark,q.x,q.y,q.z,[f[0]*d,f[1]*d,f[2]*d],u,h,'#16203a',0,1.2);}
   }
 }
+// (v25.15) What is under a car, for one that has tipped over: the floor between the wheel wells, the engine's tray, gearbox, shaft,
+// tank, axles and exhaust. Drawn only then; on its wheels nobody can see it.
+const PAN=[84,87,89,1],IRON=[122,118,112,1],TANK=[58,61,66,1],PIPE=[158,128,104,1];
+function drawUnderside(v,F,L,W){
+  const P=PROFILES[v.type],a0=Math.min(...P.axles),a1=Math.max(...P.axles),R=P.wheel,x0=a0*L,x1=a1*L,g=R+1.6,z={van:2.6,pickup:2.5,bus:2.8,truck:2.6,tow:2.4}[v.type]||1.8,w=W*.9,n=W*.5;   // (just under the model's own floor)
+  localBox(F,(x0+x1)/2,0,x1-x0-2*g,w,z,z+1.2,PAN);
+  for(const x of[x0,x1])localBox(F,x,0,2*g,n,z+.7,z+1.6,PAN);
+  const nose=L*.485-x1-g,tail=x0-g+L*.485;if(nose>1)localBox(F,x1+g+nose/2,0,nose,w*.95,z+.2,z+1.2,PAN);if(tail>1)localBox(F,x0-g-tail/2,0,tail,w*.95,z+.4,z+1.4,PAN);
+  for(const a of P.axles)localBox(F,a*L,0,1.3,W*.8,z-.3,z+1,IRON);
+  localBox(F,x1-1,0,R*2.1,W*.3,z-.7,z+1,IRON);localBox(F,x1-R*2.4,0,R*2,W*.17,z-.5,z+.4,IRON);
+  localBox(F,(x0+x1)/2-R*.9,0,x1-x0-R*3.4,.9,z-.45,z+.3,IRON);localBox(F,x0,0,2.6,2.8,z-.6,z+1.4,IRON);
+  localBox(F,x0+g+L*.06,W*.2,L*.11,W*.34,z-.9,z+.2,TANK);
+  localBox(F,(x0+x1)/2-2,-W*.2,x1-x0-4,.75,z-.6,z,PIPE);localBox(F,x0-g*.4-L*.05,-W*.24,L*.1,W*.2,z-.7,z+.7,PIPE);
+}
 function drawVehicleBody(v,night,c,near){
   if(isAir(v.type)&&drawAircraft(v,night))return;
   if(v.type==='plane'){drawPlane(v,night);return;}
@@ -3606,10 +3633,11 @@ function drawVehicleBody(v,night,c,near){
   if(v.type==='heli'){drawCivHeli(v,night);return;}
   const sp=TYPES[v.type],L=sp.length,W=sp.width,fresh=v.z!==undefined||isAir(v.type),base=fresh?vehBaseRaw(v):groundZ(v.x,v.y);
   const F=vehicleFrame(fresh?v:{x:v.x,y:v.y,a:v.a},base);curHub=HUBS[v.wheel|0]||HUBS[0];
+  if(v.rb&&F.clz<4&&near)drawUnderside(v,F,L,W);
   if(!near){drawVehicleSimple(v,F,L,W,night);return;}
   const MD=modelOf(v);
   if(MD&&MD.gpu){   // (v21.8) a loaded model; the built-in cabin and driver are still drawn inside it up close
-    const P=PROFILES[v.type],cab0=cabinOf(v.type),reach=v.dormant&&!v.occupied&&v!==currentVehicle&&!MD.open?320:600,close=!!cab0&&(v.x-c.x)**2+(v.y-c.y)**2<(reach*VIEW)**2;
+    const P=PROFILES[v.type],cab0=cabinOf(v.type),reach=v.dormant&&!v.occupied&&v!==currentVehicle&&!MD.open?320:600,close=!v.burnt&&!!cab0&&(v.x-c.x)**2+(v.y-c.y)**2<(reach*VIEW)**2;
     // beyond its file's distance, and never while the cabin is drawn inside it, the far model (index.json: far)
     const FM=MD.far,useFar=farModels&&!close&&FM&&FM.gpu&&(v.x-c.x)**2+(v.y-c.y)**2>FM.from*FM.from;
     // (v24.3) the middle model has the door and the see-through glass, so it may stand round the cabin; the vehicle
@@ -3661,6 +3689,7 @@ function drawVehicleBody(v,night,c,near){
 function drawDriver(v,F,c){
   let who=null;
   if(currentVehicle===v){if(cameraMode==='first')return;who=localAvatar;}
+  if(v.rb&&v.rb.u[2]<.6)return;   // (v25.15: people are drawn upright only)
   if(who){if(boardingOf(who,'in'))return;}
   else if(!npcDriven(v))return;
   SEATED.push(poseFigure(who||npcLook(v),F,c,c.hipX,c.drvY,1,v.a));   // (drawn with the people, after the vehicles)
@@ -4584,6 +4613,7 @@ function gatherLights(c,night){
       out.push({x:v.x+ca*f,y:v.y+sa*f,z:z+30,reach:S.reach,fall:S.fall,r:BAR_LIGHT[0]*k,g:BAR_LIGHT[1]*k,b:BAR_LIGHT[2]*k});}
     if(v.bar==='on'){const S=LL.siren,k=S.k*night,C=SIREN_LIGHT[+barFlash(v)];out.push({x:v.x,y:v.y,z:z+24,reach:S.reach,fall:S.fall,r:C[0]*k,g:C[1]*k,b:C[2]*k});}
   }
+  blaze.lights(out,night,d2,LL_R);
   // (v25.12) a light comes in over the last sixth of the way, as its painted pool goes, instead of all at once at the grid's edge
   for(const q of out){const k=1-smooth01((Math.sqrt(d2(q.x,q.y))-LL_FADE[0])/(LL_FADE[1]-LL_FADE[0]));q.r*=k;q.g*=k;q.b*=k;}
   const L=buildLights(out,c,LL_OUT);if(L)L.dbg=lightGridDbg;return L;
@@ -4777,7 +4807,7 @@ function streamClient(budget){
   const q=viewVeh()||me,foci=[{x:q.x,y:q.y}];
   if(activeCamera&&Math.hypot(activeCamera.x-q.x,activeCamera.y-q.y)>2000)foci.push({x:activeCamera.x,y:activeCamera.y});
   // ahead: lakes and rivers worked out in spare time as far as the far terrain reaches (it samples the carved land)
-  Object.assign(streamInfo,W.streamWorld(foci,{load:10500,keep:13500,budget,ahead:farReach>20000?62000:20000}));
+  Object.assign(streamInfo,W.streamWorld(foci,{load:10500,keep:13500,budget,ahead:farReach>(VIEW>1?24000:20000)?62000:20000}));
 }
 // ---- signs (v18.1) -------------------------------------------------------------------------
 // Street names, traffic signs, city limits, billboards and graffiti, all placed in each tab from
@@ -5739,6 +5769,7 @@ function drawObjects(c) {
     if (kb < out && doorOpen(kb, out)) { const s = TYPES[v.type], z = (v.z ?? groundZ(v.x, v.y)) + (v.alt || 0); const hh = v.type === 'bus' || v.type === 'truck' ? 30 : v.type === 'van' ? 20 : 13; worldBox(v, v.a, s.length, s.width, z + 2, z + hh, v.color || '#888', shade(v.color || '#888', .7)); }
     if (doorOpen(0, kb)) drawVehicle(v, night, c, d2 < (1050*VIEW)**2);
     doorClose();
+    if (VIEW > 1 && night && kb < out && !isAir(v.type) && lampsOn(v)) farCarLamps(v, c, out - kb);
   }
   for (const p of peds) { if (p.hidden) continue; const d2 = dist2(p.x, p.y); if (inFrustum(p.x, p.y, 20) && d2 < (3000*VIEW)**2) drawPerson(p, d2 < (360*VIEW)**2 ? 2 : d2 < (850*VIEW)**2 ? 1 : 0); }
   cart.draw?.(c, night);
@@ -5750,12 +5781,19 @@ function drawObjects(c) {
   if (!currentVehicle) boardPrev.foot = { x: localAvatar.x, y: localAvatar.y };
   for (const f of SEATED) drawPerson(f, 2); SEATED.length = 0;
   for (const [who, B] of BOARD) { if (who === localAvatar && cameraMode !== 'third') { BOARD.delete(who); continue; } if (inFrustum(B.v.x, B.v.y, 60) && dist2(B.v.x, B.v.y) < 900 * 900) drawBoarding(who, B); else if (nowS() - B.t0 > 2) BOARD.delete(who); }
-  if (cameraMode === 'third' && !currentVehicle && !riding && !boardingOf(localAvatar, 'out') && inFrustum(localAvatar.x, localAvatar.y, 28)) drawPerson(localAvatar, 2);
+  if (cameraMode === 'third' && !currentVehicle && !riding && !me.hidden && !boardingOf(localAvatar, 'out') && inFrustum(localAvatar.x, localAvatar.y, 28)) drawPerson(localAvatar, 2);
   if (!currentVehicle && me.chute) drawChute(localAvatar.x, localAvatar.y, localAvatar.z ?? me.z ?? groundZ(me.x, me.y), me.a);
+}
+// (v25.14) A plain far car after dark: the two lamps on the side you see, white coming, red going, as points of light.
+const FAR_HEAD = rgbaColor('#fff4dc'), FAR_TAIL = rgbaColor('#ff2e20');
+function farCarLamps(v, c, k) {
+  const ca = Math.cos(v.a), sa = Math.sin(v.a), coming = (c.x - v.x) * ca + (c.y - v.y) * sa > 0, s = TYPES[v.type], [pair, up] = HEADLAMPS[v.type] || [s.width * .3, 7];
+  const f = (s.length / 2 + 1) * (coming ? 1 : -1), z = vehicleFloorZ(v) + up, size = (coming ? 3.4 : 2.4) * Math.sqrt(k);
+  for (const e of [-pair, pair]) farLight(v.x + ca * f - sa * e, v.y + sa * f + ca * e, z, size, coming ? FAR_HEAD : FAR_TAIL, c, coming ? 1.3 : 1, 255);
 }
 function drawTranslucent(c) {
   drawFenceMesh(c);
-  drawSunShadows(c);
+  drawSunShadows(c); blaze.ground();
   const n = env.night, dist2 = (x, y) => (x - c.x) ** 2 + (y - c.y) ** 2;
   for (const v of vehicles) {
     if (v.hidden || dist2(v.x, v.y) > (1500 * VIEW) ** 2 || !inFrustum(v.x, v.y, 120)) continue;
@@ -5787,7 +5825,7 @@ function drawTranslucent(c) {
   }
   drawPropEffects();
   drawPlumes(c, env.night > .3, STACKS_DRAWN); drawPlumes(c, env.night > .3, FAR_STACKS);
-  drawParticles(c);
+  drawParticles(c); blaze.draw(c);
   for (const f of deferredTrans) f();
   for (const v of vehicles) if (v.spot && !v.hidden && dist2(v.spot.x, v.spot.y) < 4000 * 4000 && (inFrustum(v.spot.x, v.spot.y, 80) || inFrustum(v.x, v.y, 80))) drawSearchlight(v);
   const T = objectiveTarget();
@@ -6119,8 +6157,8 @@ function desiredCameraPose(){
   let focus,heading,distance,height,shoulder;
   if(v){
     const base=vehBaseRaw(v);
-    focus={x:v.x,y:v.y,z:base+(isAir(v.type)?9:(v.type==='bus'?16:12))};
-    heading=angleWrap(v.a+lookYaw);
+    focus={x:v.x,y:v.y,z:base+(isAir(v.type)?9:(v.type==='bus'?16:12))*(v.rb?.4+.6*v.rb.u[2]:1)};
+    heading=angleWrap((chase.v===v&&chase.held?chase.a:v.a)+lookYaw);
     if(v.type==='jet'||v.type==='interceptor'){distance=420;height=120;shoulder=12;}else if(v.type==='heli'){distance=230;height=80;shoulder=8;}else if(isAir(v.type)){distance=285;height=88;shoulder=10;}
     else if(v.type==='bus'){distance=205;height=67;shoulder=12;}
     else if(v.type==='truck'||v.type==='tow'){distance=180;height=61;shoulder=12;}
@@ -6170,7 +6208,17 @@ function desiredCameraPose(){
   return{x,y,z,yaw,pitch:clamp(pitch,-1.5,1.5),roll:0};
 }
 const camCarry={v:null,x:0,y:0,z:0};
+// (v25.15) Behind a car that tumbles the camera keeps the heading it had: on its roof a car's nose points the other way.
+// Back on its wheels the view comes round behind it again.
+const chase={v:null,a:0,held:false};
+function followHeading(v,dt){
+  if(!v||chase.v!==v){chase.v=v;chase.held=false;if(v)chase.a=v.a;return;}
+  if(v.rb&&(v.rb.u[2]<.7||Math.abs(v.rb.f[2])>.7)){chase.held=true;return;}
+  if(!chase.held){chase.a=v.a;return;}
+  const d=angleWrap(v.a-chase.a);chase.a=angleWrap(chase.a+d*(1-Math.exp(-dt*3)));if(Math.abs(d)<.04)chase.held=false;
+}
 function updateCamera(dt){
+  followHeading(viewVeh(),dt);
   // (v20.2) carried along by a fast vehicle's own motion (the Interceptor does 2 km/s): the smoothing
   // below then only has the turns to follow, so the camera doesn't fall kilometres behind
   {const v=viewVeh(),vz=v?vehBaseRaw(v):0;   // (its true height: an aircraft's alt is over the land below it, and changes as that does)
@@ -6212,7 +6260,7 @@ function cameraState(){
   if(rideCam){const f=rideCam.focus,yaw=Math.atan2(f.y-camera.y,f.x-camera.x),d=Math.max(1,Math.hypot(f.x-camera.x,f.y-camera.y)),pitch=clamp(Math.atan2(f.z-camera.z,d)+viewPitch,-1.5,1.5);return{x:camera.x,y:camera.y,z:camera.z,yaw,pitch,roll:0,cos:Math.cos(yaw),sin:Math.sin(yaw)};}
   const dx=(v?v.x:me.x)-camera.x,dy=(v?v.y:me.y)-camera.y;
   const yaw=Math.atan2(dy,dx);
-  const targetZ=v?vehBaseRaw(v)+(isAir(v.type)?9:(v.type==='bus'?16:12)):(me.z??groundZ(me.x,me.y))+9.5;
+  const targetZ=v?vehBaseRaw(v)+(isAir(v.type)?9:(v.type==='bus'?16:12))*(v.rb?.4+.6*v.rb.u[2]:1):(me.z??groundZ(me.x,me.y))+9.5;
   const d=Math.max(1,Math.hypot(dx,dy));
   const focal=Math.min(cw,ch)*1.08*fovScale;
   const pitch=clamp((ch*.60-ch*.405)/focal*Math.cos(orbitE)**2+Math.atan2(targetZ-camera.z,d)-orbitRest,-1.5,1.5);
@@ -6459,6 +6507,7 @@ function renderInterior(dt) {
 function drawFade(dt) {
   const id = elsewhere() ? 'elsewhere' : me && me.inside ? me.inside.id : null;
   if (id !== ISO.fadeId) { if (ISO.fadeId !== undefined) ISO.fade = 1; ISO.fadeId = id; if (!id) ISO.lastIn = null; }
+  if (me && me.dead > 0) ISO.fade = Math.max(ISO.fade, clamp((1.5 - me.dead) / 1.1, 0, 1) * .75);   // (v25.15) caught in a blast: the dark comes slowly, and goes as any other
   if (ISO.fade > 0) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = `rgba(0,0,0,${Math.min(1, ISO.fade * 1.4).toFixed(3)})`; ctx.fillRect(0, 0, cw, ch); ISO.fade = Math.max(0, ISO.fade - dt / .45); }
 }
 // (v22.18) a space of the cartridge's own (`S` = cart.space): no sky, city or map, a flat light, and the dark closing in far off.
@@ -6486,7 +6535,9 @@ function render(dt) {
   ensureDepthFrame(); setupFrameLighting(); shadowSetup(c);
   const board = glFrame.combat = cart.board?.(c) || null;   // a fight's grid: what stands above it is cut away, and there is no sky
   const rolled = Math.abs(c.roll) > .002;
-  if (rolled) { ctx.save(); ctx.translate(cw / 2, ch / 2); ctx.rotate(c.roll * .8); const sc = 1 + Math.abs(c.roll) * .9; ctx.scale(sc, sc); ctx.translate(-cw / 2, -ch / 2); }
+  if (rolled) { ctx.save(); ctx.translate(cw / 2, ch / 2); // (a gentle lean is eased; past that, and right round in a car on its roof, it is the whole angle. Scaled so the turned picture still fills the screen)
+    const q = Math.abs(c.roll), t = Math.sign(c.roll) * q * (.8 + .2 * smooth01((q - .5) / .8)), cr = Math.abs(Math.cos(t)), sr = Math.abs(Math.sin(t)), sc = Math.min(1 + q * .9, Math.max(cr + sr * ch / cw, cr + sr * cw / ch));
+    ctx.rotate(t); ctx.scale(sc, sc); ctx.translate(-cw / 2, -ch / 2); }
   if (board) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cw, ch); } else drawSky(c);
   GLR.setLayer(0);
   let rt = performance.now();
@@ -6600,12 +6651,23 @@ const LCELL=256,litterGrid=new Map(),grimeGrid=new Map();let litterCount=0;
 const GRIME={downtown:.3,industrial:.34,uptown:.14,residential:.12,suburb:.07,park:.05,airport:.04,country:0};
 const pickMix=(mix,r)=>{for(const k in mix){if(r<mix[k])return k;r-=mix[k];}return 'paper';};
 let LIT_U=null;
-function addLitter(x,y,kind,a,rr){
+// (v25.16) Litter and grime are kept as rows of numbers, not an object each: there are hundreds of thousands of pieces, and the
+// browser's clean-ups walk every object there is. A cell has n rows: d their numbers (LIT_N or GRM_N a row), and beside them
+// each row's road r, unit u, and kind k and colour c. litterRow and grimeRow give one back as an object (the same one each time).
+const LIT_N=7,GRM_N=7;   // x, y, a, w, h, z (NaN until first seen), s · a.x, a.y, b.x, b.y, lat, w, s
+const litterCell=(G,k)=>{let l=G.get(k);if(!l)G.set(k,l={n:0,d:[],r:[],u:[],k:[],c:[]});return l;};
+function litterRow(l,i,o={}){const d=l.d,q=i*LIT_N;o.x=d[q];o.y=d[q+1];o.a=d[q+2];o.w=d[q+3];o.h=d[q+4];o.z=d[q+5];o.s=d[q+6];o.r=l.r[i];o.kind=l.k[i];o.c=l.c[i];o.leaf=o.kind==='leaf';return o;}
+function grimeRow(l,i,o={a:{x:0,y:0},b:{x:0,y:0}}){const d=l.d,q=i*GRM_N;o.a.x=d[q];o.a.y=d[q+1];o.b.x=d[q+2];o.b.y=d[q+3];o.lat=d[q+4];o.w=d[q+5];o.s=d[q+6];o.r=l.r[i];const c=l.c[i];o.col=c[0];o.col2=c[1];return o;}
+function dropLitterRows(l,u,N){let j=0;for(let i=0;i<l.n;i++){if(l.u[i]===u)continue;if(j!==i){for(let q=0;q<N;q++)l.d[j*N+q]=l.d[i*N+q];l.r[j]=l.r[i];l.u[j]=l.u[i];if(l.k.length)l.k[j]=l.k[i];l.c[j]=l.c[i];}j++;}
+  l.n=j;l.d.length=j*N;l.r.length=l.u.length=l.c.length=j;if(l.k.length)l.k.length=j;}
+const GRIME_COL=new Map();   // darkness in thousandths → its two colours
+function grimeCol(al){const k=al.toFixed(3);let c=GRIME_COL.get(k);if(!c)GRIME_COL.set(k,c=[`rgba(34,30,24,${k})`,`rgba(30,27,22,${(al*.45).toFixed(3)})`]);return c;}
+function addLitter(x,y,kind,a,rr,r=null,s=0){
   const sz=LITTER_SIZE[kind],cs=LITTER_COL[kind],k=W.hkey(Math.floor(x/LCELL),Math.floor(y/LCELL));
-  let l=litterGrid.get(k);if(!l)litterGrid.set(k,l=[]);if(LIT_U)LIT_U.litterKeys.add(k);
-  const sc=.7+rr()*.5,it={x,y,z:undefined,a,w:sz[0]*sc,h:sz[1]*sc,c:rgbaColor(cs[Math.floor(rr()*cs.length)]),kind,leaf:kind==='leaf',_u:LIT_U};l.push(it);litterCount++;return it;
+  const l=litterCell(litterGrid,k);if(LIT_U)LIT_U.litterKeys.add(k);
+  const sc=.7+rr()*.5;l.d.push(x,y,a,sz[0]*sc,sz[1]*sc,NaN,s);l.c.push(rgbaColor(cs[Math.floor(rr()*cs.length)]));l.k.push(kind);l.r.push(r);l.u.push(LIT_U);l.n++;litterCount++;
 }
-function removeLitterFor(u){{const i=LITTER_Q.findIndex(J=>J.u===u);if(i>=0)LITTER_Q.splice(i,1);}for(const k of u.litterKeys||[])for(const G of[litterGrid,grimeGrid]){const l=G.get(k);if(!l)continue;const n=l.length;dropUnitItems(l,u);if(G===litterGrid)litterCount-=n-l.length;if(!l.length)G.delete(k);}}
+function removeLitterFor(u){{const i=LITTER_Q.findIndex(J=>J.u===u);if(i>=0)LITTER_Q.splice(i,1);}for(const k of u.litterKeys||[])for(const G of[litterGrid,grimeGrid]){const l=G.get(k);if(!l)continue;const n=l.n;dropLitterRows(l,u,G===litterGrid?LIT_N:GRM_N);if(G===litterGrid)litterCount-=n-l.n;if(!l.n)G.delete(k);}}
 // Litter for one unit: the kerbs of its roads, its parks, leaves under its (town) trees.
 // Litter is laid out in the background, a road at a time, a couple of milliseconds a frame (a metro
 // cell's kerbs took a fifth of a second in one go as it loaded), the nearest unit first.
@@ -6614,7 +6676,7 @@ function removeLitterFor(u){{const i=LITTER_Q.findIndex(J=>J.u===u);if(i>=0)LITT
 // kerb was lighter or darker from one page load to the next. Junctions are looked at when drawing, for one that comes later.
 const LITTER_Q=[];
 const placeRng=(u,x,y,k)=>rngFactory(Math.floor(hash3(Math.round(x),Math.round(y),(u.num%4294967296)^k)*4294967296)>>>0);
-const atJunction=(it,pad)=>{const r=it.r,J=r.junctions;if(it.J!==J||it.Jn!==J.length){it.J=J;it.Jn=J.length;it.off=J.some(j=>Math.abs(j.s-it.s)<(roadPaths[j.to]?.half||30)+pad);}return it.off;};
+const atJunction=(it,pad)=>{for(const j of it.r.junctions)if(Math.abs(j.s-it.s)<(roadPaths[j.to]?.half||30)+pad)return true;return false;};
 function addLitterFor(u){u.litterKeys=new Set();LITTER_Q.push({u,g:litterGen(u)});}
 function pumpLitter(ms){
   if(!LITTER_Q.length)return;
@@ -6628,8 +6690,8 @@ function* litterGen(u){
   for(const r of roads){yield;if(r.kind==='highway'||r.kind==='country')continue;for(const side of[-1,1])for(let s0=0;s0<r.len-20;s0+=36){
     let rr;const a=sampleRoad(r,s0),b=sampleRoad(r,Math.min(r.len,s0+37)),gh=W.halfAt(r,s0+18),al=(GRIME[W.areaKind(a.x-a.ty*side*gh,a.y+a.tx*side*gh)]??.1)*(.75+(rr=RR(a.x,a.y,side))()*.5);
     if(al<.01)continue;
-    const k=W.hkey(Math.floor(a.x/LCELL),Math.floor(a.y/LCELL));let l=grimeGrid.get(k);if(!l)grimeGrid.set(k,l=[]);u.litterKeys.add(k);
-    l.push({a:{x:a.x,y:a.y},b:{x:b.x,y:b.y},lat:side*(gh+4.6),w:3.4+rr()*1.8,col:`rgba(34,30,24,${al.toFixed(3)})`,col2:`rgba(30,27,22,${(al*.45).toFixed(3)})`,r,s:s0+18,_u:u});
+    const k=W.hkey(Math.floor(a.x/LCELL),Math.floor(a.y/LCELL));const l=litterCell(grimeGrid,k);u.litterKeys.add(k);
+    l.d.push(a.x,a.y,b.x,b.y,side*(gh+4.6),3.4+rr()*1.8,s0+18);l.c.push(grimeCol(al));l.r.push(r);l.u.push(u);l.n++;
   }}
   for(const r of roads){
     yield;
@@ -6642,8 +6704,8 @@ function* litterGen(u){
         const gutter=!rural&&rr()<.62,lat=gutter?qh-2.5+rr()*3.5:qh+5+rr()*20,x=q.x-q.ty*side*lat,y=q.y+q.tx*side*lat;
         if(!gutter&&W.hitBuilding(x,y,1.5,1.5))continue;
         if(W.onOtherRoad(x,y,r.index,-4))continue;
-        const kind=pickMix(A[1],rr()),put=(...a)=>{const it=addLitter(...a);it.r=r;it.s=s;};put(x,y,kind,rr()*6.28,rr);
-        if(gutter&&rr()<.3)put(x+(rr()-.5)*5,y+(rr()-.5)*5,pickMix(A[1],rr()),rr()*6.28,rr);   // gutters collect clumps
+        const kind=pickMix(A[1],rr());addLitter(x,y,kind,rr()*6.28,rr,r,s);
+        if(gutter&&rr()<.3)addLitter(x+(rr()-.5)*5,y+(rr()-.5)*5,pickMix(A[1],rr()),rr()*6.28,rr,r,s);   // gutters collect clumps
       }
     }
   }
@@ -6655,13 +6717,14 @@ function litterQuad(it,x,y,z,a,tilt=0){
   if(it.leaf)return[{x:x+ca*w,y:y+sa*w,z:z},{x:x-sa*h,y:y+ca*h,z:z+tz},{x:x-ca*w,y:y-sa*w,z:z},{x:x+sa*h,y:y-ca*h,z:z-tz}];
   return[{x:x+ca*w-sa*h,y:y+sa*w+ca*h,z:z+tz},{x:x-ca*w-sa*h,y:y-sa*w+ca*h,z:z+tz},{x:x-ca*w+sa*h,y:y-sa*w-ca*h,z:z-tz},{x:x+ca*w+sa*h,y:y+sa*w-ca*h,z:z-tz}];
 }
+const LIT_IT={},GRM_IT={a:{x:0,y:0},b:{x:0,y:0}};
 function drawLitter(c){
   const R=440*SMALL_VIEW,g0=Math.floor((c.x-R)/LCELL),g1=Math.floor((c.x+R)/LCELL),h0=Math.floor((c.y-R)/LCELL),h1=Math.floor((c.y+R)/LCELL);
   for(let gx=g0;gx<=g1;gx++)for(let gy=h0;gy<=h1;gy++){
     if(!inFrustum((gx+.5)*LCELL,(gy+.5)*LCELL,LCELL*.75))continue;
-    const gl=grimeGrid.get(W.hkey(gx,gy));if(gl)for(const g of gl){if((g.a.x-c.x)**2+(g.a.y-c.y)**2>(620*SMALL_VIEW)**2||atJunction(g,20))continue;roadStrip(g.a,g.b,g.w,4.06,g.col,8.6,g.lat);roadStrip(g.a,g.b,g.w*2.2,4.05,g.col2,8.5,g.lat+Math.sign(g.lat)*g.w*.9);}
-    for(const it of litterGrid.get(W.hkey(gx,gy))||[]){const d2=(it.x-c.x)**2+(it.y-c.y)**2;if(d2>R*R||(it.w<1.3&&d2>(220*SMALL_VIEW)**2)||(it.r&&atJunction(it,6)))continue;   // (v23.5: grime where there is no litter too)
-      if(it.z===undefined)it.z=groundZ(it.x,it.y)+.18;   // worked out on first sight, not when the unit loads
+    const gl=grimeGrid.get(W.hkey(gx,gy));if(gl)for(let i=0;i<gl.n;i++){const g=grimeRow(gl,i,GRM_IT);if((g.a.x-c.x)**2+(g.a.y-c.y)**2>(620*SMALL_VIEW)**2||atJunction(g,20))continue;roadStrip(g.a,g.b,g.w,4.06,g.col,8.6,g.lat);roadStrip(g.a,g.b,g.w*2.2,4.05,g.col2,8.5,g.lat+Math.sign(g.lat)*g.w*.9);}
+    const ll=litterGrid.get(W.hkey(gx,gy));if(ll)for(let i=0;i<ll.n;i++){const it=litterRow(ll,i,LIT_IT),d2=(it.x-c.x)**2+(it.y-c.y)**2;if(d2>R*R||(it.w<1.3&&d2>(220*SMALL_VIEW)**2)||(it.r&&atJunction(it,6)))continue;   // (v23.5: grime where there is no litter too)
+      if(it.z!==it.z)it.z=ll.d[i*LIT_N+5]=groundZ(it.x,it.y)+.18;   // worked out on first sight, not when the unit loads
       if((it.kind==='can'||it.kind==='bottle')&&d2<140*140){const ca=Math.cos(it.a)*it.h*.5,sa=Math.sin(it.a)*it.h*.5,r=it.w*.5;prismW({x:it.x-ca,y:it.y-sa,z:it.z+r},{x:it.x+ca,y:it.y+sa,z:it.z+r},r,it.kind==='bottle'?r*.5:r,6,[0,0,1],it.c,null,0,true);continue;}
       const q=litterQuad(it,it.x,it.y,it.z,it.a);if(!it.leaf&&it.kind!=='card'&&d2<260*260){q[0].z+=it.w*.22;q[2].z+=it.w*.18;}   // crumpled
       fp(q,it.c,1,9.2);}
@@ -6694,7 +6757,7 @@ function updateDebris(dt){
     const A=AREA_LITTER[W.areaKind(cx,cy)]||AREA_LITTER.residential,want=10+A[0]*9;
     for(let n=0;n<(debris.length<want*.5?4:1)&&debris.length<want;n++){
       const a=rnd()*6.28,d=90+rnd()*360,x=cx+Math.cos(a)*d,y=cy+Math.sin(a)*d,l=litterGrid.get(W.hkey(Math.floor(x/LCELL),Math.floor(y/LCELL)));
-      if(l&&l.length){const it=l[Math.floor(rnd()*l.length)];const kind=it.kind==='can'||it.kind==='bottle'||it.kind==='card'?(rnd()<.5?'paper':'wrapper'):it.kind==='news'?'news':it.kind==='leaf'?'leaf':rnd()<.12?'bag':'paper';addDebris(it.x+(rnd()-.5)*4,it.y+(rnd()-.5)*4,0,kind,0,0,0);}
+      if(l&&l.n){const it=litterRow(l,Math.floor(rnd()*l.n));const kind=it.kind==='can'||it.kind==='bottle'||it.kind==='card'?(rnd()<.5?'paper':'wrapper'):it.kind==='news'?'news':it.kind==='leaf'?'leaf':rnd()<.12?'bag':'paper';addDebris(it.x+(rnd()-.5)*4,it.y+(rnd()-.5)*4,0,kind,0,0,0);}
     }
   }
   const movers=[];for(const v of vehicles){if(v.hidden||isAir(v.type)&&v.alt>10)continue;const sp=Math.hypot(v.vx||0,v.vy||0);if(sp>35&&Math.abs(v.x-cx)<650&&Math.abs(v.y-cy)<650)movers.push([v,sp]);}
@@ -7100,7 +7163,7 @@ function frame(ts) {
   syncRefs();
   if (me.vehicle === null && !riding && Math.hypot(me.vx, me.vy) > 2) footBobTime += dt * strideRate(Math.hypot(me.vx, me.vy)) * 2;
   updateWeather(dt); updateHeliViews(dt);
-  updateLocalAvatar(dt); updateParticles(dt); updatePropEffects(dt); updateDebris(dt); updateAmbient(dt);
+  updateLocalAvatar(dt); updateParticles(dt); blaze.update(dt); updatePropEffects(dt); updateDebris(dt); updateAmbient(dt);
   if (gameStarted) updateHUD(dt);
   updateCamera(dt);
   const t0 = performance.now(); render(dt); const t1 = performance.now(); adaptQuality(t1 - t0, dt);
@@ -7135,7 +7198,7 @@ function buildClientWorld(seed, density = densityPref) {
   W.usePlaces(CARTRIDGE.sim?.world);   // (v23.1) what the cartridge adds to the world; far-worker.js does the same
   clearStreetDetail(); mapTiles.clear(); farReset(density);
   const fp = W.buildWorld(seed || randomSeedName(), { fill: density });
-  particles.length = 0; skids.length = 0; debris.length = 0;
+  particles.length = 0; skids.length = 0; debris.length = 0; blaze.clear();
   buildSurfaces(); textCache.clear();
   const s = W.worldSeed();
   $('seedInput').value = s; $('pauseSeed').textContent = s; $('mapSeed').textContent = s.toUpperCase(); $('shareLink').value = shareLink();
@@ -7221,7 +7284,7 @@ addEventListener('hashchange', () => { if (gameStarted) return; const s = seedOf
 // SHARED (v22.12): the one object the modules below are given (docs/PANELS-DESIGN.md, 3). What changes or is made later is read
 // through a getter; a setter is there only where a module writes it. No module imports this file.
 const game = {
-  shadeN, fp, inFrustum, prismW, ellipsoidW, worldBox, nowS, drawPerson, at, canvas, ctx, $, esc, localAvatar, toast, bigText, project, padPrompts,
+  shadeN, fp, inFrustum, prismW, ellipsoidW, worldBox, nowS, groundZ, rgbaColor, drawPerson, at, canvas, ctx, $, esc, localAvatar, toast, bigText, project, padPrompts,
   sendAction, sfx, pressKey, mini, mctx, viewVeh, worldPolyT, sigTime, objectiveTarget, ISO, isAir, towTruck, railNow, panFor,
   shade, bSide, sidePanel, T, camera, cameraBuildingAt, BAIL_HOLD, cameraState, pad, store, touchAxis, promptsChanged, applyLook, fsElement, enterFullscreen, toggleFullscreen, clockString, weatherTag,
   get me() { return me; }, get cart() { return cart; }, get elsewhere() { return elsewhere(); }, get cameraMode() { return cameraMode; }, get viewPitch() { return viewPitch; },
@@ -7279,6 +7342,7 @@ const bigMap = createBigMap(game), {
   mapTiles, mapTilesDirty, bmc, bm, placeName, gatherPois, openBigMap, closeBigMap, bmView, bmToWorld, bmZoom, drawBigMap, poiAtScreen, renderBmSide,
   setGps, clearGps, gpsTick, drawGpsRibbon, drawMinimap
 } = bigMap;
+const blaze = createBlaze(game);
 const hud = createHud(game), {
   textCache, setText, setHTML, updateHUD
 } = hud;
@@ -7310,5 +7374,6 @@ window.__pm = { meshCheck: bldMeshCheck, meshAudit: bldMeshAudit, meshRewire: ()
   dress: b => dress(b, W),   // (v25.7) which facade a building wears
   get objDebug() { return GLR ? GLR.objDebug : 0; }, set objDebug(v) { if (GLR) GLR.objDebug = v; }, get paused() { return paused; }, get bldTodo() { return bldTodo; }, get litterTodo() { return LITTER_Q.length; }, get deep() { return deepOn; }, set deep(v) { deepOn = !!v; for (const L of BLD_UNITS.values()) for (const C of L) bldDrop(C); }, get groundDetail() { return GLR.groundDetail; }, set groundDetail(v) { GLR.groundDetail = v; }, get wallDetail() { return GLR.wallDetail; }, set wallDetail(v) { GLR.wallDetail = v; }, get wallJoints() { return GLR.wallJoints; }, set wallJoints(v) { GLR.wallJoints = v; }, get bm() { return { x: bm.x, y: bm.y, s: bm.s, sel: bm.sel && bm.sel.name }; }, get waveU() { return waveU; }, get gridK() { return gridK; }, set isoZoom(v) { ISO.zoom = v; }, set viewPitch(v) { viewPitch = v; }, get glowMs() { return +glowMs.toFixed(3); }, get signs() { return SIGNS; }, cityStyle, get signalProps() { return signalProps; }, tagsOf,  set skipPresent(v) { skipPresent = !!v; }, set simTime(v) { if (sim) sim.elapsed = v; }, get stacks() { return [STACKS_DRAWN.length, FAR_STACKS.length, STACKS_DRAWN.slice(0, 3)]; }, set lookYaw(v) { footLookYaw = v; }, set pose(v) { avatarPose = v; }, set post(v) { postPref = v; }, set postDebug(v) { postDebug = v | 0; }, set scaleLock(v) { scaleLock = !!v; }, get postInfo() { return GLR.postInfo; }, get perf() { const n = Math.min(perfI, PERF_N), o = []; for (let i = perfI - n; i < perfI; i++) o.push({ ...perfRing[i % PERF_N] }); return o; }, setScale(s) { glScale = s; }, get glScale() { return glScale; }, get camera() { return activeCamera; }, set meshes(v) { groundMeshes = !!v; }, set farInst(v) { farInst = !!v; }, set treeInst(v) { treeInst = !!v; }, set bldMeshes(v) { bldMeshes = !!v; }, get propMeshes() { return propMeshes; }, set propMeshes(v) { propMeshes = !!v; }, get pixelLight() { return pixelLight; }, set pixelLight(v) { pixelLight = !!v; lightKey = ''; }, get propGPU() { let chunks = 0, done = 0, bytes = 0, tris = 0; for (const L of PROP_UNITS.values()) for (const C of L) { chunks++; for (const B of [C.near, C.far]) if (B && B.done) { done++; for (const M of [B.ground, B.solid]) if (M) { bytes += M.bytes; tris += (M.opaque + M.trans) / 3; } } } return { chunks, done, pending: propTodo, mb: +(bytes / 1048576).toFixed(1), tris, drawn: GLR ? GLR.propInfo.drawn : 0, hidden: GLR ? GLR.propInfo.hidden : 0 }; }, get models() { return modelsOn; }, set models(v) { modelsOn = !!v; }, get bodies() { return bodiesOn; }, set bodies(v) { bodiesOn = !!v; }, get peopleModels() { return peopleOn; }, set peopleModels(v) { peopleOn = !!v; }, get stagePeople() { return stagePeople; }, set stagePeople(v) { stagePeople = Array.isArray(v) ? v : []; }, get people() { return { files: Object.keys(PEOPLE), notes: PEOPLE_NOTES.slice(), drawn: GLR ? GLR.personInfo.drawn : 0 }; }, set door(v) { doorHold = +v || 0; }, get farModels() { return farModels; }, set farModels(v) { farModels = !!v; }, get midModels() { return midModels; }, set midModels(v) { midModels = !!v; }, get modelShine() { return GLR ? GLR.modelShine : false; }, set modelShine(v) { if (GLR) GLR.modelShine = !!v; }, get cabinModels() { return cabinModels; }, set cabinModels(v) { cabinModels = !!v; }, get modelInfo() { return { inside: Object.keys(MODELS).filter(t => MODELS[t].inside?.gpu && MODELS[t].insideFar?.gpu), loaded: Object.keys(MODELS).filter(t => MODELS[t].gpu), mid: Object.keys(MODELS).filter(t => MODELS[t].mid && MODELS[t].mid.gpu), far: Object.keys(MODELS).filter(t => MODELS[t].far && MODELS[t].far.gpu), notes: MODEL_NOTES, ...GLR.modelInfo }; }, get bldGPU() { let chunks = 0, far = 0, near = 0, bytes = 0; for (const L of BLD_UNITS.values()) for (const C of L) { chunks++; for (const k of ['far', 'near']) { const B = C[k]; if (B && B.done) { if (k === 'far') far++; else near++; if (B.mesh) bytes += B.mesh.bytes; } } } return { chunks, far, near, pending: bldTodo, mb: +(bytes / 1048576).toFixed(1) }; }, get treeGPU() { const I = GLR.treeInfo; let tiles = 0, packed = 0; for (const L of TREE_UNITS.values()) for (const T of L) { tiles++; if (T.pk) packed++; } return { buffers: I.n, mb: +(I.bytes / 1048576).toFixed(2), calls: I.drawn, trees: I.trees, tiles, packed, pending: treeTodo }; }, get ground() { return { ...GROUND.info, buffers: GLR.meshes.n, drawn: GLR.meshes.drawn, mb: +(GLR.meshes.bytes / 1048576).toFixed(1) }; }, clearGroundWorst() { GROUND.clearWorst(); }, get farGPU() { const I = GLR.instances; return { buffers: I.n, mb: +(I.bytes / 1048576).toFixed(2), calls: I.drawn, blocks: I.blocks, records: FAR_GPU.size }; }, loseContext() { GLR.loseContext(); }, get gfxLost() { return gfxLost; }, step(dt = 1 / 30) { stepMode = true; stepDt = dt; frame('step'); }, resume() { stepMode = false; requestAnimationFrame(frame); }, setLook(a) { footLookYaw = a; footLookTouched = true; lookIdle = 0; if (!currentVehicle) me.a = a; }, get debris() { return debris; }, get litterCount() { return litterCount; }, get wind() { return wind; }, get tris() { return GLR.triangles; }, set far(v) { farOff = !v; }, get farInfo() { return { records: FAR_REC.size, pending: farMissing, worker: farWorker === null ? 'idle' : farWorker ? 'on' : 'off', ms: +farMs.toFixed(2) }; }, farRec(k) { return FAR_REC.get(k); }, get apVis() { return AP_VIS.length; }, look(yaw, pitch) { lookYaw = yaw; viewPitch = pitch; lookIdle = 0; }, get view() { return cameraMode; },   // (v24.7) look: which way you face, from the seat or on foot
   cam(x, y, z, yaw, pitch) { debugCam = x === undefined ? null : { x, y, z: z ?? groundZ(x, y) + 40, yaw: yaw ?? 0, pitch: pitch ?? -.2 }; }, get me() { return me; }, get status() { return status; }, get sim() { return sim; }, W, get renderer() { return 'gpu'; }, sendAction, get vehicles() { return vehicles; }, weather(k) { wxForce = WEATHER_KINDS[k] ? k : null; }, get wx() { return wx; }, get flash() { return wxFlash; }, get shadowDbg() { return { sunShadowCol, shadowDir, sunDir: env.sunDir, shadowK: env.shadowK }; } };
+window.__pm.body = carBody;
 Object.defineProperties(window.__pm, Object.getOwnPropertyDescriptors(cart.debug || {}));
 }

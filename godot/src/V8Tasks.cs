@@ -20,7 +20,7 @@ static unsafe class V8Tasks
     public static string State = "not tried";
     public static bool On { get; private set; }
 
-    static readonly Queue<nint> tasks = new(); static readonly object gate = new();
+    static readonly Queue<nint> tasks = new(); static readonly object gate = new(); static nint mine;      // the game's own engine: the first to have a task. The far worker's is left to ClearScript, on its own thread
     static delegate* unmanaged<nint, nint*, nint, void> post, postAlone; static nint markingTask;
     [ThreadStatic] static int inside;
 
@@ -56,14 +56,15 @@ static unsafe class V8Tasks
     }
 
     // unique_ptr<Task> arrives as the address of a pointer; taking the task means leaving nothing there
-    static bool Keep(nint* task)
+    static bool Keep(nint me, nint* task)
     {
+        if (Interlocked.CompareExchange(ref mine, me, 0) is var m && m != 0 && m != me) return false;
         nint t = *task; if (t == 0) return false;
         if (*(nint*)t == markingTask) *(int*)(t + 0x18) = 0;      // "the stack may hold objects" (1: it can't): these run while JavaScript waits for `host.Clear`
         lock (gate) tasks.Enqueue(t); *task = 0; return true;
     }
-    [UnmanagedCallersOnly] static void Post(nint me, nint* task, nint where) { if (!Keep(task)) post(me, task, where); }
-    [UnmanagedCallersOnly] static void PostAlone(nint me, nint* task, nint where) { if (!Keep(task)) postAlone(me, task, where); }
+    [UnmanagedCallersOnly] static void Post(nint me, nint* task, nint where) { if (!Keep(me, task)) post(me, task, where); }
+    [UnmanagedCallersOnly] static void PostAlone(nint me, nint* task, nint where) { if (!Keep(me, task)) postAlone(me, task, where); }
 
     public static double Took;       // ms, the last time
     public static bool Waiting { get { lock (gate) return tasks.Count > 0; } }

@@ -10,21 +10,24 @@ const here = fileURLToPath(new URL('.', import.meta.url)), R = resolve(here, '..
 const entry = `import './src/page.js';import{start}from'${R}apps/client/src/game.js';import cart from'${R}cartridges/free-roam/client.js';
 globalThis.__start=()=>start(cart,{games:[],normal:'free-roam'});import'./src/loop.js';`;
 mkdirSync(OUT, { recursive: true }); writeFileSync(OUT + '.gdignore', '');
+const names = { name: 'names', setup(b) { b.onResolve({ filter: /^#/ }, ({ path: p }) => ({ path: R + (p === '#engine' ? 'packages/engine/src/index' : p.startsWith('#client/') ? 'apps/client/src/' + p.slice(8) : p.startsWith('#engine/') ? 'packages/engine/src/' + p.slice(8) : 'packages/kits/src/' + p.slice(6)) + '.js' })); } };
 await build({
   stdin: { contents: entry, resolveDir: here }, bundle: true, format: 'iife', target: 'es2024', outfile: OUT + 'game.js', logLevel: 'warning',
   define: { 'import.meta.env': '{}', 'import.meta.url': '"http://game/"' },
-  plugins: [{ name: 'port-meridian', setup(b) {
+  plugins: [names, { name: 'port-meridian', setup(b) {
     b.onResolve({ filter: /gl-renderer\.js$/ }, () => ({ path: here + 'src/renderer.js' }));
-    b.onResolve({ filter: /^#/ }, ({ path: p }) => ({ path: R + (p === '#engine' ? 'packages/engine/src/index' : p.startsWith('#client/') ? 'apps/client/src/' + p.slice(8) : p.startsWith('#engine/') ? 'packages/engine/src/' + p.slice(8) : 'packages/kits/src/' + p.slice(6)) + '.js' }));
     b.onLoad({ filter: /client\/src\/game\.js$/ }, ({ path }) => ({ contents: patchGame(readFileSync(path, 'utf8')), loader: 'js' }));
     b.onLoad({ filter: /client\/src\/far-data\.js$/ }, ({ path }) => ({ contents: patchFar(readFileSync(path, 'utf8')), loader: 'js' }));
     b.onLoad({ filter: /engine\/src\/world\.js$/ }, ({ path }) => ({ contents: patchWorld(readFileSync(path, 'utf8')), loader: 'js' }));
   } }]
 });
+// the game's own worker for the towns far off, as it is, for a second engine
+await build({ stdin: { contents: `import './src/worker-page.js';import'${R}apps/client/src/far-worker.js';`, resolveDir: here }, bundle: true, format: 'iife', target: 'es2024', outfile: OUT + 'far-worker.js', logLevel: 'warning', plugins: [names] });
 // the windows' colours and the facades' measures, from the game's own tables, for the world's shader
-const F = await import(R + 'apps/client/src/facades.js'), { tonesOf, lookOf } = await import(R + 'apps/client/src/look.js'), look = lookOf({});
+const F = await import(R + 'apps/client/src/facades.js'), { tonesOf, lookOf } = await import(R + 'apps/client/src/look.js'), T = await import(R + 'apps/client/src/textures.js'), look = lookOf({});
 const n = v => Number.isInteger(+v) ? (+v).toFixed(1) : String(+v), arr = (t, name, f) => { const l = Array.isArray(f) ? f : F.WALL_NAMES.map(k => f(F.WALLS[k])); return `const ${t} ${name}[${l.length}] = {${l.map(a => `${t}(${a.map(n)})`).join(', ')}};\n`; };
 writeFileSync(resolve(here, '../godot/shaders/tables.gdshaderinc'), '// Written by host/build.mjs from the game\'s facades.js and look.js. Not edited by hand.\n' + arr('vec3', 'TONES', tonesOf(look)) + `const float MIXED = ${n(look.windows.mixed)};\n`
+  + `const float FLOOR_H = ${n(T.FLOOR)}, LINE_GAP = ${n(T.LINE_GAP)};\nvec2 cut_row(int s) { return ${['brick', 'house', 'shed', 'stucco'].map(k => `s == ${F.STYLE_NO[k]} ? vec2(${T.ROWS[k].map(n)}) : `).join('')}vec2(-1.0); }\n`
   + arr('vec4', 'F_WIN', w => w.win.map(v => v / 64)) + arr('vec4', 'F_FRM', w => w.frame.map(v => v / 64)) + arr('vec3', 'F_GLS', w => w.glass) + arr('vec3', 'F_TRM', w => w.trim) + arr('vec4', 'F_VAL', w => [w.wall, w.lit, w.off / 64, w.part]));
 rmSync(OUT + 'models', { recursive: true, force: true }); cpSync(R + 'apps/client/public/models', OUT + 'models', { recursive: true });
 console.log('built godot/data/game.js');

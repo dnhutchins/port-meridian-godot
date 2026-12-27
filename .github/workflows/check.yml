@@ -50,8 +50,13 @@ jobs:
       - name: The built game, played a little without a picture
         run: |
           set -o pipefail
-          timeout 300 build/port-meridian/port-meridian.x86_64 --headless -- --check | tee check.log
+          timeout 300 build/port-meridian/port-meridian.x86_64 --headless -- --check --normal | tee check.log
           grep -q "clearing memory in pieces: on" check.log   # (another ClearScript may be laid out differently: V8Tasks.cs)
+      - name: The same at the far view distance
+        run: |
+          set -o pipefail
+          timeout 300 build/port-meridian/port-meridian.x86_64 --headless -- --check --far | tee far.log
+          ! grep -q "worker unavailable\|worker stopped" far.log
       - uses: actions/upload-artifact@v4
         with:
           name: port-meridian-linux

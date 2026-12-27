@@ -5,9 +5,13 @@ import { readFileSync } from 'node:fs';
 
 const PATCHES = [
   // Godot leaves out what the camera doesn't see by itself, and needs what stands behind it for its shadows
-  ['all round, not only the view', 'function inFrustum(x,y,rad){', 'if(__all)return Math.abs(x-activeCamera.x)<DRAW_FAR+rad&&Math.abs(y-activeCamera.y)<DRAW_FAR+rad;'],
-  ['all round, far', /function inFrustumFar\([^)]*\)\{/, 'if(__all)return true;'],
-  ['a polygon kept wherever it is', 'function viewPoly(points,tex,su,sv,ou,ov){', 'if(__all)return __wholePoly(points,tex,su,sv,ou,ov);'],
+  ['all round, not only the view', 'function inFrustum(x,y,rad){', 'if(__all&&!__lo)return Math.abs(x-activeCamera.x)<DRAW_FAR+rad&&Math.abs(y-activeCamera.y)<DRAW_FAR+rad;'],
+  ['all round, far', /function inFrustumFar\([^)]*\)\{/, 'if(__all&&!__lo)return true;'],
+  ['far towns: the blocks all round', 'function drawFarRecord(L,c,R,lo,hi,ready,uf,lights){', '__lo=false;'],
+  ['far towns: the lights only in view', '  // aircraft warning lights on the towers, flashing as up close', '\n  __lo=true;'],
+  ['far towns: a few tiles made in a step', 'if(!T.gpu)farTileGPU(L,T);', 'if(!T.gpu){if(__tiles<=0){__miss++;continue;}__tiles--;farTileGPU(L,T);}', 1],
+  ['a polygon kept wherever it is', 'function viewPoly(points,tex,su,sv,ou,ov){', 'if(__all||__lo)return __wholePoly(points,tex,su,sv,ou,ov);'],
+  ['what is under a car that has rolled over', 'if(v.rb&&F.clz<4&&near)drawUnderside(v,F,L,W);', 'if(v.rb&&F.clz<4&&near){__lo=true;__host.looseFrom(c);drawUnderside(v,F,L,W);__lo=false;__host.looseFrom(null);}', 1],
   ['which vehicle the next parts belong to', 'function drawVehicle(v,night,c,near){', 'GLR.who(v.id);'],
   ['no figure at the wheel yet', /function drawDriver\([^)]*\)\{/, 'return;'],
   // a chunk that isn't ready is waited for, not drawn by hand
@@ -36,25 +40,10 @@ const PATCHES = [
   ['buildings packed on their own', "if(performance.now()>=until&&J.i<C.mb.length)return false;}\n  if(J.M.rec.length)", "if(performance.now()>=until)return false;}\n  if(J.M.rec.length)", 1],
   ['no sums of meshes', 'J.mesh=GLR.meshCreate(P,true);J.mesh.sum=[bytesSum(P.verts),bytesSum(P.idx)];}', 'J.mesh=GLR.meshCreate(P,true);}', 1],
   // the frame itself
-  ['the frame', 'function render(dt) {', 'return __render(dt);'],
-  ['no far towns yet, so no worker', /function farWant\([^)]*\)\{/, 'return;']
+  ['the frame', 'function render(dt) {', 'return __render(dt);']
 ];
 // The generator: more places to pause in (it only pauses there; what it makes is the same however it is cut up: host/check-world.mjs)
 const WORLD = [
-  ['wind farms: their railways ahead, a piece at a time', 'if(!WINDS.has(hkey(i,j))){', 'yield* __windAhead(i,j);'],
-  ['the same, worked out', 'function windFarm(i,j){', `function* __windAhead(i,j){
-  const r=rngFactory(seedOf(unitNum(8,i,j*2+1),0x3d1d));r();r();const corners=[[i,j],[i+1,j],[i,j+1],[i+1,j+1]];if(r()>=.16||corners.some(([a,b])=>metroOf(a,b)))return;
-  const sets=corners.map(([a,b])=>settlement(a,b)),cx=sets.reduce((t,S)=>t+S.cx,0)/4,cy=sets.reduce((t,S)=>t+S.cy,0)/4,B={x:cx-9000,y:cy-9000,w:18000,h:18000};yield;
-  const S=METRO_B*SET_CELL,R=Math.ceil(RAIL.max/S)+1;
-  for(let bi=Math.floor(B.x/S)-R;bi<=Math.floor((B.x+B.w)/S)+R;bi++)for(let bj=Math.floor(B.y/S)-R;bj<=Math.floor((B.y+B.h)/S)+R;bj++){
-    if(!STATIONS.has(hkey(bi,bj))){stationAt(bi,bj);yield;}const st=stationAt(bi,bj);if(!st)continue;if(!st.links){stationLinks(st);yield;}
-    for(const o of st.links){   // (the same lines as railLinesNear asks for)
-      const sb={x:Math.min(st.x,o.x)-RAIL.max*.3,y:Math.min(st.y,o.y)-RAIL.max*.3,w:Math.abs(st.x-o.x)+RAIL.max*.6,h:Math.abs(st.y-o.y)+RAIL.max*.6};
-      if(!RAILLINES.has('R:'+(st.key<o.key?st.key+'~'+o.key:o.key+'~'+st.key))&&rectsOverlap(sb,B,0)){yield* railLineGen(st,o);yield;}
-    }
-  }
-}
-function windFarm(i,j){`, 1],
   ['roads that lead nowhere, in pieces', 'function pruneDisconnected(){', 'function* pruneDisconnected(){', 1],
   ['the same, inside', 'roadPaths.push(...keep);\n  prepareRoads();return true;', 'roadPaths.push(...keep);\n  yield* prepareRoadsG();return true;', 1],
   ['the same, asked for', "  pruneDisconnected();\n  yield 'prune';", "  yield* pruneDisconnected();\n  yield 'prune';", 1],

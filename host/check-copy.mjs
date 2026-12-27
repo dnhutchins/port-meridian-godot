@@ -1,4 +1,4 @@
-// Is ../game still the browser game's v25.12, untouched? Each file's git hash is compared with the list kept in copy.txt.
+// Is ../game still the browser game's v25.16, untouched? Each file's git hash is compared with the list kept in copy.txt.
 //   node check-copy.mjs          compare
 //   node check-copy.mjs --write  write the list anew (only after copying a newer version over)
 import { createHash } from 'node:crypto';
