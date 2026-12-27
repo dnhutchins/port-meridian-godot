@@ -1,6 +1,6 @@
 # Stage 1: the street
 
-Status: **begun 2026-12-27 on the owner's word; steps 1 and 2 are built and wait for the owner's first look** (section 8). Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
+Status: **begun 2026-12-27 on the owner's word; steps 1 to 3 are built** (section 8); the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
 
 ## 1. What decides it
 
@@ -85,11 +85,11 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 
 - SDFGI needs every wall; the walls that face away from the camera, which the world's shader leaves out, are kept for it.
 - Low sun made waves of the road's bumps, which were made for a high one: they are flattened as it goes down.
-- **Found by the comparison:** a building's big entrance (doors, steps, canopy) isn't drawn in Godot; the browser draws it by hand when you are near (5-car, on the right). It belongs to step 3.
-- **Also missing:** big signs on roofs (2-street), the mountains on the horizon and the glow over a town seen from outside, both part of the browser's hand-drawn sky (8-air).
+- **Found by the comparison:** big entrances (doors, steps, canopy) and signs on roofs weren't drawn; they are since step 3.
+- **Still missing:** the mountains on the horizon and the glow over a town seen from outside, both part of the browser's hand-drawn sky (8-air).
 - Windows, lamps, wet roads and falling rain are as they were in stage 0 (steps 3 to 5). In the night and rain pairs only the light is new.
 
-**The first look, on the owner's machine** (RTX 3080 Ti, 2026-12-27). The owner's four sheets, as read by Claude; **the owner's own verdict is still to come:**
+**The first look, on the owner's machine** (RTX 3080 Ti, 2026-12-27). The owner's four sheets, as read by Claude; **the owner then chose to go on to the walls:**
 
 - `field` (SDFGI) is too dark by day: at noon the shaded street in 5-car is nearly black. At night it is the better one: lamps light the walls round them.
 - `screen` holds up by day; at night its walls away from the lamps are black.
@@ -110,3 +110,7 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - **Rooms** behind it are worked out per pixel (`wall.gdshaderinc`): a box a bay wide and a floor high, its walls, floor, ceiling lights, something standing in it. Lit ones shine in the building's tones; dark ones are lit by what daylight comes in; now and then a television. Further off they fade into one colour.
 - **The near walls' recesses and sills** come from the game's own mesh, for the lowest floors within 70 m (140 at the far view distance). Brick courses and siding laps are drawn at true size, as the browser does.
 - **Doors, porches, hanging signs, graffiti and roof signs** are a layer of their own (`frame.js`), made again when it gets dark or light.
+- **Towers' red warning lights** near you blink again; they are sent each step.
+- **Cost to the game's thread:** none to speak of. The F9 drive here, far, one run: 15.2 ms a step in the middle, 99 in 100 within 40.4, longest 145 (15.6, 43.8 and 142 before the walls). What it costs the graphics card isn't known.
+- **Different from the plan:** no reflection probes and no screen-space reflections yet, as said above. What a window mirrors low in a street is a made-up street, not the one that is there.
+- **Different from the browser:** which of a tower's windows are lit; the two columns of a room now go on and off together.
