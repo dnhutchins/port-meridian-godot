@@ -10,8 +10,9 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 
 ## Where it stands
 
-- Nothing is built. No stage of the plan is agreed. Stage 0, the proof, is next once the owner has answered section 9.
-- Decided: a repository of its own (2026-12-27).
+- Decided (2026-12-27): it becomes a desktop game, and the browser and phone versions end; a repository of its own.
+- Nothing is built. Next is stage 0, the proof: `docs/STAGE-0-DESIGN.md`, waiting for the owner to agree it (its section 7).
+- `probes/city/` runs the browser game's client with no page and draws its city in Godot. It is evidence, not the start of the code.
 
 ## Rules carried over from the browser game
 

@@ -1,0 +1,8 @@
+node_modules/
+client.js
+godot/city.bin
+godot/city.json
+godot/*.png
+.godot/
+*.import
+*.uid

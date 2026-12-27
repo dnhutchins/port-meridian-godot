@@ -1,0 +1,7 @@
+config_version=5
+[application]
+config/name="city"
+run/main_scene="res://city.tscn"
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720

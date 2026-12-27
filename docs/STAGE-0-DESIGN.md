@@ -1,0 +1,90 @@
+# Stage 0, the proof: design
+
+Written 2026-12-27 against the browser game's v25.12 (`c8fe14a`) and Godot 4.8. Status: **proposed; nothing of it is built.** The stage's place in the whole is in `GODOT-PLAN.md`, section 6. Files named here without a link are the browser game's.
+
+## 1. What it is for
+
+One question: **is Port Meridian in Godot fast and good enough to go on with?** The answer comes from the owner driving across the starting metro on the RTX 3080 Ti, with the numbers written to a file.
+
+## 2. What is known already
+
+![Port Meridian from the air, drawn by Godot](pictures/probe-air.jpg)
+
+This is the real city, drawn by Godot 4.8 from what the browser game's own code made. Not a line of that code was changed (`probes/city/`).
+
+`game.js` talks to its renderer through one object, made by `createGLBackend`. The probe gives it another object that keeps the meshes, and a page that does nothing. **So nothing has to be taken out of `game.js`: Godot takes the renderer's place.** The recorders, the choice of what to build and when, the traffic, the cameras and Free Roam all run as they are.
+
+| Measured (4-core cloud machine, Node, no GPU) | |
+| --- | --- |
+| The city round the start | 501 meshes, 303,000 triangles, 34 MB; about 10 s to start and 12 to 15 s more to record |
+| Preparing it for Godot, and Godot loading it from a file | 0.2 s and 0.1 to 0.2 s |
+| A frame of the whole client, once settled | **about 50 ms: far too slow** |
+| of which: vehicles drawn by hand | 13 ms. The model files don't load in the probe, so all of them take the old way |
+| building the world further out | 6 ms |
+| clearing memory | 11 ms |
+| **The simulation alone** | **2.7 ms; 19 in 20 under 7.4 ms** |
+
+So the way through: keep the simulation and the recorders in JavaScript, take per-frame drawing away from it, and never let a frame of Godot's wait for it.
+
+## 3. How it is built
+
+```
+Godot's main thread                          the game's thread (V8 in C#)
+  each frame:                                  60 times a second:
+  read the newest state           <── state ──   simulation, cameras
+  place vehicles and the camera                  recorders, a few ms a step
+  between the last two states     <── meshes ─   finished chunks
+  draw                            ── input ──>   keys, mouse, gamepad
+```
+
+1. **The copy.** `packages/`, `cartridges/`, `apps/client/src/`, the models and all the tests are copied to `game/` from commit `c8fe14a`, unedited. A check in CI compares them with that commit. (The plan spoke of the rules only; the client comes too, since it turns out to run.)
+2. **The host** (C#, `Microsoft.ClearScript.V8`): one V8 engine on a thread of its own. A bundling step swaps `gl-renderer.js` for the stand-in, as the probe does. The page stand-in gains what V8 lacks outside a browser: timers, `performance.now`, `console`, model loading from files.
+3. **Meshes.** `meshCreate` hands over packed bytes; C# turns them into Godot meshes away from the main thread, and at most a set amount is added each frame. `meshFree` takes them away. All the vertex data is kept: position, normal, texture coordinates, colour, layer, material, lamp level, the building's centre and its tag.
+4. **One world shader** for these meshes, with the 44 materials as a texture array. It does what `MESH_VS` does: near or far detail, day or lit version, the distances where things fade. Colour, bump and gloss are used; the finer wall and window detail is stage 1's.
+5. **Trees** from `treeCreate`'s tables, as a MultiMesh.
+6. **Vehicles.** The state is one flat array a step: number, type, place, angles, wheels, steering, colour. Godot draws the near and the far models. The old drawing of vehicles must cost nothing: the stand-in says that models are loaded, and takes each `model` call as the vehicle's place. If that proves awkward, the state is read from the simulation directly.
+7. **The camera** is the client's own, smoothed between two states like the vehicles. That puts it one step (17 ms) behind the mouse. If the owner feels it, looking round moves to Godot; that is noted, not hidden.
+8. **Light.** Sun with shadows, sky and fog by the clock; at night lit windows, and the nearest lamps and headlights as real lights.
+9. **The moving origin.** The scene sits relative to an origin that jumps to the player every 1 km. The check is to start 20,000 km out and look for shaking.
+10. **The readout.** F3 shows frame, state and mesh times. **F9 drives a fixed route by itself**: car park, downtown, expressway, suburbs, by day and by night, about three minutes. It writes every frame's time to a file.
+
+**Left out, on purpose:** people, signs, trains, aircraft, insides, far towns, rain, sound, HUD, map, menus, saves and the story. They still run in JavaScript, unseen. Nothing here has to be pretty.
+
+## 4. The order of work
+
+Each step ends with something checked, and all but the last can be checked without a graphics card.
+
+| Step | Done when |
+| --- | --- |
+| 1. The copy and the host | the city's fingerprint in Godot is `15318171`, and the copied rule tests pass |
+| 2. Meshes, shader, trees | the probe's pictures, now live; driving away and back frees and rebuilds chunks without the count growing |
+| 3. Vehicles, camera, input | the coupe can be driven with keys and gamepad, among traffic |
+| 4. Light, night, origin | pictures by day and night; nothing shakes 20,000 km out |
+| 5. Readout, F9, a Windows build | the owner runs it |
+
+After step 3 it is worth a first look by the owner, even if it is slow.
+
+## 5. Going on, or not
+
+On the RTX 3080 Ti at 2560 by 1440, over the F9 route:
+
+- **Frames:** 99 in 100 within 16.7 ms, none over 33 ms.
+- **The game's thread:** 99 steps in 100 within 16.7 ms, none over 50 ms. It is a gate of its own: a slow step doesn't stop the picture, but the cars stand still.
+- **Memory:** settles, and stays under 4 GB in all.
+- **Feel:** the owner says that the coupe drives as it does in the browser.
+
+If the frames fail, the reason is found before anything else is built. If only the game's thread fails, the first remedies are generating the world in a second V8 engine, as the far worker does now, or bringing the C# generator forward from stage 7.
+
+## 6. What could go wrong
+
+- **Pauses for clearing memory.** One client frame in the probe took about 400 ms. The cause wasn't looked for. This is the likeliest failure.
+- **Building chunks at speed.** The probe stood still. An aircraft or the Interceptor asks far more than a car; stage 0 only judges the car.
+- **The page stand-in.** Free Roam runs without a page. The story and the consoles haven't been tried.
+- **Handing 34 MB across.** It went through a file in the probe, not from V8 to C# directly.
+
+## 7. For the owner
+
+1. **Is Windows the one to build for first?** Assumed: yes. Linux comes almost free; a Mac isn't planned.
+2. **May new features in the browser game stop from now?** Recommended: yes. The copy is of v25.12, and each change there has to be brought over.
+3. **Is the RTX 3080 Ti the machine to judge by, and what is the least it must run on?** Stage 0 needs only the first. The second is needed before stage 1.
+4. **Start?**
