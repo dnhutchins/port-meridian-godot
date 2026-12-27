@@ -1,0 +1,43 @@
+// One step of the game, called by the host: input in, state out.
+import { fire, pad, runTimers } from './page.js';
+import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, out, showLayer } from './renderer.js';
+globalThis.__host = { layerBegin, layerEnd, showLayer };
+const HEAD = 56, head = new Float64Array(HEAD), lights = new Float32Array(48 * LIGHT_FLOATS); let game = null, steps = 0;
+const API = {
+  start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
+  key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
+  look(dx, dy) { for (const el of [document.pointerLockElement]) if (el) fire('pointerlockchange'); fire('mousemove', { movementX: dx, movementY: dy }); },
+  pad(on, buttons, axes) { pad.connected = on; for (let i = 0; i < 17; i++) { const v = buttons[i] || 0; pad.buttons[i].value = v; pad.buttons[i].pressed = v > .5; } for (let i = 0; i < 4; i++) pad.axes[i] = axes[i]; },
+  resize(w, h) { innerWidth = w; innerHeight = h; fire('resize'); },
+  drive: s => game.driveStart(s), clock(m) { game.clock = m; }, state: () => ({ made: out.made, held: out.held, todo: game.todo, models: game.models(), drive: game.drive, view: game.view, part: game.part, perf: game.perf, layers: game.layers }),
+  // where the pictures are taken from: high up, or in the street of the nearest downtown
+  cam(what) {
+    if (!what) { __pm.cam(); return; } const m = game.view.me, W = __pm.W;
+    if (what === 'air') { __pm.cam(m.x, m.y, W.terrainHeight(m.x, m.y) + 700, 3.9, -.24); return; }
+    const L = [...W.layouts().values()].filter(L => L.civic?.w > 0).sort((a, b) => Math.hypot(a.civic.x - m.x, a.civic.y - m.y) - Math.hypot(b.civic.x - m.x, b.civic.y - m.y))[0], q = W.nearestRoadSample(L.civic.x, L.civic.y, 1800), p = W.sampleRoad(W.roadPaths[q.ri], q.s), n = W.sampleRoad(W.roadPaths[q.ri], q.s + 40);
+    __pm.cam(p.x, p.y, W.terrainHeight(p.x, p.y) + 45, Math.atan2(n.y - p.y, n.x - p.x), -.04);
+  },
+  // to the town nearest to a place, with the car (it may be 20,000 km away)
+  goto(x, y) {
+    const W = __pm.W, R = 60000, S = W.settlementsNear({ x: x - R, y: y - R, w: 2 * R, h: 2 * R }, 0).sort((a, b) => Math.hypot(a.cx - x, a.cy - y) - Math.hypot(b.cx - x, b.cy - y))[0], me = game.view.me, v = game.view.v;
+    const [X, Y] = S ? [S.cx, S.cy] : [x, y]; me.x = X; me.y = Y; me.z = undefined; if (v) { v.x = X; v.y = Y; v.z = undefined; v.speed = v.vx = v.vy = 0; } return `${S?.name} at ${Math.round(X)}, ${Math.round(Y)}`;
+  },
+  // onto the nearest road, along it
+  toRoad() { const W = __pm.W, me = game.view.me, v = game.view.v, q = W.nearestRoadSample(me.x, me.y, 4000); if (!q) return 'no road'; const p = W.sampleRoad(W.roadPaths[q.ri], q.s), n = W.sampleRoad(W.roadPaths[q.ri], q.s + 30); me.x = p.x; me.y = p.y; if (v) { v.x = p.x; v.y = p.y; v.z = undefined; v.a = Math.atan2(n.y - p.y, n.x - p.x); } return 'on ' + W.roadPaths[q.ri].kind; },
+  step(dt) {
+    const t0 = performance.now(); runTimers(); const q = game.view.c || game.view.me; beginStep(q.x, q.y);
+    game.driveStep(dt); __pm.step(dt);
+    const V = game.view, c = V.c, e = V.env, h = head; let i = 0;
+    const put = (...a) => { for (const v of a) h[i++] = v; };
+    put(++steps, out.ox, out.oy, c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.focal, V.center);                                          // 0..10
+    put(...e.sunDir, e.day, e.night, e.dusk, ...e.hor, ...e.top, V.nightE, V.gridK, e.fogStart, V.fogEnd, e.shadowK ?? 1);            // 11..27
+    put(V.v ? Math.abs(V.v.speed || 0) : -1, V.me.x, V.me.y, game.todo, out.held, out.made, game.drive ? game.drive.t / game.drive.T : -1);   // 28..34
+    put(game.part.ground, game.part.props, game.part.buildings, game.part.trees, game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
+    put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
+    put(...e.light, V.sun.amb, V.sun.dif);                                                                                             // 45..49
+    let n = 0; const near = V.lights.length > 48 ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
+    for (const l of near) { if (n >= 48) break; const o = n++ * LIGHT_FLOATS, k = l.cone; lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r, l.g, l.b, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
+    host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS);
+  }
+};
+globalThis.__api = API;

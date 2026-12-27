@@ -1,6 +1,6 @@
 # Stage 0, the proof: design
 
-Written 2026-12-27 against the browser game's v25.12 (`c8fe14a`) and Godot 4.8. Status: **proposed; nothing of it is built.** The stage's place in the whole is in `GODOT-PLAN.md`, section 6. Files named here without a link are the browser game's.
+Written 2026-12-27 against the browser game's v25.12 (`c8fe14a`) and Godot 4.8. Status: **agreed 2026-12-27, for Linux first; built, and waiting for the drive on the owner's machine** (section 8). The stage's place in the whole is in `GODOT-PLAN.md`, section 6. Files named here without a link are the browser game's.
 
 ## 1. What it is for
 
@@ -60,7 +60,7 @@ Each step ends with something checked, and all but the last can be checked witho
 | 2. Meshes, shader, trees | the probe's pictures, now live; driving away and back frees and rebuilds chunks without the count growing |
 | 3. Vehicles, camera, input | the coupe can be driven with keys and gamepad, among traffic |
 | 4. Light, night, origin | pictures by day and night; nothing shakes 20,000 km out |
-| 5. Readout, F9, a Windows build | the owner runs it |
+| 5. Readout, F9, a Linux build | the owner runs it |
 
 After step 3 it is worth a first look by the owner, even if it is slow.
 
@@ -84,7 +84,32 @@ If the frames fail, the reason is found before anything else is built. If only t
 
 ## 7. For the owner
 
-1. **Is Windows the one to build for first?** Assumed: yes. Linux comes almost free; a Mac isn't planned.
+1. **Which system first?** Decided 2026-12-27: Linux. Windows would take one more package (ClearScript's Windows library) and an export preset; a Mac isn't planned.
 2. **May new features in the browser game stop from now?** Recommended: yes. The copy is of v25.12, and each change there has to be brought over.
 3. **Is the RTX 3080 Ti the machine to judge by, and what is the least it must run on?** Stage 0 needs only the first. The second is needed before stage 1.
-4. **Start?**
+4. **Start?** Decided 2026-12-27: yes.
+
+## 8. As built
+
+| Where | What |
+| --- | --- |
+| `game/` | the browser game's v25.12, untouched; `host/check-copy.mjs` compares every file with `host/copy.txt` |
+| `host/build.mjs` | bundles it; the named patches (`PATCHES`) are the only differences, made on the way through |
+| `host/src/` | `page.js` the page stand-in, `renderer.js` the renderer's, `frame.js` the frame without a canvas and the F9 drive, `loop.js` a step |
+| `godot/src/` | `GameThread.cs` V8 and its thread, `MeshData.cs` bytes to meshes, `World.cs` what is drawn, `Main.cs` camera, light, input, readout |
+| `godot/shaders/` | the world, the vehicles, the sky |
+
+**Different from the plan above**
+
+- **Nothing is culled by the game any more.** It gives everything all round and Godot leaves out what isn't seen, so nothing pops in as you turn.
+- **What the browser draws by hand each frame though it stands still** (bridges, tunnels, rail, water, signs, fences) is made into a mesh now and then, one kind at a time (`__layers`). So signs are in after all.
+- **Vehicles** are one MultiMesh for each kind of part, not a node each.
+- **Trees** are simple solid ones of Godot's own at every distance.
+- **The meshes' order matters:** they are made and freed strictly in the order the game asks, and a step's list of what shows counts only when all before it is in. Otherwise a chunk that changes its detail would blink.
+- **The mouse** goes through the game, as planned (item 7).
+
+**Measured** on a 4-core 2.1 GHz cloud machine without a graphics card. None of this says how fast the picture is.
+
+@@M@@
+
+**Not there:** people (you too, on foot), the driver at the wheel, trains, insides, far towns, rain, sound, the HUD, map, menus and saves. The game starts anew each time.

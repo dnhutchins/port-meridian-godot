@@ -1,0 +1,97 @@
+// What the browser version's MESH_VS and FS do (gl-renderer.js), as far as stage 0 needs it. Written around by World.cs:
+//   OBJ   buildings or props: every version of them is in the mesh, and which shows is decided per building here
+//   PROP  props: each from one distance to another
+//   NEARD the depth lift worked out per pixel (close to the camera, where a big polygon reaches past it)
+//   TRANS see-through
+#include "res://shaders/tables.gdshaderinc"
+uniform sampler2DArray tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray mat_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 cam;          // where the camera is, whatever is being drawn (in the shadow passes too)
+uniform float night_e;     // how lit the lit windows are
+uniform vec3 reach_r;      // VIEW, DEEP_R, NEAR_R
+uniform vec2 hide_at;      // the centre of the building the camera is in or by
+uniform ivec2 origin;      // which kilometre the scene is drawn round
+uniform float grass;       // the layer that is grass
+instance uniform vec4 inst; // ground: reach, inner · buildings: lit, near detail there, faded in · props: lit, -, faded in
+varying flat vec4 v_ex; varying flat vec4 v_mat; varying flat vec2 v_kb; varying vec3 v_n; varying vec3 v_w;
+
+void vertex() {
+  v_ex = floor(CUSTOM0 * 255.0 + 0.5); v_mat = floor(CUSTOM1 * 255.0 + 0.5); v_kb = vec2(1.0, CUSTOM2.w * 0.1);
+  v_n = CUSTOM3.z > 0.5 ? NORMAL : vec3(0.0); v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef OBJ
+  vec3 at = MODEL_MATRIX[3].xyz; vec2 c = at.xz + CUSTOM2.xy; float dc = length(c - cam.xz) * 10.0; int t = int(v_mat.z), fc = int(v_mat.w); bool lit = inst.x > 0.5, hide; float k;
+  vec2 two = floor(CUSTOM3.xy * 255.0 + 0.5);
+#ifdef PROP
+  float reach = two.x + two.y * 256.0;
+  hide = dc >= reach || dc < CUSTOM2.z; k = ((t & 2) != 0 ? inst.z : 1.0) * ((t & 1) != 0 ? 1.0 - smoothstep(reach - 600.0, reach, dc) : 1.0);
+#else
+  float wide = reach_r.x, deep = reach_r.y, near = inst.y > 0.5 ? reach_r.z : 0.0;
+  hide = (t & 128) != 0 ? ((t & 1) != 0 ? dc >= deep : (dc < deep || dc >= near)) : ((t & 1) != 0 && dc >= near) || ((t & 2) != 0 && dc < near);
+  if (length(c - hide_at) < 0.05) { }   // (stage 0 draws it all the same: the browser version draws it by hand)
+  if (!IN_SHADOW_PASS) {
+    vec3 g = (cam - at).xzy * 10.0;     // the camera in the game's own directions
+    if (fc >= 5) { vec2 e = two * (2.0 / 255.0) - 1.0; vec3 fn = vec3(e, 1.0 - abs(e.x) - abs(e.y)); if (fn.z < 0.0) fn.xy = (1.0 - abs(fn.yx)) * vec2(fn.x >= 0.0 ? 1.0 : -1.0, fn.y >= 0.0 ? 1.0 : -1.0); if (dot(g, fn) - CUSTOM2.z <= 0.0) hide = true; }
+    else if (fc > 0) { vec2 fn = fc == 1 ? vec2(1.0, 0.0) : fc == 2 ? vec2(-1.0, 0.0) : fc == 3 ? vec2(0.0, 1.0) : vec2(0.0, -1.0); if (dot(g.xy, fn) - CUSTOM2.z <= 0.0) hide = true; }
+  }
+  if ((t & 32) != 0) { float lim = ((t & 64) != 0 ? 1500.0 : 2400.0) * wide; k = inst.z * (1.0 - smoothstep(lim - 300.0, lim, dc)); }
+  else { k = inst.z * (1.0 - smoothstep(7900.0, 8700.0, dc)); if ((t & 16) != 0) k *= 1.0 - smoothstep(2688.0 * wide, 3200.0 * wide, dc); }
+#endif
+  if (((t & 4) != 0 && lit) || ((t & 8) != 0 && !lit) || k <= 0.0) hide = true;
+  v_kb.x = k; if (hide) VERTEX = vec3(0.0);   // every corner of it: nothing is left to draw
+#endif
+#ifndef NEARD
+  if (!IN_SHADOW_PASS && v_kb.y != 0.0) {     // markings lie on the road: the depth of a point a little nearer
+    vec4 p = MODELVIEW_MATRIX * vec4(VERTEX, 1.0), q = PROJECTION_MATRIX * vec4(p.xy, min(p.z + v_kb.y, -0.3), 1.0); POSITION = PROJECTION_MATRIX * p; POSITION.z = q.z / q.w * POSITION.w;
+  } else POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+#endif
+}
+
+float hi3(int a, int b, int c) { uint h = uint(a) * 374761393u + uint(b) * 668265263u + uint(c) * 1442695041u; h = (h ^ (h >> 13u)) * 1274126177u; h ^= h >> 16u; return float(h) * (1.0 / 4294967296.0); }
+float pulse(float x, float w, float a, float b) { w = max(w, 1e-3); float x0 = x - 0.5 * w, x1 = x + 0.5 * w; vec2 f = floor(vec2(x0, x1)), r = vec2(x0, x1) - f, i = f * (b - a) + clamp(r - a, vec2(0.0), vec2(b - a)); return clamp((i.y - i.x) / w, 0.0, 1.0); }
+float win_on(ivec2 c) { return step(hi3(c.x, c.y, 191), 0.7); }
+vec3 win_col(int tone, bool mixed, ivec2 g) { int t = min(tone, 11); if (mixed && hi3(g.x, g.y, 131) < MIXED) t = 1 + int(hi3(g.x, g.y, 137) * 7.99); return TONES[t]; }
+float lit_g(ivec2 ci, int L, int sty, float pm) { ivec2 g = ivec2(ci.x >> L, ci.y >> max(L - 1, 0)); float p = clamp(pm * (0.15 + 1.25 * hi3(g.x >> 2, g.y >> 1, 97 + sty)), 0.0, 1.0); return step(hi3(g.x, g.y, 53 + L * 7 + sty), p); }
+// noise over the ground, `cells` of it to a kilometre: a whole number, so that it stays put when the origin moves
+float vn(vec2 km, int cells) { vec2 p = km * float(cells), i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); ivec2 a = ivec2(i) + origin * cells; return mix(mix(hi3(a.x, a.y, 7), hi3(a.x + 1, a.y, 7), f.x), mix(hi3(a.x, a.y + 1, 7), hi3(a.x + 1, a.y + 1, 7), f.x), f.y); }
+
+void fragment() {
+  if (v_kb.x < 0.999 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) >= v_kb.x) discard;
+#ifndef OBJ
+  if (inst.x > 0.0 && !IN_SHADOW_PASS) { vec2 g = (v_w.xz - cam.xz) * 10.0; float r2 = dot(g, g); if (r2 > inst.x * inst.x || r2 < inst.y * inst.y) discard; }
+#endif
+#ifdef NEARD
+  if (IN_SHADOW_PASS) DEPTH = FRAGCOORD.z; else { vec4 q = PROJECTION_MATRIX * vec4(0.0, 0.0, min(VERTEX.z + v_kb.y, -0.3), 1.0); DEPTH = v_kb.y == 0.0 ? FRAGCOORD.z : q.z / q.w; }
+#endif
+  vec3 c = COLOR.rgb; int mb = int(v_ex.y), mode = mb & 15, mat = int(v_mat.x), tb = int(v_mat.y); float gloss = 0.04, cav = 1.0, ev = 0.0; vec3 glow = vec3(0.0);
+  vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX), N = dot(v_n, v_n) > 0.1 ? normalize((VIEW_MATRIX * vec4(v_n, 0.0)).xyz) : normalize(cross(dx, dy)); if (dot(N, VIEW) < 0.0) N = -N;
+  if (mode == 4) {
+    int sty = (tb & 7) | ((mb >> 4) << 3), tone = (tb >> 3) & 15; bool mixed = (tb & 128) != 0; vec2 g = UV * vec2(sty == 2 ? 8.0 : 4.0, 4.0), w = min(fwidth(g), vec2(64.0)); ivec2 ci = ivec2(floor(g)); float px = max(w.x, w.y);
+    vec4 gl, fr; vec3 gc, fv; float wall, lit, pm, off = sty == 1 ? 27.0 / 64.0 : 0.0;
+    if (sty == 2) { gl = vec4(0.0625, 1.0, 0.265625, 1.0); fr = gl; gc = vec3(0.35, 0.44, 0.54); wall = 0.78; fv = vec3(1.16); pm = 0.5; lit = step(hi3((ci.x & 7) >> 1, ci.y & 3, 21), 0.5) * win_on(ci); }
+    else if (sty == 3) { gl = vec4(7.0, 57.0, 41.0, 54.0) / 64.0; fr = vec4(6.0, 58.0, 40.0, 55.0) / 64.0; gc = vec3(0.3, 0.36, 0.42); wall = 0.95; fv = vec3(1.1); pm = 0.25; lit = step(hi3(ci.x & 3, ci.y & 3, 31), 0.25) * win_on(ci); }
+    else if (sty == 4) { gl = vec4(0.0, 1.0, 0.36, 0.86); fr = gl; gc = vec3(0.2, 0.21, 0.23); wall = 0.92; fv = vec3(0.92); pm = 0.55; lit = 0.55; }
+    else if (sty == 5) { gl = vec4(24.0, 40.0, 19.0, 48.0) / 64.0; fr = vec4(21.0, 43.0, 15.0, 51.0) / 64.0; gc = vec3(0.3, 0.36, 0.46); wall = 0.97; fv = vec3(1.26); pm = 0.42; lit = step(hi3(ci.x & 3, ci.y & 3, 11), 0.42) * win_on(ci); }
+    else if (sty >= 8) { int k = min(sty - 8, F_WIN.length() - 1); gl = F_WIN[k]; fr = F_FRM[k]; gc = F_GLS[k]; wall = F_VAL[k].x; pm = F_VAL[k].y; fv = F_TRM[k]; off = F_VAL[k].z; lit = step(hi3(ci.x & 3, ci.y & 3, 11), pm) * win_on(ci); }
+    else { gl = vec4(10.0, 28.0, 16.0, 53.0) / 64.0; fr = vec4(7.0, 30.0, 12.0, 58.0) / 64.0; gc = vec3(0.28, 0.34, 0.45); wall = 0.92; fv = vec3(1.14); pm = 0.42; lit = step(hi3(ci.x & 3, ci.y & 3, 11), 0.42) * win_on(ci); }
+    float glass = pulse(g.x, w.x, gl.x, gl.y) * pulse(g.y, w.y, gl.z, gl.w), frame = max(0.0, pulse(g.x, w.x, fr.x, fr.y) * pulse(g.y, w.y, fr.z, fr.w) - glass);
+    if (off > 0.0) { float g2 = pulse(g.x - off, w.x, gl.x, gl.y) * pulse(g.y, w.y, gl.z, gl.w); frame = max(frame, max(0.0, pulse(g.x - off, w.x, fr.x, fr.y) * pulse(g.y, w.y, fr.z, fr.w) - g2)); glass += g2; }
+    if (mat == 5 || (v_ex.x > 0.0 && g.y >= v_ex.x / 255.0)) { glass = 0.0; frame = 0.0; }
+    c *= wall * (1.0 - glass - frame) + fv * frame + gc * glass; gloss = mix(0.05, 0.9, glass);
+    float lv = clamp(log2(max(w.x * 1.6, 1e-3)), 0.0, 4.0); int L = int(lv); if (sty != 4) lit = mix(L == 0 ? lit : lit_g(ci, L, sty, pm), lit_g(ci, L + 1, sty, pm), smoothstep(0.55, 1.0, fract(lv)));
+    ivec2 gq = L == 0 ? ci : ivec2(ci.x >> L, ci.y >> max(L - 1, 0)); glow = win_col(tone, mixed, gq); ev = min(0.92, glass * lit * (1.0 + 1.1 * smoothstep(0.5, 3.0, px))) * v_ex.w / 255.0 * night_e * (0.8 + 0.2 * hi3(gq.x, gq.y, 139));
+  } else if (mode > 0) {
+    vec3 uvl = vec3(UV, v_ex.x); vec4 t = texture(tex, uvl); if (mode == 2 && t.a < 0.5) discard;
+    if (v_ex.x == grass) t.rgb = mix(t.rgb, texture(tex, vec3(mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * UV * 0.37 + vec2(0.31, 0.17), v_ex.x)).rgb, 0.3 + 0.45 * vn(v_w.xz * 0.001, 110));   // so that the tiles don't show
+    c *= t.rgb * 2.0; vec4 m = texture(mat_tex, uvl); gloss = m.b; cav = m.a;
+    if (v_ex.x == grass) { vec2 q = v_w.xz * 0.001; float a = vn(q, 22) * 0.65 + vn(q, 90) * 0.35, b = vn(q, 310); c *= mix(vec3(1.0), vec3(1.14, 1.05, 0.74), smoothstep(0.56, 0.82, a) * 0.85) * mix(vec3(1.0), vec3(0.82, 0.98, 0.80), smoothstep(0.44, 0.18, a) * 0.8) * mix(vec3(1.0), vec3(0.80, 0.88, 0.77), smoothstep(0.62, 0.86, b) * 0.5); }
+    vec2 nxy = (m.rg * 2.0 - 1.0) * (1.0 - smoothstep(60.0, 140.0, -VERTEX.z)), du = dFdx(UV), dv = dFdy(UV); vec3 p2 = cross(dy, N), p1 = cross(N, dx), T = p2 * du.x + p1 * dv.x, B = p2 * du.y + p1 * dv.y; float mx = max(dot(T, T), dot(B, B));
+    if (mx > 1e-24) { float im = inversesqrt(mx); vec3 b = normalize(T * im * nxy.x + B * im * nxy.y + N * sqrt(max(0.05, 1.0 - dot(nxy, nxy)))); if (dot(b, N) > 0.2) N = b; }
+    if (mode == 3) { ivec2 wi = ivec2(floor(UV * vec2(4.0))); ev = t.a * v_ex.w / 255.0 * night_e * win_on(wi) * (0.8 + 0.2 * hi3(wi.x, wi.y, 139)); glow = win_col((tb >> 3) & 15, (tb & 128) != 0, wi); }
+  }
+  if (mat == 1) gloss = 0.93; else if (mat == 3) gloss = 0.95; else if (mat == 4) gloss = max(gloss, 0.55);
+  NORMAL = N; ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * (1.0 - 0.8 * ev); ROUGHNESS = clamp(1.0 - gloss * 0.92, 0.06, 1.0); METALLIC = mat == 4 ? 0.5 : 0.0; SPECULAR = mix(0.25, 0.7, gloss); AO = cav; AO_LIGHT_AFFECT = 0.3;
+  EMISSION = pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.95 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * 1.3;
+#ifdef TRANS
+  ALPHA = COLOR.a;
+#endif
+}

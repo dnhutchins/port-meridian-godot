@@ -1,0 +1,17 @@
+node_modules/
+**/node_modules/
+**/dist/
+.venv/
+**/__pycache__/
+*.py[cod]
+.env
+.env.docker
+*.zip
+
+# Downloaded CC0 music is included in Docker builds, not source-control history.
+apps/client/public/music/*
+!apps/client/public/music/.gitkeep
+data/
+
+# Screenshot output from dev-tools runs
+5199/

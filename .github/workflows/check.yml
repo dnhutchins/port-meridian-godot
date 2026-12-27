@@ -1,0 +1,54 @@
+# On every push and pull request: is the copied game untouched, do its own tests pass, does the game run inside Godot (no
+# picture), and the Linux build itself, kept a while as an artifact: "port-meridian-linux" on the run's page.
+name: check
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node host/check-copy.mjs
+      - run: npm ci --no-audit --no-fund
+        working-directory: game
+      - run: npm run check
+        working-directory: game
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: 4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Godot and its export template
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          curl -fsSLo godot.zip "$base/Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          curl -fsSLo templates.zip "$base/Godot_v${GODOT_VERSION}_mono_export_templates.tpz"
+          mkdir -p "$RUNNER_TEMP/godot" && unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          t="$HOME/.local/share/godot/export_templates/${GODOT_VERSION/-/.}.mono"
+          mkdir -p "$t" && unzip -qj templates.zip templates/linux_release.x86_64 templates/version.txt -d "$t"
+          rm godot.zip templates.zip
+          echo "GODOT=$(ls "$RUNNER_TEMP"/godot/*/Godot*.x86_64)" >> "$GITHUB_ENV"
+      - run: ./build-linux.sh
+      - name: The built game, played a little without a picture
+        run: timeout 300 build/port-meridian/port-meridian.x86_64 --headless -- --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: port-meridian-linux
+          path: build/port-meridian-linux.tar.gz
+          compression-level: 0
+          retention-days: 30

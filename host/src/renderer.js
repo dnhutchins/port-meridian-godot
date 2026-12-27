@@ -1,0 +1,81 @@
+// What the game is given in place of gl-renderer.js. It draws nothing: finished meshes go to the host as they are made, and
+// what is to be drawn this step is written into flat arrays (see loop.js, and State.cs, which reads them).
+import { DEEP_R, NEAR_R } from '#client/mesh';
+import { VIEW } from '#client/reach';
+export const MESH = { GROUND: 0, BUILDING: 1, PROP: 2, LAYER: 3 };
+export const DRAW_FLOATS = 22, MESH_FLOATS = 5, LIGHT_FLOATS = 14, STRIDE = 40;
+const grow = (a, n) => { if (n <= a.length) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
+let ids = 0;
+export const out = { draws: new Float32Array(65536), nd: 0, groups: new Int32Array(1024), ng: 0, meshes: new Float32Array(8192), nm: 0, ox: 0, oy: 0, made: 0, held: 0, hide: [], phide: [] };
+export function beginStep(x, y) { out.nd = out.ng = out.nm = 0; out.ox = Math.round(x / 10000) * 10000; out.oy = Math.round(y / 10000) * 10000; out.hide = []; out.phide = []; }
+
+const bytes = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+function send(kind, m) {
+  const id = ++ids, stride = kind === MESH.GROUND || kind === MESH.LAYER ? STRIDE : 56;
+  out.made++; out.held++;
+  host.Mesh(id, kind, m.verts.byteLength / stride, m.idx.length, m.opaque, m.idx.BYTES_PER_ELEMENT === 4, m.ox, m.oy, m.verts, bytes(m.idx));
+  return id;
+}
+// ---- the few things still made of single triangles (bridges, tunnels, signs...): kept as a mesh each, see frame.js
+let L = null; const f32 = [new Float32Array(1 << 16), new Float32Array(1 << 14)], u8 = f32.map(a => new Uint8Array(a.buffer)), nv = [0, 0];
+const c8 = v => v < 0 ? 0 : v > 255 ? 255 : Math.round(v), s8 = v => Math.max(-127, Math.min(127, Math.round(v * 127)));
+function tri(A, B, C, r, g, b, alpha, t, bias, emit, nightE, mat = 0, d0 = 0, d1 = 0, tone = 0) {
+  if (!L || mat === 255) return;                       // (flat shadows: Godot has real ones)
+  const k = alpha >= .985 || t ? 0 : 1; if (k && emit > 0) return;   // (painted pools of light)
+  if ((nv[k] + 3) * 10 > f32[k].length) { f32[k] = grow(f32[k], (nv[k] + 3) * 10); u8[k] = new Uint8Array(f32[k].buffer); }
+  const F = f32[k], U = u8[k];
+  // the direction it faces, turned to the camera
+  const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = C.x - A.x, vy = C.y - A.y, vz = C.z - A.z;
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1, s = nx * A.x + ny * A.y + nz * A.z > 0 ? -1 : 1; nx *= s / l; ny *= s / l; nz *= s / l;
+  for (const p of [A, B, C]) {
+    const i = nv[k]++, o = i * 10, q = i * STRIDE;
+    F[o] = p.x + L.dx; F[o + 1] = p.y + L.dy; F[o + 2] = p.z + L.dz; F[o + 3] = t ? (p.tu - 8192) / 64 : 0; F[o + 4] = t ? (p.tv - 8192) / 64 : 0;
+    U[q + 20] = c8(r); U[q + 21] = c8(g); U[q + 22] = c8(b); U[q + 23] = k ? c8(alpha * 255) : 255;
+    U[q + 24] = t ? t.glIndex : 0; U[q + 25] = t ? (t.proc ? 4 | t.sty >> 3 << 4 : t.cutout ? 2 : t.emit ? 3 : 1) : 0; U[q + 26] = c8(emit); U[q + 27] = c8(nightE * 255);
+    U[q + 28] = mat; U[q + 29] = (t && t.proc ? t.sty & 7 : 0) | tone; U[q + 30] = U[q + 31] = 0;
+    U[q + 32] = s8(p.sm ? p.nx : nx); U[q + 33] = s8(p.sm ? p.ny : ny); U[q + 34] = s8(p.sm ? p.nz : nz); U[q + 35] = 127; F[o + 9] = bias;
+  }
+}
+export function layerBegin(c, ox, oy) { L = { ox, oy, dx: c.x - ox, dy: c.y - oy, dz: c.z }; nv[0] = nv[1] = 0; }
+export function layerEnd() {
+  const n = nv[0] + nv[1], { ox, oy } = L; L = null; if (!n) return 0;
+  const verts = new Uint8Array(n * STRIDE); verts.set(u8[0].subarray(0, nv[0] * STRIDE)); verts.set(u8[1].subarray(0, nv[1] * STRIDE), nv[0] * STRIDE);
+  const idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i;
+  return { id: send(MESH.LAYER, { verts, idx, opaque: nv[0], ox, oy }), n };
+}
+
+const draw = (M, near, a, b, c) => { if (!M) return; out.meshes = grow(out.meshes, out.nm + MESH_FLOATS); const o = out.nm; out.meshes[o] = M.id; out.meshes[o + 1] = near ? 1 : 0; out.meshes[o + 2] = a; out.meshes[o + 3] = b; out.meshes[o + 4] = c; out.nm += MESH_FLOATS; };
+export const showLayer = id => draw({ id }, true, 0, 0, 1);
+export function createGLBackend(textures) {
+  textures.forEach((t, i) => { t.glIndex = i; });
+  const ts = textures[0].gl.size, all = k => { const a = new Uint8Array(ts * ts * 4 * textures.length); textures.forEach((t, i) => a.set(t.gl[k], i * ts * ts * 4)); return a; };
+  host.Textures(ts, textures.length, all('color'), all('mat'));
+  host.Reach(VIEW, DEEP_R, NEAR_R);
+  let group = null, who = 0; const prims = new Map();
+  const R = {
+    canvas: { width: 1, height: 1, addEventListener() {} }, renderer: 'Godot', shadowsOK: false, shadowInfo: {}, triangles: 0, postInfo: 'Godot',
+    meshes: { drawn: 0, n: 0, bytes: 0 }, instances: { blocks: 0, drawn: 0, bytes: 0 }, treeInfo: { trees: 0, drawn: 0, bytes: 0 }, modelInfo: { drawn: 0, n: 0, bytes: 0 }, personInfo: { drawn: 0, n: 0, bytes: 0 }, propInfo: {},
+    meshCreate(m, obj, prop) { return { id: send(!obj ? MESH.GROUND : prop ? MESH.PROP : MESH.BUILDING, m), opaque: m.opaque, trans: m.trans, ox: m.ox, oy: m.oy, box: m.box }; },
+    meshFree(M) { if (M) { host.Free(M.id); out.held--; } },
+    mesh: (M, near, reach, inner = 0) => draw(M, near, reach || 0, inner, 1),
+    objMesh: (M, near, lit, far, uf) => draw(M, near, lit ? 1 : 0, M.whole ? 0 : 1, uf),
+    propMesh: (M, ground, near, lit, uf) => draw(M, near, lit ? 1 : 0, 0, uf),
+    objHide(l) { out.hide = l; }, propHide(l) { out.phide = l; },
+    treeCreate(pk) { return { id: ++ids, pk, sent: false }; },
+    trees(I, x, y) { if (!I.sent) { I.sent = true; host.Trees(I.id, x, y, I.pk.n, I.pk.data); I.pk = null; } },
+    treeFree(I) { if (I && I.sent) host.Free(I.id); },
+    modelCreate(m) { const id = ++ids, V = new Uint8Array(m.verts); host.Model(id, V.length / 24, m.idx.length, m.idx.BYTES_PER_ELEMENT === 4, V, bytes(m.idx)); return { id }; },
+    setGroundLayers(grass) { host.Grass(grass); },
+    who(id) { who = id; group = null; },
+    model(M, first, count, o, ax, r, g, b, emit, mat, alpha = 1, tex = null) {
+      const key = M.id * 1048576 + first; let p = prims.get(key); if (!p) { prims.set(key, p = prims.size + 1); host.Prim(p, M.id, first, count); }
+      if (group === null) { out.groups = grow(out.groups, out.ng + 3); group = out.ng; out.groups[group] = who; out.groups[group + 1] = out.nd / DRAW_FLOATS; out.groups[group + 2] = 0; out.ng += 3; }
+      out.groups[group + 2]++;
+      const D = out.draws = grow(out.draws, out.nd + DRAW_FLOATS), i = out.nd; out.nd += DRAW_FLOATS;
+      D[i] = p; D[i + 1] = o[0] - out.ox; D[i + 2] = o[1] - out.oy; D[i + 3] = o[2]; for (let k = 0; k < 9; k++) D[i + 4 + k] = ax[k];
+      D[i + 13] = r; D[i + 14] = g; D[i + 15] = b; D[i + 16] = emit; D[i + 17] = mat; D[i + 18] = alpha; D[i + 19] = tex ? tex.glIndex : 0; D[i + 20] = tex ? (tex.cutout ? 2 : 1) : 0; D[i + 21] = 0;
+    },
+    tri
+  };
+  return new Proxy(R, { get: (t, k) => k in t ? t[k] : (t[k] = () => {}) });
+}

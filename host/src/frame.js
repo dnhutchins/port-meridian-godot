@@ -1,0 +1,113 @@
+// Put into game.js, inside start(), by build.mjs: the frame without a canvas. It asks the game's own functions what stands
+// where, all round, and leaves the seeing to Godot.
+var __all;
+function __wholePoly(points, tex, su, sv, ou, ov) {
+  const c = activeCamera, n = points.length; if (PJ_A.length < n) pjGrow(PJ_A, n);
+  const p0 = points[0], shU = tex ? uvShift(tex, (p0.u ?? p0.x) * su + ou) : 0, shV = tex ? uvShift(tex, (p0.v ?? p0.y) * sv + ov) : 0;
+  for (let i = 0; i < n; i++) {
+    const p = points[i], o = PJ_A[i], N = p.N; o.x = p.x - c.x; o.y = p.y - c.y; o.z = p.z - c.z; if (o.z !== o.z) return 0;
+    if (N) { o.sm = 1; o.nx = N[0]; o.ny = N[1]; o.nz = N[2]; } else o.sm = 0;
+    if (tex) { o.tu = (p.u ?? p.x) * su + ou - shU + TEX_BIAS; o.tv = (p.v ?? p.y) * sv + ov - shV + TEX_BIAS; }
+  }
+  pjQ = PJ_A; return n;
+}
+// what the browser version draws by hand every frame though it stands still: made into a mesh, and made again when you have
+// gone a way (move), when the world has changed, or after a while (s). One at a time, so that no step pays for two.
+const __layers = [
+  { name: 'bridges', draw: c => { drawIstBridges(c); drawOvers(c); }, move: 1500, s: 60 },
+  { name: 'tunnels', draw: c => drawTunnels(c), move: 1500, s: 60 },
+  { name: 'rail', draw: c => drawRail(c), move: 1500, s: 60 },
+  { name: 'water', draw: c => drawWater(c), move: 1500, s: 60 },
+  { name: 'surfaces', draw: c => { drawSurfaces(c); drawAirportGround(c); }, move: 1200, s: 30 },
+  { name: 'street', draw: c => drawStreetGround(c), move: 500, s: 20 },
+  { name: 'things', draw: c => { drawFences(c); drawFenceMesh(c); drawWrecks(c); drawLotItems(c, false); drawStreetProps(c, false); for (const r of RAMPS) if (Math.hypot(r.x - c.x, r.y - c.y) < 5600) drawRamp(r, c); }, move: 400, s: 10 },
+  { name: 'signs', draw: c => drawSigns(c, env.night > .3 && gridK > .5), move: 350, s: 10 }
+];
+var __layerMs;
+function __layerFrame(c) {
+  const t = performance.now(); let pick = null, most = 1;
+  for (const Y of __layers) {
+    if (Y.off) continue;
+    const due = Y.at === undefined ? 99 : Math.max(Math.hypot(c.x - Y.x, c.y - Y.y) / Y.move, (t - Y.at) / 1000 / Y.s, Y.ver !== worldVer ? 1.01 : 0);
+    if (due > most) { most = due; pick = Y; }
+  }
+  if (pick) {
+    const Y = pick, old = Y.mesh;
+    __host.layerBegin(c, Math.round(c.x / 1000) * 1000, Math.round(c.y / 1000) * 1000); GLR.setLayer(0); deferredTrans = [];
+    try { Y.draw(c); for (const f of deferredTrans) f(); } catch (e) { Y.off = true; console.warn('[layer] ' + Y.name + ' left out: ' + e.stack); }
+    doorClose(); polyZ = undefined; matLevel = emitLevel = 0;
+    Y.mesh = __host.layerEnd(); if (old) host.Free(old.id);
+    Object.assign(Y, { x: c.x, y: c.y, at: t, ver: worldVer, ms: performance.now() - t });
+  }
+  for (const Y of __layers) if (Y.mesh) __host.showLayer(Y.mesh.id);
+  __layerMs = performance.now() - t;
+}
+function __trees(c) {
+  const todo = [];
+  for (const L of TREE_UNITS.values()) for (const T of L) {
+    const d = Math.hypot(Math.max(T.x - c.x, 0, c.x - T.x - TREE_TILE), Math.max(T.y - c.y, 0, c.y - T.y - TREE_TILE)); if (d >= 6800) continue;
+    if (!T.pk) { T.dmin = d; todo.push(T); continue; }
+    if (!T.gpu) { T.gpu = GLR.treeCreate(T.pk); GLR.trees(T.gpu, T.x, T.y); }
+  }
+  treeTodo = todo.length; todo.sort((a, b) => a.dmin - b.dmin);
+  const until = performance.now() + TREE_MS; for (const T of todo) if (!treePack(T, until) || performance.now() >= until) break; else treeTodo--;
+}
+const __part = {}, __timed = (k, f) => { const t = performance.now(); f(); __part[k] = performance.now() - t; };
+function __render() {
+  env = applyWeather(environment());
+  const c = cameraState(); activeCamera = c; setFarReach(c);
+  frameFocal = Math.min(cw, ch) * 1.08 * fovScale * (inCab(viewVeh()) ? .8 : 1); frameCenter = ch * .405;
+  const P = clamp(c.pitch, -1.53, 1.53); fPC = Math.cos(P); fPS = Math.sin(P); frameHorizon = frameCenter + Math.tan(P) * frameFocal;
+  frameBack = 400; frustumK = (cw * .5 / frameFocal) * 1.6 / Math.max(.3, fPC) + .3;
+  setupFrameLighting(); glFrame.shadow = null; STACKS_DRAWN.length = 0; FAR_STACKS.length = 0;
+  __all = true;
+  __timed('ground', () => { farGroundFrame(); drawFarTerrain(c); drawTerrain(c); drawFarRoads(c); });
+  __timed('props', () => propFrame(c));
+  __timed('buildings', () => drawBuildingChunks(c, env.night > .3 && gridK > .5, performance.now()));
+  __timed('trees', () => __trees(c));
+  __timed('layers', () => __layerFrame(c));
+  __all = false;
+  __timed('vehicles', () => {
+    const night = env.night > .3;
+    for (const v of vehicles) {
+      if (v.hidden || cameraMode === 'first' && v === currentVehicle && !inCab(v)) continue;
+      const d2 = (v.x - c.x) ** 2 + (v.y - c.y) ** 2, far = isAir(v.type) ? 7000 : v.dormant ? 2600 * VIEW : 6300; if (d2 > far * far || !inFrustum(v.x, v.y, 150)) continue;
+      drawVehicle(v, night, c, true);
+    }
+  });
+  __timed('lights', () => { __lights = env.night > .2 ? (gatherLights(c, env.night), LL_LIST) : []; });
+}
+var __lights;
+// ---- the drive that drives itself (F9): the same roads at the same speeds every time, whatever the machine
+var __drive;
+function __driveStart(seconds) {
+  const v = currentVehicle; if (!v) return 'get in a car first';
+  const here = W.roadHere(v.x, v.y, v.z, 900) || W.nearestRoadSample(v.x, v.y, 1800); if (!here) return 'no road here';
+  const from = { x: v.x, y: v.y }, S = [...W.layouts().values()].filter(L => L.civic?.w > 0).map(L => ({ x: L.civic.x, y: L.civic.y })).sort((a, b) => Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y));
+  const up = W.roadPaths.filter(r => r && r.raised && r.len > 3000).sort((a, b) => a.index - b.index)[0], homes = buildings.filter(b => b.house).map(b => ({ x: b.x, y: b.y, d: Math.hypot(b.x - v.x, b.y - v.y) })).filter(b => b.d > 4000).sort((a, b) => a.d - b.d || a.x - b.x)[0];
+  const stops = []; if (S[0]) stops.push(['downtown', W.nearestRoadSample(S[0].x, S[0].y, 1800)]);
+  if (up) { const s = q => ({ ri: up.index, s: up.len * q }); stops.push(['expressway', s(.1)], ['expressway', s(.8)]); }
+  if (homes) stops.push(['suburbs', W.nearestRoadSample(homes.x, homes.y, 1800)]); stops.push(['back', here]);
+  const pts = [], names = []; let at = here;
+  for (const [name, to] of stops) { const r = to && W.findRoute(at.ri, at.s, to.ri, to.s); if (!r) continue; for (const p of W.routePoints(r, 30)) { pts.push(p); names.push(name); } at = to; }
+  if (pts.length < 10) return 'no way round found';
+  let len = 0; const run = pts.map((p, i) => { if (i) len += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y); return len; });
+  __drive = { v, pts, run, names, len, t: 0, T: seconds, k: 0, a: v.a, clock: sim.clock, places: [...new Set(names)] };
+  return `${(len / 10000).toFixed(1)} km in ${seconds} s, ${Math.round(len / 10 / seconds * 3.6)} km/h: ${__drive.places.join(', ')}`;
+}
+function __driveStep(dt) {
+  const D = __drive; if (!D) return; D.t += dt; const s = D.len * Math.min(1, D.t / D.T);
+  while (D.k < D.pts.length - 2 && D.run[D.k + 1] < s) D.k++;
+  const a = D.pts[D.k], b = D.pts[D.k + 1], q = clamp((s - D.run[D.k]) / Math.max(1e-6, D.run[D.k + 1] - D.run[D.k]), 0, 1), v = D.v, far = D.pts[Math.min(D.pts.length - 1, D.k + 3)];
+  const x = a.x + (b.x - a.x) * q, y = a.y + (b.y - a.y) * q, want = Math.atan2(far.y - y, far.x - x); if (Math.hypot(far.x - x, far.y - y) > 5) D.a = angleWrap(D.a + angleWrap(want - D.a) * (1 - Math.exp(-dt * 5)));
+  v.x = x; v.y = y; if (a.z !== undefined && b.z !== undefined) v.z = a.z + (b.z - a.z) * q; v.a = D.a; v.speed = D.len / D.T; v.vx = Math.cos(D.a) * v.speed; v.vy = Math.sin(D.a) * v.speed;
+  // half by day, half by night
+  sim.clock = D.t < D.T / 2 ? 13 * 60 : 22 * 60;
+  if (D.t >= D.T) { sim.clock = D.clock; __drive = null; }
+}
+globalThis.__game = {
+  driveStart: __driveStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
+  get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString() }; },
+  get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
+  get todo() { return GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
+};

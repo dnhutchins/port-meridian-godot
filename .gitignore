@@ -1,0 +1,8 @@
+node_modules/
+/build/
+godot/.godot/
+godot/data/
+godot/shaders/tables.gdshaderinc
+*.uid
+*.import
+probes/city/client.js

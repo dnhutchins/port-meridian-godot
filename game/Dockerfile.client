@@ -1,0 +1,21 @@
+# Port Meridian — static browser client served by Nginx.
+# (v22.11) built on glibc (node:22-slim) from the committed lockfile, so every build gets the same tools.
+# (An Alpine build needed musl's native rollup/esbuild, which a lockfile made on glibc leaves out.)
+FROM node:22-slim AS build
+WORKDIR /app/apps/client
+COPY apps/client/package.json apps/client/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY apps/client/ ./
+COPY packages/ /app/packages/
+COPY cartridges/ /app/cartridges/
+# (v23.3) the cartridge the title opens with (PM_DEFAULT_CARTRIDGE in .env.docker)
+ARG DEFAULT_CARTRIDGE=blackout
+ENV VITE_DEFAULT_CARTRIDGE=$DEFAULT_CARTRIDGE
+RUN npm run build && test -f dist/index.html
+
+FROM nginx:1.30-alpine
+# Rendered to /etc/nginx/conf.d/default.conf at start-up with the listen port filled in.
+COPY deploy/nginx.conf /etc/nginx/templates/default.conf.template
+ENV PM_CLIENT_LISTEN=8080
+COPY --from=build /app/apps/client/dist /usr/share/nginx/html
+EXPOSE 8080

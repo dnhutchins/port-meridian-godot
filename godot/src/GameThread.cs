@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Godot;
+using Microsoft.ClearScript;
+using Microsoft.ClearScript.JavaScript;
+using Microsoft.ClearScript.V8;
+
+namespace PortMeridian;
+
+/// What one step of the game left behind: everything Godot needs to draw it (host/src/loop.js writes it).
+public sealed class Step
+{
+    public double[] H = new double[56];
+    public float[] Meshes = [], Draws = [], Lights = [];
+    public int[] Groups = [];
+    public int Nm, Nd, Ng, Nl, Ops;
+    public double Time;     // when the step began, on Clock
+    public double Ox => H[1];
+    public double Oy => H[2];
+}
+
+/// A mesh to be made or taken away. They are done in the order the game asked for them.
+public sealed class Op
+{
+    public int Id, Kind;            // Kind: 0 ground, 1 buildings, 2 props, 3 a layer, 9 trees, -1 take away, 100 a model, 101 a part of one
+    public double Ox, Oy;
+    public Task<Built> Work;
+    public int Model, First, Count;
+}
+
+public sealed class Built { public Godot.Collections.Array Opaque, Trans; public float[] Trees; public int[] TreeCounts; public ModelData Model; public int Triangles; }
+public sealed class ModelData { public byte[] V; public int[] I; }
+
+/// The game itself: the browser version's JavaScript in V8, on a thread of its own, 60 steps a second.
+public sealed class GameThread
+{
+    public const int DrawFloats = 22, MeshFloats = 5, LightFloats = 14;
+    public static readonly Stopwatch Clock = Stopwatch.StartNew();
+    public static double Now => Clock.Elapsed.TotalSeconds;
+
+    public readonly ConcurrentQueue<Op> Ops = new();
+    public readonly ConcurrentQueue<Step> Steps = new();
+    public readonly ConcurrentQueue<Step> Spare = new();
+    public readonly ConcurrentQueue<Action<dynamic>> Asks = new();   // from Godot's thread, done before the next step
+    public readonly ConcurrentQueue<float> Times = new();            // ms of each step, for the readout
+    public volatile bool Running, Stop, Failed;
+    public volatile string Status = "starting";
+    public (int size, int layers, byte[] color, byte[] mat) Textures;
+    public float View = 1, DeepR = 700, NearR = 1500, GrassLayer = -1;
+    public long HeapBytes;
+    public int OpCount;
+    public double FixedStep;    // over 0: every step is this long, done as fast as it goes (pictures, checks)
+
+    // input, written by Godot's thread
+    public readonly object Lock = new();
+    public double LookX, LookY;
+    public bool PadOn;
+    public readonly double[] PadButtons = new double[17], PadAxes = new double[4];
+
+    readonly string data, seed; readonly bool far; Thread thread;
+    public GameThread(string data, string seed, bool far) { this.data = data; this.seed = seed; this.far = far; }
+    public void Start() { thread = new Thread(Run, 64 << 20) { IsBackground = true, Name = "game" }; thread.Start(); }
+    public void Join() { Stop = true; thread?.Join(3000); }
+
+    void Run()
+    {
+        try
+        {
+            var limits = new V8RuntimeConstraints { MaxNewSpaceSize = 64, MaxOldSpaceSize = 4096 };
+            using var js = new V8ScriptEngine(limits, V8ScriptEngineFlags.AddPerformanceObject) { MaxRuntimeStackUsage = (UIntPtr)(48u << 20) };
+            js.AddHostObject("host", new Host(this));
+            js.Execute("game.js", File.ReadAllText(Path.Combine(data, "game.js")));
+            dynamic api = js.Script.__api;
+            Status = "building the city"; api.start(); Status = "running"; Running = true;
+            double last = Now - 1 / 60.0; int n = 0;
+            while (!Stop)
+            {
+                double now = Now, wait = last + 1 / 60.0 - now;
+                if (FixedStep <= 0 && wait > 0) { if (wait > .002) Thread.Sleep((int)((wait - .001) * 1000)); while (Now < last + 1 / 60.0) Thread.SpinWait(50); now = Now; }
+                else if (FixedStep > 0) while (Steps.Count > 2 && !Stop) Thread.Sleep(1);
+                double dt = FixedStep > 0 ? FixedStep : Math.Clamp(now - last, 1e-4, .1); last = now; stamp = now;
+                while (Asks.TryDequeue(out var ask)) ask(api);
+                double lx, ly; lock (Lock) { lx = LookX; ly = LookY; LookX = LookY = 0; }
+                if (lx != 0 || ly != 0) api.look(lx, ly);
+                if (PadOn) lock (Lock) api.pad(true, ToJs(js, PadButtons), ToJs(js, PadAxes));
+                api.step(dt);
+                Times.Enqueue((float)((Now - now) * 1000)); while (Times.Count > 20000) Times.TryDequeue(out _);
+                if (++n % 120 == 0) HeapBytes = (long)js.GetRuntimeHeapInfo().UsedHeapSize;
+            }
+        }
+        catch (Exception e) { Failed = true; Status = "stopped: " + (e is ScriptEngineException s ? s.ErrorDetails : e.ToString()); GD.PushError(Status); }
+    }
+    static object ToJs(V8ScriptEngine js, double[] a) { dynamic r = js.Evaluate("[]"); foreach (var v in a) r.push(v); return r; }
+    double stamp;
+
+    /// What the JavaScript calls (`host`).
+    public sealed class Host(GameThread g)
+    {
+        public string Seed => g.seed;
+        public bool FarView => g.far;
+        public void Log(string s) => GD.Print(s);
+        string At(string p) => Path.Combine(g.data, p.Replace("..", ""));
+        public int Size(string p) { var f = new FileInfo(At(p)); return f.Exists ? (int)f.Length : -1; }
+        public void Read(string p, ITypedArray<byte> into) { var b = File.ReadAllBytes(At(p)); into.Write(b, 0, (ulong)b.Length, 0); }
+        public void Reach(double view, double deep, double near) { g.View = (float)view; g.DeepR = (float)deep; g.NearR = (float)near; }
+        public void Grass(int layer) => g.GrassLayer = layer;
+        public void Textures(int size, int layers, ITypedArray<byte> color, ITypedArray<byte> mat) => g.Textures = (size, layers, color.ToArray(), mat.ToArray());
+        void Add(Op o) { g.OpCount++; g.Ops.Enqueue(o); }
+        static int[] Indices(ITypedArray<byte> idx, int ni, bool wide)
+        {
+            var b = idx.ToArray(); var r = new int[ni];
+            if (wide) Buffer.BlockCopy(b, 0, r, 0, ni * 4); else { var s = MemoryMarshal.Cast<byte, ushort>(b); for (int i = 0; i < ni; i++) r[i] = s[i]; }
+            return r;
+        }
+        public void Mesh(int id, int kind, int nv, int ni, int opaque, bool wide, double ox, double oy, ITypedArray<byte> verts, ITypedArray<byte> idx)
+        {
+            var v = verts.ToArray(); var i = Indices(idx, ni, wide);
+            Add(new Op { Id = id, Kind = kind, Ox = ox, Oy = oy, Work = Task.Run(() => MeshData.World(v, i, nv, opaque, kind is 1 or 2)) });
+        }
+        public void Trees(int id, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); Add(new Op { Id = id, Kind = 9, Ox = x, Oy = y, Work = Task.Run(() => MeshData.Trees(b, n)) }); }
+        public void Free(int id) => Add(new Op { Id = id, Kind = -1 });
+        public void Model(int id, int nv, int ni, bool wide, ITypedArray<byte> v, ITypedArray<byte> idx) => Add(new Op { Id = id, Kind = 100, Work = Task.FromResult(new Built { Model = new ModelData { V = v.ToArray(), I = Indices(idx, ni, wide) } }) });
+        public void Prim(int id, int model, int first, int count) => Add(new Op { Id = id, Kind = 101, Model = model, First = first, Count = count });
+        static T[] Fit<T>(T[] a, int n) => a.Length >= n ? a : new T[Math.Max(n, a.Length * 2)];
+        public void Frame(ITypedArray<double> h, int nh, ITypedArray<float> m, int nm, ITypedArray<float> d, int nd, ITypedArray<int> gr, int ng, ITypedArray<float> l, int nl)
+        {
+            if (!g.Spare.TryDequeue(out var s)) s = new Step();
+            h.Read(0, (ulong)nh, s.H, 0);
+            s.Meshes = Fit(s.Meshes, nm); if (nm > 0) m.Read(0, (ulong)nm, s.Meshes, 0); s.Nm = nm;
+            s.Draws = Fit(s.Draws, nd); if (nd > 0) d.Read(0, (ulong)nd, s.Draws, 0); s.Nd = nd;
+            s.Groups = Fit(s.Groups, ng); if (ng > 0) gr.Read(0, (ulong)ng, s.Groups, 0); s.Ng = ng;
+            s.Lights = Fit(s.Lights, nl); if (nl > 0) l.Read(0, (ulong)nl, s.Lights, 0); s.Nl = nl;
+            s.Ops = g.OpCount; s.Time = g.stamp; g.Steps.Enqueue(s);
+        }
+    }
+}
