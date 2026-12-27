@@ -8,8 +8,9 @@ using Godot;
 
 namespace PortMeridian;
 
-/// Port Meridian, stage 0: Free Roam, played from the browser version's own rules, drawn by Godot.
+/// Port Meridian, stages 0 and 1: Free Roam, played from the browser version's own rules, drawn by Godot.
 /// Options, after `--`: --seed=name  --far or --normal (how far you see and detail reaches; without it the game chooses by the graphics card, as in the browser)  --fps (no vsync)  --at=x,y (with --shots: the town nearest to there, in the game's 0.1 m units)
+///   --compare[=folder] (stage 1's pictures beside the browser game's)  --light=screen, field or plain (how light comes back from walls: see Bounced)
 ///   --shots=folder (pictures, then quit; with --part=start, town, roof or roll only those)  --drive=seconds (the F9 drive once, its numbers, then quit)  --check (no pictures: does it all add up?)
 public partial class Main : Node3D
 {
@@ -28,20 +29,23 @@ public partial class Main : Node3D
         cam = new Camera3D { KeepAspect = Camera3D.KeepAspectEnum.Height, Current = true }; AddChild(cam);
         sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, DirectionalShadowMaxDistance = 500, DirectionalShadowBlendSplits = true, ShadowBias = .06f, ShadowNormalBias = 1.2f, LightAngularDistance = .4f }; AddChild(sun);
         sky = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sky.gdshader") };
-        env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky, RadianceSize = Sky.RadianceSizeEnum.Size128, ProcessMode = Sky.ProcessModeEnum.Incremental }, AmbientLightSource = Godot.Environment.AmbientSource.Color, ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
-            TonemapMode = Godot.Environment.ToneMapper.Linear, FogEnabled = true, FogMode = Godot.Environment.FogModeEnum.Depth, FogSkyAffect = 0, FogDepthCurve = .75f, SsaoEnabled = true, SsaoRadius = 1.4f, SsaoIntensity = 1.6f, GlowEnabled = true, GlowIntensity = .5f, GlowBloom = 0, GlowHdrThreshold = 1.1f };
+        env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky, RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Incremental }, AmbientLightSource = Godot.Environment.AmbientSource.Sky, ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
+            TonemapMode = Godot.Environment.ToneMapper.Agx, FogEnabled = true, FogMode = Godot.Environment.FogModeEnum.Depth, FogSkyAffect = 0, FogAerialPerspective = 1, FogDepthCurve = .85f, SsaoEnabled = true, SsaoRadius = 1.8f, SsaoIntensity = 2.2f, SsaoLightAffect = .12f, GlowEnabled = true, GlowIntensity = .45f, GlowBloom = 0, GlowHdrThreshold = 1.6f };
         AddChild(new WorldEnvironment { Environment = env });
         for (int i = 0; i < Spots; i++) { var l = new SpotLight3D { Visible = false }; AddChild(l); spots.Add(l); } for (int i = 0; i < 24; i++) { var l = new OmniLight3D { Visible = false }; AddChild(l); omnis.Add(l); }
         var ui = new CanvasLayer(); AddChild(ui); text = new Label { Position = new(14, 10) }; text.AddThemeFontSizeOverride("font_size", 13); text.AddThemeConstantOverride("outline_size", 5); text.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .8f)); ui.AddChild(text);
         title = new Label { Position = new(14, 40) }; title.AddThemeFontSizeOverride("font_size", 26); ui.AddChild(title);
         if (opt.ContainsKey("fps")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots); world = new World(GetWorld3D().Scenario);
-        if (opt.ContainsKey("shots") || opt.ContainsKey("check")) { game.FixedStep = 1 / 60.0; RenderingServer.RenderLoopEnabled = false; }   // nothing is drawn but the pictures: without a graphics card that is most of the time
+        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots); world = new World(GetWorld3D().Scenario); Bounced(opt.GetValueOrDefault("light", "screen"));
+        if (opt.ContainsKey("compare")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var w = GetWindow(); var z = opt.GetValueOrDefault("size", "1920x1080").Split('x'); size = new(int.Parse(z[0]), int.Parse(z[1])); w.ContentScaleMode = Window.ContentScaleModeEnum.Viewport; w.ContentScaleAspect = Window.ContentScaleAspectEnum.Keep; w.ContentScaleSize = size; }
+        if (opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("check")) { game.FixedStep = 1 / 60.0; RenderingServer.RenderLoopEnabled = false; }   // nothing is drawn but the pictures: without a graphics card that is most of the time
         if (RenderingServer.GetVideoAdapterName().Contains("llvmpipe")) { GetViewport().Msaa3D = Viewport.Msaa.Disabled; RenderingServer.DirectionalShadowAtlasSetSize(2048, false); env.SsaoEnabled = env.GlowEnabled = false; }   // drawn by the processor
         Resized(); GetWindow().SizeChanged += Resized; game.Start();
-        if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
+        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
     }
-    void Resized() { var s = GetWindow().Size; game.Asks.Enqueue(a => a.resize(s.X, s.Y)); }
+    Vector2I size;   // of the picture, when it isn't the window's own
+    Vector2I Size => size.X > 0 ? size : GetWindow().Size;
+    void Resized() { var s = Size; game.Asks.Enqueue(a => a.resize(s.X, s.Y)); }
     public override void _ExitTree() { game.Join(); world.Clear(); }
 
     // ---- the game's state on the screen
@@ -77,20 +81,30 @@ public partial class Main : Node3D
         var f = new Vector3((float)(Math.Cos(yaw) * Math.Cos(pitch)), (float)Math.Sin(pitch), (float)(Math.Sin(yaw) * Math.Cos(pitch))); var r = new Vector3((float)-Math.Sin(yaw), 0, (float)Math.Cos(yaw)); var u = r.Cross(f); if (roll != 0) { r = r.Rotated(f, (float)roll); u = u.Rotated(f, (float)roll); }
         var p = new Vector3((float)((x - b.Ox) * .1), (float)(z * .1), (float)((y - b.Oy) * .1)); cam.Transform = new Transform3D(new Basis(r, u, -f), p);
         const float near = .25f; float h = (float)(near / focal); cam.SetFrustum(h, new Vector2(0, (float)((B[10] - .5) * h)), near, 7000);   // the horizon stands above the middle, as in the browser
-        world.Look(p, (float)B[23], new Vector2((float)((B[43] - b.Ox) * .1), (float)((B[44] - b.Oy) * .1)), (float)(focal * GetWindow().Size.Y), (float)B[52], new Vector3((float)B[45], (float)B[46], (float)B[47]));
+        world.Look(p, (float)B[23], new Vector2((float)((B[43] - b.Ox) * .1), (float)((B[44] - b.Oy) * .1)), (float)(focal * Size.Y), (float)B[52], new Vector3((float)B[45], (float)B[46], (float)B[47]));
     }
-    Vector3 lastHor;
+    // ---- light that comes back from walls and ground, three ways (--light=): `plain` only what light.gdshaderinc works out from
+    // the way a wall faces; `screen` with SSIL, from what is in the picture; `field` with SDFGI, from the city's shape round you
+    string bounced = ""; float given = 1;
+    void Bounced(string how) { bounced = how; env.SsilEnabled = how == "screen"; env.SsilRadius = 9; env.SsilIntensity = 1.4f; env.SdfgiEnabled = how == "field"; env.SdfgiCascades = 6; env.SdfgiMinCellSize = .4f; env.SdfgiUseOcclusion = true; env.SdfgiEnergy = 1.25f; env.SdfgiReadSkyLight = true; given = how == "field" ? .25f : how == "screen" ? .8f : 1; }
+    double skyAt = -1; Vector3 lastHor;
     void Light(Step b, Step a, float t)
     {
-        var h = b.H; var s = new Vector3((float)h[11], (float)h[13], (float)h[12]); float day = (float)h[14], night = (float)h[15], dusk = (float)h[16], shade = (float)h[27]; bool up = s.Y > -.02f;
+        var h = b.H; var s = new Vector3((float)h[11], (float)h[13], (float)h[12]).Normalized(); float night = (float)h[15], day = (float)h[14], dusk = (float)h[16], clear = (float)h[60], cloud = (float)h[54], storm = (float)h[57], flash = (float)h[59];
         Vector3 C(int i) { double k = Math.Max(h[17], Math.Max(h[18], Math.Max(h[19], Math.Max(h[20], Math.Max(h[21], h[22]))))) > 1.5 ? 1 / 255.0 : 1; return new((float)(h[i] * k), (float)(h[i + 1] * k), (float)(h[i + 2] * k)); }
-        var hor = C(17); var top = C(20); static Color Lin(Vector3 c) => new Color(c.X, c.Y, c.Z).SrgbToLinear();
-        var d = up ? s : -s; if (Math.Abs(d.Y) < .03f) d.Y = .03f; sun.LookAtFromPosition(Vector3.Zero, -d.Normalized(), Math.Abs(d.Y) > .99f ? Vector3.Right : Vector3.Up);
-        // as in the browser: a surface in the sun shows about its own colour, and all of it goes with the time of day (there worked out in screen colours, here in light)
-        var all = Lin(new((float)h[45], (float)h[46], (float)h[47])); float amb = MathF.Pow((float)h[48], 2.2f), lit = MathF.Pow((float)(h[48] + h[49]), 2.2f);
-        sun.LightEnergy = (lit - amb) * 1.35f; sun.LightColor = all * (up ? new Color(1.04f, 1, .9f - .14f * dusk) : new Color(.86f, .93f, 1.1f)); env.AmbientLightColor = all * new Color(.94f, .98f, 1.06f); env.AmbientLightEnergy = amb * (1 + 2.2f * night);
-        env.FogLightColor = new Color(hor.X, hor.Y, hor.Z); env.FogDepthBegin = (float)h[25] * .1f; env.FogDepthEnd = (float)h[26] * .1f; env.FogLightEnergy = 1; env.FogSunScatter = 0; env.FogDensity = 1;
-        if ((hor - lastHor).Length() > .002f || lastHor == default) { lastHor = hor; sky.SetShaderParameter("hor", hor); sky.SetShaderParameter("top", top); sky.SetShaderParameter("sun_dir", s.Normalized()); sky.SetShaderParameter("stars", night); sky.SetShaderParameter("day", day); }
+        // the sun's own colour: what is left of it after the air it comes through, more of it the lower it stands
+        float air = 1 / (Math.Max(s.Y, 0) + .06f), sunUp = Mathf.SmoothStep(-.02f, .05f, s.Y); var hor = C(17); var top = C(20);
+        var white = new Vector3(MathF.Exp(-.028f * air), MathF.Exp(-.062f * air), MathF.Exp(-.135f * air)) * 3.6f * sunUp * (.6f + .4f * Mathf.SmoothStep(0, .3f, s.Y)); var sunCol = white * Mathf.Lerp(clear, 1, .02f); float bright = Mathf.Lerp(.75f, 1.55f, day);
+        bool moon = s.Y < -.03f; var d = moon ? -s : s; if (Math.Abs(d.Y) < .03f) d.Y = .03f; sun.LookAtFromPosition(Vector3.Zero, -d.Normalized(), Math.Abs(d.Y) > .99f ? Vector3.Right : Vector3.Up);
+        var c = moon ? new Vector3(.02f, .026f, .042f) * clear * Mathf.SmoothStep(-.03f, -.12f, s.Y) : sunCol; float peak = Math.Max(1e-4f, Math.Max(c.X, Math.Max(c.Y, c.Z))); sun.LightEnergy = peak; sun.LightColor = new Color(c.X / peak, c.Y / peak, c.Z / peak).LinearToSrgb(); sun.Visible = peak > .002f; sun.LightSpecular = .45f;
+        env.TonemapExposure = Mathf.Lerp(1.3f, .62f, day) * (1 - .12f * dusk * day); env.AmbientLightEnergy = 1; env.AmbientLightSkyContribution = 1;
+        var along = new Vector3(s.X, 0, s.Z).Normalized(); var ground = sunCol * new Vector3(.17f, .165f, .14f) * (.25f + Math.Max(s.Y, 0)) * given; RenderingServer.GlobalShaderParameterSet("pm_bounce", ground); RenderingServer.GlobalShaderParameterSet("pm_to_sun", along); RenderingServer.GlobalShaderParameterSet("pm_low", moon ? 0 : 1 - Mathf.SmoothStep(.05f, .4f, s.Y));
+        env.FogLightColor = new Color(hor.X, hor.Y, hor.Z); env.FogDepthBegin = (float)h[25] * .1f * .4f; env.FogDepthEnd = (float)h[26] * .1f; env.FogLightEnergy = bright; env.FogDensity = 1;
+        // the sky is worked out anew ten times a second, for its clouds; when a picture is taken they stand still
+        double now = GameThread.Now; if (now - skyAt > .1 || (hor - lastHor).Length() > .01f)
+        {
+            skyAt = now; lastHor = hor; void P(string n, Variant v) => sky.SetShaderParameter(n, v); P("hor", hor); P("top", top); P("sun_dir", s); P("sun_col", sunCol); P("town", new Vector3(.034f, .027f, .021f) * night * (1 + .8f * cloud)); P("stars", night); P("day", day); P("dusk", dusk * clear); P("cloud", cloud); P("dark", storm); P("bright", bright); P("flash", flash); P("t", game.FixedStep > 0 ? 40f : (float)(now % 36000));
+        }
         int ns = 0, no = 0; const int L = GameThread.LightFloats; float sx = (float)(a.Ox - b.Ox), sy = (float)(a.Oy - b.Oy);
         for (int i = 0; i < b.Nl; i += L)
         {
@@ -98,7 +112,7 @@ public partial class Main : Node3D
             Light3D l; float most = Math.Max(q[4], Math.Max(q[5], q[6])); if (most < .004f) continue;
             if (q[11] > -1.5f) { if (ns >= spots.Count) continue; var o = spots[ns++]; o.SpotRange = q[3] * .1f; o.SpotAttenuation = 1.1f; o.SpotAngle = Mathf.RadToDeg(MathF.Acos(Math.Clamp(q[11], -.05f, 1))) * 1.05f; o.SpotAngleAttenuation = .8f; var dir = new Vector3(q[8], q[10], q[9]).Normalized(); o.Basis = Basis.LookingAt(dir, MathF.Abs(dir.Y) > .98f ? Vector3.Right : Vector3.Up); l = o; }
             else { if (no >= omnis.Count) continue; var o = omnis[no++]; o.OmniRange = q[3] * .1f; o.OmniAttenuation = 1.1f; l = o; }
-            l.Position = new Vector3(x * .1f, q[2] * .1f, y * .1f); l.LightColor = new Color(q[4] / most, q[5] / most, q[6] / most); l.LightEnergy = most * 5; l.LightSpecular = .4f; l.Visible = true;
+            l.Position = new Vector3(x * .1f, q[2] * .1f, y * .1f); l.LightColor = new Color(q[4] / most, q[5] / most, q[6] / most); l.LightEnergy = most * 7; l.LightSpecular = .5f; l.Visible = true;
         }
         for (; ns < spots.Count; ns++) spots[ns].Visible = false; for (; no < omnis.Count; no++) omnis[no].Visible = false;
     }
@@ -126,6 +140,7 @@ public partial class Main : Node3D
                     case Key.Escape: if (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; else GetTree().Quit(); return;
                     case Key.F3: f3 = !f3; return;
                     case Key.F9: StartDrive(180); return;
+                    case Key.F8: Bounced(bounced switch { "screen" => "field", "field" => "plain", _ => "screen" }); Say("light that comes back: " + bounced); return;
                     case Key.F10: game.Asks.Enqueue(a => a.clock(steps.Count > 0 && steps[^1].H[14] > .5 ? 22 * 60 : 13 * 60)); return;
                     case Key.F11: DisplayServer.WindowSetMode(DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen); return;
                     // the browser version's own screens aren't drawn here, and would hold the game while they are open
@@ -209,6 +224,25 @@ public partial class Main : Node3D
             Clock(1140); Cam(""); await Settle(60); game.Asks.Enqueue(a => a.roll()); await Steps(50); await Shot("roll-1"); Tap("KeyV"); await Steps(5); await Shot("roll-2"); Tap("KeyV"); await Steps(5); Tap("KeyE"); await Steps(20); game.Asks.Enqueue(a => a.rolled(true)); await Till(3.2); await Shot("roll-3"); await Till(99); await Steps(5); await Shot("roll-4"); await Steps(40); await Shot("roll-5"); await Steps(400); await Shot("roll-6");
         }
         GetTree().Quit();
+    }
+    // Stage 1's comparison (host/src/places.js): eight places at four hours, the browser game's picture beside Godot's, one sheet an hour.
+    // --compare=folder [--ways=screen,field] [--places=0,1,...] [--hours=0,1,2,3]
+    async void Compare(string dir)
+    {
+        if (dir == "") dir = Path.Combine(ProjectSettings.GlobalizePath("user://"), $"compare-{DateTime.Now:yyyyMMdd-HHmm}"); Directory.CreateDirectory(dir); string data = ProjectSettings.GlobalizePath("res://../compare"); if (!OS.HasFeature("editor")) data = Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "compare");
+        int[] Ns(string k, string d) => opt.GetValueOrDefault(k, d).Split(',').Select(int.Parse).ToArray(); var ways = opt.GetValueOrDefault("ways", "screen,field").Split(','); var places = Ns("places", "0,1,2,3,4,5,6,7"); var hours = Ns("hours", "0,1,2,3"); const int W = 960, H = 540; var sheets = new Dictionary<int, Image>(); text.Visible = false; title.Visible = false;
+        foreach (var i in places) foreach (var j in hours)
+            {
+                string name = null; game.Asks.Enqueue(a => name = (string)a.compare(i, j)); while (name == null && !game.Failed) await Next(); await Settle(j == hours[0] ? 90 : 40); if (game.Failed) { GD.Print(game.Status); GetTree().Quit(1); return; }
+                if (!sheets.TryGetValue(j, out var sheet)) sheets[j] = sheet = Image.CreateEmpty(W * (ways.Length + 1), H * places.Length, false, Image.Format.Rgb8); int row = Array.IndexOf(places, i) * H; void Put(Image m, int col) { m.Convert(Image.Format.Rgb8); m.Resize(W, H, Image.Interpolation.Lanczos); sheet.BlitRect(m, new Rect2I(0, 0, W, H), new Vector2I(col * W, row)); }
+                string there = Path.Combine(data, "browser", name + ".jpg"); if (File.Exists(there)) { File.Copy(there, Path.Combine(dir, name + "-browser.jpg"), true); Put(Image.LoadFromFile(there), 0); }
+                for (int w = 0; w < ways.Length; w++)
+                {   // light that comes back needs some frames to gather
+                    bool soft = RenderingServer.GetVideoAdapterName().Contains("llvmpipe"); if (bounced != ways[w] || ways[w] == "field") { Bounced("plain"); await Next(); Bounced(ways[w]); } double t0 = GameThread.Now; RenderingServer.RenderLoopEnabled = true; int frames = (soft ? 8 : 60) + (ways[w] == "field" ? soft ? 10 : 120 : 0); for (int f = 0; f < frames; f++) await Next();
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); var m = GetViewport().GetTexture().GetImage(); RenderingServer.RenderLoopEnabled = false; m.SaveJpg(Path.Combine(dir, $"{name}-{ways[w]}.jpg"), .9f); Put(m, w + 1); GD.Print($"{name} {ways[w]}: {frames} frames in {GameThread.Now - t0:F1} s");
+                }
+            }
+        foreach (var (j, m) in sheets) m.SaveJpg(Path.Combine(dir, $"sheet-{new[] { "noon", "dusk", "night", "rain" }[j]}.jpg"), .88f); GD.Print($"written to {dir}: left the browser game, then {string.Join(", ", ways)}"); GetTree().Quit();
     }
     async void Check()
     {

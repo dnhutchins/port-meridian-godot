@@ -1,0 +1,20 @@
+// Stage 1's comparison: the same places at the same hours, in the browser game (host/compare.mjs) and in Godot (--compare).
+// x, y, height over the ground, yaw, pitch; seed harbor-falcon-42, downtown Port Meridian.
+export const PLACES = [
+  ['1-crossing', -1810, 440, 17, .09, .03],
+  ['2-street', -1700, -1250, 17, 1.5, .06],
+  ['3-square', -1094, -1580, 17, -1.571, .06],
+  ['4-shops', -1225, -1945, 17, -.16, .06],
+  ['5-car', -330, 512, 14, .01, .02],
+  ['6-towers', -700, 560, 17, -.75, .55],
+  ['7-roof', -1500, 900, 620, -.35, -.16],
+  ['8-air', -700, -6300, 640, 1.45, -.13]
+];
+export const HOURS = [['noon', 780, 'clear'], ['dusk', 1060, 'clear'], ['night', 1380, 'clear'], ['rain', 1380, 'rain']];
+// Puts the camera there. Called again before each step until the picture is taken: whoever moves is kept out of both pictures.
+export function place(pm, i, j) {
+  const [, x, y, h, yaw, pitch] = PLACES[i], [, minutes, wx] = HOURS[j]; pm.weather(wx); pm.sim.clock = minutes; pm.cam(x, y, pm.W.terrainHeight(x, y) + h, yaw, pitch);
+  Object.assign(pm.me, { x: x - 60 * Math.cos(yaw), y: y - 60 * Math.sin(yaw), a: yaw, z: undefined, vx: 0, vy: 0 });   // the rain falls round the player, who stands behind the camera
+  for (const v of pm.W.vehicles) if (!v.dormant && Math.hypot(v.x - x, v.y - y) < 6000) v.x += 20000;
+  for (const p of pm.W.peds) if (Math.hypot(p.x - x, p.y - y) < 6000) p.x += 20000;
+}

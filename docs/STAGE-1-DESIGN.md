@@ -1,6 +1,6 @@
 # Stage 1: the street
 
-Status: **proposed 2026-12-27; nothing of it is built.** Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
+Status: **begun 2026-12-27 on the owner's word; steps 1 and 2 are built and wait for the owner's first look** (section 8). Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
 
 ## 1. What decides it
 
@@ -13,7 +13,7 @@ Status: **proposed 2026-12-27; nothing of it is built.** Stage 0's pictures show
 
 Downtown Port Meridian, seed `harbor-falcon-42`: the avenue of stage 0's street pictures, with the blocks on both sides, one crossing with signals, a shopping parade, a square with trees, and the elevated expressway where it passes. All of it is in the first few hundred metres of the F9 route.
 
-Eight cameras: four at eye height along the street, one from a car, one looking up at the towers, one from a roof, one from the air. Each at noon, at dusk, at 23:00, and at 23:00 in rain: 32 pairs. The gritty city's look for all of them, the Blackout's neon for the night ones.
+Eight cameras (`host/src/places.js`): four at eye height (a crossing, a street, City Hall's square, its shops), one from a car, one looking up at the towers, one from a roof, one from the air with the expressway in it. Each at noon, at dusk (17:40), at 23:00, and at 23:00 in rain: 32 pairs, in the gritty city's look. The Blackout's neon joins for the night ones in step 4.
 
 ## 3. What is made
 
@@ -39,7 +39,7 @@ The game's own shapes stay: the same buildings, kerbs, lamps and props.
 
 | Step | Done when |
 | --- | --- |
-| 1. The comparison: `host/compare.mjs` takes the browser's pictures and Godot's and puts each pair on one page | 32 pairs of stage 0 as it is |
+| 1. The comparison: `host/compare.mjs` takes the browser's pictures, which are kept in `compare/browser/`; the game with `--compare` takes Godot's and puts each pair on a sheet, one sheet an hour | 32 pairs of stage 0 as it is |
 | 2. Light: sun, sky, clouds, haze, bounced light, exposure | the noon and dusk pairs; **the owner's first look** |
 | 3. Walls, windows, rooms, glass | the noon and night pairs |
 | 4. Lamps, signs, neon, both looks | the night pairs |
@@ -64,4 +64,28 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 
 1. **Which is the look to judge by first:** the gritty city or the neon? Assumed: the gritty city, as Free Roam has it.
 2. **The least powerful machine** it must run on? Decides how much of the above needs a cheaper version. Assumed until said otherwise: a GTX 1660 at 1920 by 1080, 60 frames a second, with the dear parts off.
-3. **Start?** It should wait for the F9 numbers and for how the coupe feels (stage 0's gate). The longest stop on the cloud machine is now about 0.14 s; if the owner still feels it, that comes before the street.
+3. **Start?** Decided 2026-12-27: yes, with stage 0's last long steps still open (`STAGE-0-DESIGN.md`, section 8).
+
+## 8. As built
+
+**Step 1, the comparison.** `port-meridian.x86_64 -- --compare` puts everything in a folder of its own beside the drive reports: each picture, and four sheets (noon, dusk, night, rain) with the browser game on the left, then Godot twice, with light that comes back worked out in two ways. No browser is needed: its pictures come with the build, because they hardly depend on the machine. `--places=`, `--hours=`, `--ways=` and `--size=` take only some.
+
+- Same world, place, hour, weather and view distance (far, if the card gets it) on both sides. Moving cars and people are sent away in both; the player stands behind the camera, since the browser's rain falls round the player.
+- The two can differ in what depends on the moment: which traffic light is green, litter, where a bus is.
+
+**Step 2, the light.**
+
+| | |
+| --- | --- |
+| Sun | its colour is what is left of it after the air it comes through: near white at noon, orange when low. It was a tint |
+| Sky | the game's own colours for the hour and the weather, worked out in light; brighter and warmer toward a low sun, violet away from it; clouds that move, shade themselves and thicken with the weather; moon, stars, a town's glow |
+| Haze | takes the sky's colour in its direction |
+| Exposure | a film curve (AgX) with an exposure for the hour, so the sun can be many times as bright as the shade |
+| Light that comes back | three ways, F8 changes between them in the game: `plain` (worked out from the way a wall faces; costs nothing), `screen` (that and SSIL; **the default**), `field` (SDFGI) |
+
+- SDFGI needs every wall; the walls that face away from the camera, which the world's shader leaves out, are kept for it.
+- Low sun made waves of the road's bumps, which were made for a high one: they are flattened as it goes down.
+- **Found by the comparison:** a building's big entrance (doors, steps, canopy) isn't drawn in Godot; the browser draws it by hand when you are near (5-car, on the right). It belongs to step 3.
+- Windows, lamps, wet roads and falling rain are as they were in stage 0 (steps 3 to 5). In the night and rain pairs only the light is new.
+
+**Not checked:** how any of it looks or what it costs on a real graphics card; SDFGI while driving, where it may miss what arrives after it has looked.

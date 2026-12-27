@@ -1,6 +1,6 @@
 # Stage 0, the proof: design
 
-Written 2026-12-27 against the browser game's v25.12 (`c8fe14a`) and Godot 4.8. Status: **agreed 2026-12-27, for Linux first; built, and waiting for the drive on the owner's machine** (section 8). The stage's place in the whole is in `GODOT-PLAN.md`, section 6. Files named here without a link are the browser game's.
+Written 2026-12-27 against the browser game's v25.12 (`c8fe14a`) and Godot 4.8. Status: **agreed 2026-12-27, for Linux first; built, and driven on the owner's machine 2026-12-27: close, but not inside its limits** (section 8). The owner chose to go on to stage 1. The stage's place in the whole is in `GODOT-PLAN.md`, section 6. Files named here without a link are the browser game's.
 
 ## 1. What it is for
 
@@ -138,6 +138,22 @@ One run each, but v25.16 at the normal view distance twice: the longest frame wa
 - 20,000 km from the start a town is made and drawn, and the car drives there. Two still pictures were looked at; nobody has looked for shaking while it moves.
 - Meshes are given back: at most about 1,350 at once in a short fast drive at the normal view distance and 2,450 at the far one (the far towns' tiles count too), and none asked for that isn't there.
 
-**Not checked by anyone yet:** a real graphics card, how it feels to drive, keys and gamepad by hand, another Linux than this one (Ubuntu) and GitHub's.
+**On the owner's machine** (RTX 3080 Ti, Ryzen 9 5950X, 3840 by 1528, view distance far, held to 60 frames a second), 2026-12-27:
+
+| | Result | Limit |
+| --- | --- | --- |
+| Frames, 99 in 100 | **18.1 ms: fails** (middle 16.7) | 16.7 |
+| The longest frame | **114 ms: fails** | 33 |
+| Game steps, 99 in 100 | **26.5 ms: fails** (middle 8.9) | 16.7 |
+| The longest game step | **122 ms: fails** | 50 |
+| Game steps over 50 ms | **6: fails** | 0 |
+| Memory | 3.3 GB | 4 GB |
+
+**Still open, put off by the owner's choice of stage 1:**
+
+- The five longest steps are all "making the world" (43 to 98 ms of it): probably a town going into the world in one go. First remedy: cut that up. Second: make the world in a second V8.
+- One frame of 114 ms, cause unknown. One of three drives on the cloud machine had one of 110 ms, together with a long step.
+
+**Not checked by anyone yet:** how it feels to drive, keys and gamepad by hand, another Linux than this one (Ubuntu) and GitHub's.
 
 **Not there:** people (you too, on foot), the driver at the wheel, trains, insides, rain, sound, the HUD, map, menus and saves. The game starts anew each time.

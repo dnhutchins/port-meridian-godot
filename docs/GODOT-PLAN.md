@@ -1,6 +1,6 @@
 # Moving to Godot: review and plan
 
-Written against v25.12 (2026-12-27), Godot 4.8. Status: **the move is agreed; stage 0 is built and waits for its drive on the owner's machine.** Decided (2026-12-27): it becomes a desktop game and the browser and phone versions end; the work has a repository of its own, this one. Stage 0's design is `STAGE-0-DESIGN.md`. The other questions for the owner are in section 9.
+Written against v25.12 (2026-12-27), Godot 4.8. Status: **the move is agreed; stage 0 is built and was driven on the owner's machine (close, not inside its limits); stage 1 is under way (`STAGE-1-DESIGN.md`).** Decided (2026-12-27): it becomes a desktop game and the browser and phone versions end; the work has a repository of its own, this one. Stage 0's design is `STAGE-0-DESIGN.md`. The other questions for the owner are in section 9.
 
 "The browser game" is [dnhutchins/port-meridian](https://github.com/dnhutchins/port-meridian) at commit `c8fe14a` (v25.12). The copy in `game/` has since moved on to `947fa48` (v25.16: a clearer view, fuller streets, cars that roll over and burn, shorter pauses). Every file, folder, release number and note named here without a link is in that repository.
 

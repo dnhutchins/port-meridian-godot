@@ -1,8 +1,9 @@
 // One step of the game, called by the host: input in, state out.
 import { fire, hearWorkers, pad, runTimers } from './page.js';
+import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer };
-const HEAD = 56, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0;
+const HEAD = 64, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
 const API = {
   start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
@@ -18,6 +19,8 @@ const API = {
     if (roof) { __pm.cam(p.x, p.y, W.terrainHeight(p.x, p.y) + 620, Math.atan2(m.y - p.y, m.x - p.x) + 2, -.06); return; }
     __pm.cam(p.x, p.y, W.terrainHeight(p.x, p.y) + 45, Math.atan2(n.y - p.y, n.x - p.x), -.04);
   },
+  // stage 1's comparison (places.js): stays at a place and an hour until told otherwise
+  compare(i, j) { held = i < 0 ? null : [i, j]; if (!held) { __pm.cam(); __pm.weather(null); } return held ? PLACES[i][0] + '-' + HOURS[j][0] : ''; },
   // the car on its roof, and what comes of it: where it is with its fire
   roll() { const v = game.view.v; v.speed = v.vx = v.vy = 0; v.roll = 2.9; v.z += 22; __pm.body.startBody(v); globalThis.__rolled = v; },
   rolled(aside) { const v = globalThis.__rolled; if (aside) { const m = game.view.me; m.x = v.x + 60; m.y = v.y - 260; m.z = undefined; __pm.cam(v.x - 150, v.y - 95, __pm.W.groundZ(v.x, v.y) + 52, Math.atan2(95, 150), -.21); } return v.burnt ? 99 : v.fire ?? -1; },
@@ -31,7 +34,7 @@ const API = {
   toRoad() { const W = __pm.W, me = game.view.me, v = game.view.v, q = W.nearestRoadSample(me.x, me.y, 4000); if (!q) return 'no road'; const p = W.sampleRoad(W.roadPaths[q.ri], q.s), n = W.sampleRoad(W.roadPaths[q.ri], q.s + 30); me.x = p.x; me.y = p.y; if (v) { v.x = p.x; v.y = p.y; v.z = undefined; v.a = Math.atan2(n.y - p.y, n.x - p.x); } return 'on ' + W.roadPaths[q.ri].kind; },
   step(dt) {
     const t0 = performance.now(); runTimers(); hearWorkers(1.5); const q = game.view.c || game.view.me; beginStep(q.x, q.y);
-    game.driveStep(dt); __pm.step(dt);
+    if (held) place(__pm, ...held); game.driveStep(dt); __pm.step(dt);
     const V = game.view, c = V.c, e = V.env, h = head; let i = 0;
     const put = (...a) => { for (const v of a) h[i++] = v; };
     put(++steps, out.ox, out.oy, c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.focal, V.center);                                          // 0..10
@@ -40,6 +43,7 @@ const API = {
     put(game.part.ground, game.part.props, game.part.buildings, game.part.trees, game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
     put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
     put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim, V.farReach, game.part.far);                                                                                             // 45..49, 50 51 ms of making the world and of the rules, 52 how far the far layer goes, 53 ms of it
+    put(V.wx.cloud, V.wx.rain, V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1);                                              // 54..60 the weather
     let n = 0; const near = V.lights.length > MOST ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone; lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r, l.g, l.b, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
     host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS, loose[0].v, loose[0].n * LOOSE_FLOATS, loose[1].v, loose[1].n * LOOSE_FLOATS);

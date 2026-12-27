@@ -119,7 +119,7 @@ function __driveStep(dt) {
 }
 globalThis.__game = {
   driveStart: __driveStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
-  get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString() }; },
+  get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
   get todo() { return (__laterQ?.length || 0) + __miss + (farK < .05 ? farMissing : 0) + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
 };

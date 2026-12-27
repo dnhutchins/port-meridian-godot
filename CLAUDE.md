@@ -12,8 +12,8 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 ## Where it stands
 
 - Decided (2026-12-27): it becomes a desktop game, **Linux first**, and the browser and phone versions end; a repository of its own.
-- **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). It waits for the owner's F9 drive on the RTX 3080 Ti; its section 5 says what the numbers have to be. The game's long steps are the open risk: section 8 has what was done and what is left.
-- Stage 1, the street, is proposed in `docs/STAGE-1-DESIGN.md`; nothing of it is built or agreed.
+- **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). Driven on the owner's RTX 3080 Ti 2026-12-27: close, but outside its limits (section 8). **Still open, put off by the owner:** 6 game steps over 50 ms (making the world) and one frame of 114 ms nobody has explained.
+- **Stage 1, the street, is under way** (`docs/STAGE-1-DESIGN.md`): the comparison and the light are built (steps 1 and 2) and wait for the owner's first look. Don't start step 3 before it.
 - `probes/city/` runs the browser game's client with no page and draws its city in Godot. It is evidence, not the start of the code.
 
 ## Layout
@@ -34,6 +34,7 @@ cd host && npm run check-world                              # after any patch to
 GODOT=... ./build-linux.sh && build/port-meridian/port-meridian.x86_64 --headless -- --check
 ```
 
+- `--compare` is stage 1's yardstick: 8 places at 4 hours beside the browser game's pictures in `compare/browser/` (`host/compare.mjs` takes those again, after a change to `host/src/places.js` or a newer `game/`). Without a graphics card take a few at a time: `--compare=folder --places=0,6 --hours=1 --ways=screen --size=640x360`.
 - `--drive=180` is the F9 drive by itself; run nothing beside it. `--shots=folder` takes the pictures (slow without a graphics card); `--part=start`, `town`, `roof` or `roll` only some of them.
 - Check a drawing change at both view distances: `--far` and `--normal`. Without either the game chooses by the graphics card's name, as in the browser. In Node: `node --stack-size=4000 check.mjs far`.
 - What is new every step goes through `looseFrom` (`renderer.js`) into buffers that are kept. A mesh made anew each step has the renderer wait for the card.

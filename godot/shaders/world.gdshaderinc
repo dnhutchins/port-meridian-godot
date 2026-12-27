@@ -5,6 +5,7 @@
 //   TRANS see-through
 //   FAR   a far town's blocks: a shape and its measures (MeshData.FarBlocks), what INST_VS does in the browser
 #include "res://shaders/tables.gdshaderinc"
+#include "res://shaders/light.gdshaderinc"
 uniform sampler2DArray tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray mat_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 cam;          // where the camera is, whatever is being drawn (in the shadow passes too)
@@ -49,7 +50,7 @@ void vertex() {
   float wide = reach_r.x, deep = reach_r.y, near = inst.y > 0.5 ? reach_r.z : 0.0;
   hide = (t & 128) != 0 ? ((t & 1) != 0 ? dc >= deep : (dc < deep || dc >= near)) : ((t & 1) != 0 && dc >= near) || ((t & 2) != 0 && dc < near);
   if (length(c - hide_at) < 0.05) { }   // (stage 0 draws it all the same: the browser version draws it by hand)
-  if (!IN_SHADOW_PASS) {
+  if (!IN_SHADOW_PASS && PROJECTION_MATRIX[3][3] < 0.5) {   // (seen straight on, with no perspective: SDFGI taking the city's shape, which needs every wall)
     vec3 g = (cam - at).xzy * 10.0;     // the camera in the game's own directions
     if (fc >= 5) { vec2 e = two * (2.0 / 255.0) - 1.0; vec3 fn = vec3(e, 1.0 - abs(e.x) - abs(e.y)); if (fn.z < 0.0) fn.xy = (1.0 - abs(fn.yx)) * vec2(fn.x >= 0.0 ? 1.0 : -1.0, fn.y >= 0.0 ? 1.0 : -1.0); if (dot(g, fn) - CUSTOM2.z <= 0.0) hide = true; }
     else if (fc > 0) { vec2 fn = fc == 1 ? vec2(1.0, 0.0) : fc == 2 ? vec2(-1.0, 0.0) : fc == 3 ? vec2(0.0, 1.0) : vec2(0.0, -1.0); if (dot(g.xy, fn) - CUSTOM2.z <= 0.0) hide = true; }
@@ -109,13 +110,13 @@ void fragment() {
     if (v_ex.x == grass) t.rgb = mix(t.rgb, texture(tex, vec3(mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * UV * 0.37 + vec2(0.31, 0.17), v_ex.x)).rgb, 0.3 + 0.45 * vn(v_w.xz * 0.001, 110));   // so that the tiles don't show
     c *= t.rgb * 2.0; vec4 m = texture(mat_tex, uvl); gloss = m.b; cav = m.a;
     if (v_ex.x == grass) { vec2 q = v_w.xz * 0.001; float a = vn(q, 22) * 0.65 + vn(q, 90) * 0.35, b = vn(q, 310); c *= mix(vec3(1.0), vec3(1.14, 1.05, 0.74), smoothstep(0.56, 0.82, a) * 0.85) * mix(vec3(1.0), vec3(0.82, 0.98, 0.80), smoothstep(0.44, 0.18, a) * 0.8) * mix(vec3(1.0), vec3(0.80, 0.88, 0.77), smoothstep(0.62, 0.86, b) * 0.5); }
-    vec2 nxy = (m.rg * 2.0 - 1.0) * (1.0 - smoothstep(60.0, 140.0, -VERTEX.z)), du = dFdx(UV), dv = dFdy(UV); vec3 p2 = cross(dy, N), p1 = cross(N, dx), T = p2 * du.x + p1 * dv.x, B = p2 * du.y + p1 * dv.y; float mx = max(dot(T, T), dot(B, B));
+    vec2 nxy = (m.rg * 2.0 - 1.0) * (1.0 - smoothstep(60.0, 140.0, -VERTEX.z)) * (1.0 - 0.72 * pm_low), du = dFdx(UV), dv = dFdy(UV); vec3 p2 = cross(dy, N), p1 = cross(N, dx), T = p2 * du.x + p1 * dv.x, B = p2 * du.y + p1 * dv.y; float mx = max(dot(T, T), dot(B, B));
     if (mx > 1e-24) { float im = inversesqrt(mx); vec3 b = normalize(T * im * nxy.x + B * im * nxy.y + N * sqrt(max(0.05, 1.0 - dot(nxy, nxy)))); if (dot(b, N) > 0.2) N = b; }
     if (mode == 3) { ivec2 wi = ivec2(floor(UV * vec2(4.0))); ev = t.a * v_ex.w / 255.0 * night_e * win_on(wi) * (0.8 + 0.2 * hi3(wi.x, wi.y, 139)); glow = win_col((tb >> 3) & 15, (tb & 128) != 0, wi); }
   }
   if (mat == 1) gloss = 0.93; else if (mat == 3) gloss = 0.95; else if (mat == 4) gloss = max(gloss, 0.55);
   NORMAL = N; ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * (1.0 - 0.8 * ev); ROUGHNESS = clamp(1.0 - gloss * 0.92, 0.06, 1.0); METALLIC = mat == 4 ? 0.5 : 0.0; SPECULAR = mix(0.25, 0.7, gloss); AO = cav; AO_LIGHT_AFFECT = 0.3;
-  EMISSION = pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.95 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * 1.3;
+  EMISSION = pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.95 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * 1.3 + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz);
 #ifdef TRANS
   ALPHA = COLOR.a;
 #endif

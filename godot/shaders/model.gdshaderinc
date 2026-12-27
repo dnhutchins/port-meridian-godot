@@ -1,12 +1,13 @@
 // A vehicle's parts, each kind of part one MultiMesh. INSTANCE_CUSTOM: glow, material (1 glass, 2 paint, 4 metal), alpha,
 // texture layer + 256 * mode. COLOR is the part's own times the vehicle's.
+#include "res://shaders/light.gdshaderinc"
 uniform sampler2DArray tex : filter_linear_mipmap_anisotropic, repeat_enable;
 varying flat vec4 v_c;
 void vertex() { v_c = INSTANCE_CUSTOM; }
 void fragment() {
   vec3 c = COLOR.rgb; int mode = int(v_c.w / 256.0), mat = int(v_c.y + 0.5); if (mode > 0) { vec4 t = texture(tex, vec3(UV, v_c.w - float(mode) * 256.0)); if (mode == 2 && t.a < 0.5) discard; c *= t.rgb * 2.0; }
   vec3 a = pow(clamp(c, 0.0, 1.0), vec3(2.2)); if (!FRONT_FACING) NORMAL = -NORMAL; if (dot(NORMAL, VIEW) < 0.0) NORMAL = -NORMAL;
-  ALBEDO = a; EMISSION = pow(max(c, 0.0), vec3(2.2)) * v_c.x * 2.5;
+  ALBEDO = a; EMISSION = pow(max(c, 0.0), vec3(2.2)) * v_c.x * 2.5 + a * given_back((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
   if (mat == 1) { ROUGHNESS = 0.06; SPECULAR = 0.8; } else if (mat == 2) { ROUGHNESS = 0.42; METALLIC = 0.15; CLEARCOAT = 0.8; CLEARCOAT_ROUGHNESS = 0.06; } else if (mat == 4) { ROUGHNESS = 0.32; METALLIC = 0.85; } else { ROUGHNESS = 0.8; SPECULAR = 0.3; }
 #ifdef TRANS
   ALPHA = v_c.z;

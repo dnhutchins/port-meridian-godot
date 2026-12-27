@@ -77,7 +77,7 @@ public sealed class World
         {
             Triangles += it.Tris; int m = Math.Min(o.Kind == 3 ? 0 : o.Kind, 2) * 4;
             (Rid, Rid) Part(Godot.Collections.Array a, int mat) { var me = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(me, RS.PrimitiveType.Triangles, a, null, null, (RS.ArrayFormat)MeshData.Format); RS.MeshSurfaceSetMaterial(me, 0, mats[mat].GetRid()); var i = RS.InstanceCreate2(me, scenario); RS.InstanceSetVisible(i, false); return (me, i); }
-            if (b.Opaque != null) { (it.Mesh, it.Inst) = Part(b.Opaque, m); it.HasOpaque = true; if (o.Kind == 0) RS.InstanceGeometrySetCastShadowsSetting(it.Inst, RS.ShadowCastingSetting.Off); }
+            if (b.Opaque != null) { (it.Mesh, it.Inst) = Part(b.Opaque, m); it.HasOpaque = true; RS.InstanceGeometrySetFlag(it.Inst, RS.InstanceFlags.UseBakedLight, true); if (o.Kind == 0) RS.InstanceGeometrySetCastShadowsSetting(it.Inst, RS.ShadowCastingSetting.Off); }
             if (b.Trans != null) { (it.Mesh2, it.Inst2) = Part(b.Trans, m + 1); it.HasTrans = true; RS.InstanceGeometrySetCastShadowsSetting(it.Inst2, RS.ShadowCastingSetting.Off); }
         }
         items[o.Id] = it; Place(it);
