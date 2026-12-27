@@ -50,6 +50,47 @@ function __beacons(c) {
   if (--__tallAt <= 0) { __tallAt = 30; __tall = buildings.filter(b => b.kind === 'tower' && Math.hypot(b.x - c.x, b.y - c.y) < DRAW_FAR && meshable(b)); }
   for (const b of __tall) towerBeacons(b, buildingStyle(b), true);
 }
+// The lights that stand still, for Lamps.cs: street lamps, masts, tunnels, and what shops, entrances and roof signs throw on the street.
+// The list is made again when you have gone 50 m, when a lamp is knocked over, and every two seconds for what has come or gone.
+// A light: place (from the list's own middle), reach, colour, how far off it is seen, its cone's direction and edge (-2: none), the
+// lowest place it reaches, and what it is: 0 a street lamp, 1 a mast or a tunnel's, 2 the rest, which have no glow of their own.
+var __lit = { x: 1e12, y: 0, t: 0, sum: 0, a: new Float32Array(14 * 1024) };
+const __hex = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
+function __casts(b) {   // what a building throws on the street: [x, y, z, reach, r, g, b, dx, dy, dz, cos, how far off it is seen]...
+  if (b._casts) return b._casts; const st = buildingStyle(b), out = b._casts = [], T = [...LOOK.windows.tones, ...LOOK.lamps.map(l => l.light)];
+  if (st.shops) for (let si = 0; si < 4; si++) if (st.shops[si]) {
+    const { x0, y0, ux, uy, nx, ny, wl } = W.shopWall(b, si), { n, uw } = W.shopUnits(b, si, wl);
+    for (let i = 0; i < n; i++) {
+      const hu = k => hash3(b.id, i * 13 + k + si * 101, 177); if (hu(6) >= .85) continue;   // shut (as shopfront has it)
+      const a = (i + .5) * uw, w = T[SHOP_TONES[Math.floor(hu(7) * SHOP_TONES.length)]], cast = LOOK.signs.cast[Math.floor(hu(3) * UNIT_SIGNS.length)], s = cast ? T[cast] : w, m = cast ? .55 : 0, k = cast ? 1 : .55;
+      out.push(x0 + ux * a + nx * 9, y0 + uy * a + ny * 9, b.base + 25, 95, ...[0, 1, 2].map(q => (w[q] * (1 - m) + s[q] * m) * k), nx * .55, ny * .55, -.83, .1, 900 * VIEW);
+    }
+  }
+  if (b.front !== undefined && b.kind !== 'garage' && !b.part) { const E = W.entranceOf(b), t = b.kind === 'tower'; if (!(st.shops && st.shops[b.front]) || t) out.push(E.x + E.nx * (t ? 22 : 11), E.y + E.ny * (t ? 22 : 11), b.base + (t ? 36 : 26), t ? 130 : 75, ...[1, .87, .66].map(v => v * (t ? 1.8 : .8)), E.nx * .2, E.ny * .2, -.98, .2, 700 * VIEW); }
+  if (!st.pitched && (b.kind === 'tower' || b.levels >= 5 && !b.house) && W.areaKind(b.x + b.w / 2, b.y + b.h / 2) === 'downtown') {
+    const h = k => hash3(b.id, k, 6611), R = topWing(b), si = b.front ?? 0, [nx, ny] = W.SIDE_N[si];   // (as drawRoofSign has it)
+    if (h(1) <= (b.kind === 'tower' ? .4 : .22)) { const col = __hex(ROOF_LIT[Math.floor(h(3) * ROOF_LIT.length)]); for (const s of [-1, 1]) out.push((si < 2 ? R.x + R.w / 2 + s * 30 : si === 2 ? R.x : R.x + R.w) + nx * 22, (si < 2 ? (si === 0 ? R.y : R.y + R.h) : R.y + R.h / 2 + s * 30) + ny * 22, b.top + 14, 170, ...col.map(v => v * 1.6), 0, 0, 0, -2, 1900 * VIEW); }
+  }
+  return out;
+}
+function __statics(c) {
+  const L = __lit, now = performance.now(), knocks = (sim?.knocked.size || 0) + worldVer * 1000 + Math.round(gridK * 50) * .01, far = Math.hypot(c.x - L.x, c.y - L.y); if (far < 500 && knocks === L.k && now < L.t) return; L.t = now + 2000; L.k = knocks;
+  const ox = Math.round(c.x / 100) * 100, oy = Math.round(c.y / 100) * 100, R = 3800 * VIEW, WIDE = 800; let n = 0;   // the list reaches further than any light in it is seen, by more than you go before the next list: none joins it already lit
+  const put = (x, y, z, reach, r, g, b, end, dx, dy, dz, cos, low, kind) => { if (n >= 4096) return; if ((n + 1) * 14 > L.a.length) { const q = new Float32Array(L.a.length * 2); q.set(L.a); L.a = q; } L.a.set([x - ox, y - oy, z, reach, r, g, b, end, dx, dy, dz, cos, low, kind], n++ * 14); };
+  const near = (x, y, r) => (x - c.x) ** 2 + (y - c.y) ** 2 < r * r;
+  if (gridK > .05) {
+    const S = LL.lamp, k = S.k * gridK;
+    for (const l of visible('lamps', lamps, R + WIDE, posXY)) {
+      if (l.pid !== undefined && knockOf(l.pid)) continue; const x = l.x + l.dx * 12.75, y = l.y + l.dy * 12.75; if (!near(x, y, R + WIDE)) continue;
+      const z = l._lz ??= terrainHeight(l.x, l.y), C = LAMP_LIGHT[lampTypeOf(l)]; put(x, y, z + 61, S.reach, C[0] * k, C[1] * k, C[2] * k, R, l.dx * .26, l.dy * .26, -.966, S.cos, z - 35, 0);
+    }
+    const M = LL.mast, m = M.k * gridK; for (const r of roadPaths) if (r && r.masts) for (const q of r.masts) if (near(q.x, q.y, R + WIDE)) for (const sd of q.one ? [1] : [-1, 1]) put(q.x - Math.sin(q.a) * sd * 34, q.y + Math.cos(q.a) * sd * 34, q.z + 74, M.reach, m, .86 * m, .62 * m, R, 0, 0, -1, M.cos, q.z - 12, 1);
+    for (const b of buildings) { if (!near(b.x, b.y, 2000 * VIEW + WIDE + 600) || b.turbine || b.model || b.deck || b.kind === 'pier') continue; const a = __casts(b); for (let i = 0; i < a.length; i += 12) if (near(a[i], a[i + 1], a[i + 11] + WIDE)) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4] * gridK, a[i + 5] * gridK, a[i + 6] * gridK, a[i + 11], a[i + 7], a[i + 8], a[i + 9], a[i + 10], a[i + 11] > 1800 * VIEW ? b.top - 90 : b.base - 20, 2); }
+  }
+  const S = LL.tun, k = S.k * tunnelPower(); for (const r of roadPaths) if (r && r.tunnels) for (const F of r.tunnels) if (near(F.x, F.y, R + WIDE + F.rad)) for (let i = F.ka + 3; i < F.kb; i += 7) { const p = F.pts[i]; if (near(p.x, p.y, 1600 * VIEW + WIDE)) put(p.x, p.y, p.z + W.TUN.clear - 4, S.reach, TUN_LIGHT[0] * k, TUN_LIGHT[1] * k, TUN_LIGHT[2] * k, 1600 * VIEW, 0, 0, -1, S.cos, -1e6, 1); }
+  let sum = n; for (let i = 0; i < n * 14; i += 5) sum = (sum * 31 + L.a[i] * 8) % 1e9; if (far < 500 && sum === L.sum) return;   // nothing new
+  L.sum = sum; L.x = c.x; L.y = c.y; L.n = n; host.Statics(ox, oy, n, L.a.slice(0, n * 14));
+}
 var __layerMs;
 function __layerFrame(c) {
   const t = performance.now(); let pick = null, most = 1;
@@ -109,7 +150,8 @@ function __render() {
     drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawPropEffects(); drawParticles(c); blaze.draw(c);
     __lo = false; __host.looseFrom(null); emitLevel = matLevel = toneLevel = 0;
   });
-  __timed('lights', () => { __lights = env.night > .2 ? (gatherLights(c, env.night), LL_LIST) : []; });
+  // the standing lights all round: what is behind you is lit when you turn
+  __timed('lights', () => { __lights = env.night > .2 ? (gatherLights(c, env.night), LL_LIST) : []; if (env.night > .05) { __all = true; __statics(c); __all = false; } });
 }
 var __lights;
 // ---- the drive that drives itself (F9): the same roads at the same speeds every time, whatever the machine
@@ -134,6 +176,7 @@ function __driveStep(dt) {
   while (D.k < D.pts.length - 2 && D.run[D.k + 1] < s) D.k++;
   const a = D.pts[D.k], b = D.pts[D.k + 1], q = clamp((s - D.run[D.k]) / Math.max(1e-6, D.run[D.k + 1] - D.run[D.k]), 0, 1), v = D.v, far = D.pts[Math.min(D.pts.length - 1, D.k + 3)];
   const x = a.x + (b.x - a.x) * q, y = a.y + (b.y - a.y) * q, want = Math.atan2(far.y - y, far.x - x); if (Math.hypot(far.x - x, far.y - y) > 5) D.a = angleWrap(D.a + angleWrap(want - D.a) * (1 - Math.exp(-dt * 5)));
+  v.damage = 0; v.fire = undefined;   // a test car: what it hits on the way must not end the test in flames
   v.x = x; v.y = y; if (a.z !== undefined && b.z !== undefined) v.z = a.z + (b.z - a.z) * q; v.a = D.a; v.speed = D.len / D.T; v.vx = Math.cos(D.a) * v.speed; v.vy = Math.sin(D.a) * v.speed;
   // half by day, half by night
   sim.clock = D.t < D.T / 2 ? 13 * 60 : 22 * 60;

@@ -93,7 +93,7 @@ If the frames fail, the reason is found before anything else is built. If only t
 
 | Where | What |
 | --- | --- |
-| `game/` | the browser game's v25.16 (`947fa48`; v25.12 until 2026-12-27), untouched; `host/check-copy.mjs` compares every file with `host/copy.txt` |
+| `game/` | the browser game's v25.18 (`25f47b0`; first v25.12, then v25.16), untouched; `host/check-copy.mjs` compares every file with `host/copy.txt` |
 | `host/build.mjs`, `patches.mjs` | bundles it; the named patches are the only differences, made on the way through. `check-world.mjs` proves they leave the world as it was |
 | `host/src/` | `page.js` the page stand-in, `renderer.js` the renderer's, `frame.js` the frame without a canvas and the F9 drive, `loop.js` a step |
 | `godot/src/` | `GameThread.cs` V8 and its thread, `FarWorker.cs` the second V8 that makes the far towns, `V8Tasks.cs` V8's clearing of memory between the steps, `MeshData.cs` bytes to meshes, `World.cs` what is drawn, `Main.cs` camera, light, input, readout |

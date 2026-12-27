@@ -49,3 +49,19 @@ pm_city={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+pm_lamps={
+"type": "sampler2D",
+"value": ""
+}
+pm_lamp_grid={
+"type": "sampler2D",
+"value": ""
+}
+pm_lamp_at={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 16)
+}
+pm_near={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

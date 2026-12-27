@@ -3,10 +3,10 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { MessageChannel, receiveMessageOnPort, Worker } from 'node:worker_threads';
 // far: detail twice as far · prof: a profile · long: the drive at its real speed (3 minutes of game time)
-const D = new URL('../godot/data/', import.meta.url).pathname, far = process.argv.includes('far'), live = new Map(); let W, towns = 0, prims = 0, freed = 0, unknown = 0, last = null;
+const D = new URL('../godot/data/', import.meta.url).pathname, far = process.argv.includes('far'), live = new Map(); let W, towns = 0, lit = 0, statics = 0, bad = 0, prims = 0, freed = 0, unknown = 0, last = null;
 globalThis.__node = true; const ear = new MessageChannel(); ear.port1.unref();
 globalThis.host = { View: far ? 'far' : 'normal', Card: '', FarLights: 48, Seed: 'harbor-falcon-42', Log: console.log, Size: p => existsSync(D + p) ? statSync(D + p).size : -1, Read: (p, u) => u.set(readFileSync(D + p)),
-  Textures() {}, Reach() {}, Grass() {}, Facades() {}, Shop() {}, Grain() {}, Model() {}, Prim() { prims++; }, Mesh(id, kind, nv, ni) { live.set(id, [kind, ni / 3]); }, Trees(id, x, y, n) { live.set(id, [9, n]); }, Free(id) { if (live.delete(id)) freed++; else unknown++; },
+  Textures() {}, Reach() {}, Grass() {}, Facades() {}, Shop() {}, Neon: false, Tones() {}, Statics(x, y, n, a) { lit = n; statics++; if (a.some(v => v !== v)) bad++; }, Grain() {}, Model() {}, Prim() { prims++; }, Mesh(id, kind, nv, ni) { live.set(id, [kind, ni / 3]); }, Trees(id, x, y, n) { live.set(id, [9, n]); }, Free(id) { if (live.delete(id)) freed++; else unknown++; },
   Shape() {}, Far(id, shape, x, y, n) { live.set(id, [10 + (shape === 4), n]); }, WorkerStart() { W = new Worker(new URL('check-worker.mjs', import.meta.url), { workerData: ear.port2, transferList: [ear.port2], resourceLimits: { stackSizeMb: 60 } }); W.unref(); }, WorkerPost: s => W.postMessage(s), WorkerTake() { const s = receiveMessageOnPort(ear.port1)?.message ?? null; if (s?.startsWith('{"t":"town"')) towns++; return s; },
   Frame(h, n, m, nm, d, nd, g, ng, l, nl) { last = { h: h.slice(0, n), nm: nm / 5, nd: nd / 22, ng: ng / 3, nl: nl / 14 }; for (let i = 0; i < nm; i += 5) if (!live.has(m[i])) unknown++; } };
 (0, eval)(readFileSync(D + 'game.js', 'utf8'));
@@ -39,5 +39,5 @@ const LONG = process.argv.includes('long');
 await profile('driving', async () => { while (A.state().drive && (LONG || T.length < 2400)) { const t = performance.now(); A.step(1 / 60); const ms = performance.now() - t; T.push(ms); keys.forEach((k, i) => { P[k] = (P[k] || 0) + last.h[35 + i]; }); const R = A.state().perf; P.stream = (P.stream || 0) + R.stream; P.sim = (P.sim || 0) + R.sim; if (ms > 40) worst.push([ms, `stream ${R.stream.toFixed(0)} sim ${R.sim.toFixed(0)} ` + keys.map((k, i) => k + ' ' + last.h[35 + i].toFixed(0)).join(' '), last.h[34].toFixed(2)]); most = Math.max(most, live.size); if (T.length % 60 === 0) await turn(); } return T.length; });
 const n = T.length; console.log('driving, ms:', sum(T), '|', ['stream', 'sim', ...keys].map(k => k + ' ' + (P[k] / n).toFixed(1)).join(', ')); worst.sort((a, b) => b[0] - a[0]); console.log(worst.slice(0, 12).map(w => '  ' + w[0].toFixed(0) + ' ms at ' + w[2] + ': ' + w[1]).join('\n'));
 await turn(); console.log('clearing memory: times', gcs.length, 'longest', gcs.sort((a, b) => b[0] - a[0]).slice(0, 5).map(g => g[0].toFixed(0) + ' ms').join(' '));
-console.log('meshes now', live.size, 'most', most, 'freed', freed, 'unknown ids', unknown, 'lights', last.nl, 'towns from the worker', towns, 'todo', A.state().todo);
-if (unknown) process.exitCode = 1; process.exit();
+console.log('meshes now', live.size, 'most', most, 'freed', freed, 'unknown ids', unknown, 'lights', last.nl, 'towns from the worker', towns, 'standing lights', lit, 'lists of them', statics, 'spoilt', bad, 'todo', A.state().todo);
+if (unknown || bad) process.exitCode = 1; process.exit();

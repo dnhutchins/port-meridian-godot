@@ -10,7 +10,8 @@ export const PLACES = [
   ['7-roof', -1500, 900, 620, -.35, -.16],
   ['8-air', -700, -6300, 640, 1.45, -.13]
 ];
-export const HOURS = [['noon', 780, 'clear'], ['dusk', 1060, 'clear'], ['night', 1380, 'clear'], ['rain', 1380, 'rain']];
+// The last two are in the Blackout's look (compare.mjs neon; the game with --look=neon).
+export const HOURS = [['noon', 780, 'clear'], ['dusk', 1060, 'clear'], ['night', 1380, 'clear'], ['rain', 1380, 'rain'], ['neon', 1380, 'clear'], ['neonrain', 1380, 'rain']];
 // Puts the camera there. Called again before each step until the picture is taken: whoever moves is kept out of both pictures.
 export function place(pm, i, j) {
   const [, x, y, h, yaw, pitch] = PLACES[i], [, minutes, wx] = HOURS[j]; pm.weather(wx); pm.sim.clock = minutes; pm.cam(x, y, pm.W.terrainHeight(x, y) + h, yaw, pitch);

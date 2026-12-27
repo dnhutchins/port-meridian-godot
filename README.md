@@ -27,7 +27,7 @@ GODOT=/path/to/godot ./run.sh
 | F9 | the test drive: 3 minutes by itself, then the numbers, also written to a file |
 | F10, F11, Esc | day or night, full screen, let the mouse go (again: quit) |
 
-`port-meridian.x86_64 -- --compare` takes pictures of 32 scenes and puts each beside the browser game's (stage 1). In the game, F8 changes how light comes back from walls.
+`port-meridian.x86_64 -- --compare` takes pictures of 32 scenes and puts each beside the browser game's (stage 1). `--look=neon` gives the city the Blackout's colours. In the game, F8 changes how light comes back from walls.
 
 Options go after `--`: `--far` or `--normal` (the view distance; without either the game chooses by your graphics card), `--seed=name`, `--fps`.
 

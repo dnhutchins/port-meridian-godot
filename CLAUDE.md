@@ -5,7 +5,8 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 ## Two repositories
 
 - **This one** is where all the work happens.
-- **`dnhutchins/port-meridian`**, the browser game, is **for reading only**: never commit, push or open anything there. The copy in `game/` is its commit `947fa48` (v25.16, generator 52); the plan was written against `c8fe14a` (v25.12). Its `CLAUDE.md` says where things are, and its `docs/NOTES-*.md` hold the warnings to read before moving a part over.
+- **`dnhutchins/port-meridian`**, the browser game, is **for reading only**: never commit, push or open anything there. The copy in `game/` is its commit `25f47b0` (v25.18, generator 53); the plan was written against `c8fe14a` (v25.12). Its `CLAUDE.md` says where things are, and its `docs/NOTES-*.md` hold the warnings to read before moving a part over.
+- **Nothing may pop.** The owner notices it first. What comes into view fades in with distance, and a list of the nearest N needs a fade at its own end, or no end.
 - When something is copied from there, name the commit it came from.
 - **To take a newer version:** `git archive` it over `game/` (all but `.github/workflows/check.yml`), delete what it deleted, `node host/check-copy.mjs --write`, then `node host/build.mjs`: a patch whose place has changed stops it. Read its changelog for patches it has made needless and for anything drawn by hand each frame (`frame.js` has to ask for it).
 
@@ -13,14 +14,14 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 
 - Decided (2026-12-27): it becomes a desktop game, **Linux first**, and the browser and phone versions end; a repository of its own.
 - **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). Driven on the owner's RTX 3080 Ti 2026-12-27: close, but outside its limits (section 8). **Still open, put off by the owner:** 6 game steps over 50 ms (making the world) and one frame of 114 ms nobody has explained.
-- **Stage 1, the street, is under way** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, and walls and windows are built (steps 1 to 3); the owner chose the `screen` light. Next are lamps, signs and neon (step 4).
+- **Stage 1, the street, is under way** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, and lamps, signs and neon are built (steps 1 to 4); the owner chose the `screen` light. Next are rain and wet (step 5).
 - `probes/city/` runs the browser game's client with no page and draws its city in Godot. It is evidence, not the start of the code.
 
 ## Layout
 
 | Path | What it holds |
 | --- | --- |
-| `game/` | The browser game at `947fa48` (v25.16), **never edited** (`host/check-copy.mjs` fails otherwise). Its `CLAUDE.md` is that game's, not this repository's rules. |
+| `game/` | The browser game at `25f47b0` (v25.18), **never edited** (`host/check-copy.mjs` fails otherwise). Its `CLAUDE.md` is that game's, not this repository's rules. |
 | `host/` | What stands between the two: `build.mjs` bundles `game/` with the named patches of `patches.mjs`, `src/` stands in for the page and the renderer. The game's far worker is bundled as it is, for a second engine (`FarWorker.cs`). |
 | `godot/` | The Godot 4.8 .NET project. `godot/data/` and `shaders/tables.gdshaderinc` are made by `host/build.mjs`. |
 | `probes/city/` | The first probe, kept as evidence. |
@@ -30,6 +31,7 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 ```
 node host/check-copy.mjs                                    # game/ is untouched
 cd host && node build.mjs && npm run check                  # the game with no Godot: city, drive, step times
+cd host && npm run check-lamps                              # after a change to lamps: none may jump in brightness (2 minutes)
 cd host && npm run check-world                              # after any patch to the generator: still the same world (17 s)
 GODOT=... ./build-linux.sh && build/port-meridian/port-meridian.x86_64 --headless -- --check
 ```

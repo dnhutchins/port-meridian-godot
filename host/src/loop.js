@@ -45,7 +45,8 @@ const API = {
     put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim, V.farReach, game.part.far);                                                                                             // 45..49, 50 51 ms of making the world and of the rules, 52 how far the far layer goes, 53 ms of it
     put(V.wx.cloud, V.wx.rain, V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1);                                              // 54..60 the weather
     let n = 0; const near = V.lights.length > MOST ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
-    for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone; lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r, l.g, l.b, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
+    const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
+    for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
     host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS, loose[0].v, loose[0].n * LOOSE_FLOATS, loose[1].v, loose[1].n * LOOSE_FLOATS);
   }
 };

@@ -146,7 +146,7 @@ void fragment() {
     vec3 back = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, gn), 0.0)).xyz; float sky_k = sky_in(back, up), f0 = 0.16 * sheen * sheen, fr = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(gn, VIEW), 0.0, 1.0), 5.0);
     NORMAL = normalize(mix(N, gn, pane)); ALBEDO *= 1.0 - pane; ROUGHNESS = mix(ROUGHNESS, 0.07, pane); SPECULAR = mix(SPECULAR, sheen * mix(0.25, 1.0, sky_k), pane); AO = mix(AO, 1.0, pane); inside = inside * (1.0 - fr) + across(back, up, 0.05) * 0.8 * fr * (1.0 - sky_k) * pane;
   }
-  EMISSION = inside + pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.6 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * (mat == 1 || v_ex.z < 180.0 ? 0.4 : 0.9) + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz);
+  EMISSION = inside + pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.6 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * (mat == 1 || v_ex.z < 180.0 ? 0.4 : 0.9) + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz) + ALBEDO * lamps_at(v_w, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, CAMERA_POSITION_WORLD);
 #ifdef TRANS
   ALPHA = COLOR.a;
 #endif

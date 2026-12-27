@@ -40,6 +40,10 @@ const PATCHES = [
   ['buildings packed on their own', "if(performance.now()>=until&&J.i<C.mb.length)return false;}\n  if(J.M.rec.length)", "if(performance.now()>=until)return false;}\n  if(J.M.rec.length)", 1],
   ['no sums of meshes', 'J.mesh=GLR.meshCreate(P,true);J.mesh.sum=[bytesSum(P.verts),bytesSum(P.idx)];}', 'J.mesh=GLR.meshCreate(P,true);}', 1],
   ['which texture is the shops\'', 'GLR.setWallLayers(T.dStone', 'GLR.setShopLayer(T.shopfront.glIndex);GLR.setWallLayers(T.dStone', 1],
+  // the lights that stand still are a list of their own (frame.js, __statics)
+  ['no tunnel lights among those of the step', 'if(!over)for(const r of roadPaths)if(r&&r.tunnels)for(const F of r.tunnels){\n    if(d2(', 'if(false)for(const r of roadPaths)if(r&&r.tunnels)for(const F of r.tunnels){\n    if(d2(', 1],
+  ['no street lamps', "if(gridK>.05){const vl=visible('lamps',lamps,LL_R+LL.lamp.reach,posXY)", "if(false){const vl=visible('lamps',lamps,LL_R+LL.lamp.reach,posXY)", 1],
+  ['no masts', 'if(gridK>.05)for(const r of roadPaths)if(r&&r.masts){const S=LL.mast', 'if(false)for(const r of roadPaths)if(r&&r.masts){const S=LL.mast', 1],
   // the frame itself
   ['the frame', 'function render(dt) {', 'return __render(dt);']
 ];

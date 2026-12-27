@@ -27,7 +27,7 @@ public sealed class World
         ShaderMaterial Make(string file, string mode, params string[] defs)
         {
             var code = $"shader_type spatial;\nrender_mode cull_disabled{mode};\n"; foreach (var d in defs) if (d != "") code += $"#define {d}\n";
-            code += $"#include \"res://shaders/{file}.gdshaderinc\"\n"; var m = new ShaderMaterial { Shader = new Shader { Code = code } }; made.Add((m, code)); m.SetShaderParameter("tex", tex); keep.Add(m); return m;
+            code += $"#include \"res://shaders/{file}.gdshaderinc\"\n"; var m = new ShaderMaterial { Shader = new Shader { Code = code } }; made.Add((m, code)); m.SetShaderParameter("tex", tex); m.SetShaderParameter("TONES", g.Tones); m.SetShaderParameter("MIXED", g.Mixed); keep.Add(m); return m;
         }
         for (int i = 0; i < 12; i++)
         {   // ground, buildings, props · far or near · solid or see-through

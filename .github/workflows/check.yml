@@ -47,6 +47,9 @@ jobs:
       - name: The patched game makes the same world
         run: npm run check-world
         working-directory: host
+      - name: Street lamps come and go softly
+        run: npm run check-lamps
+        working-directory: host
       - name: The built game, played a little without a picture
         run: |
           set -o pipefail

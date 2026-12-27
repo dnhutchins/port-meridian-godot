@@ -1,6 +1,6 @@
 # Stage 1: the street
 
-Status: **begun 2026-12-27 on the owner's word; steps 1 to 3 are built** (section 8); the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
+Status: **begun 2026-12-27 on the owner's word; steps 1 to 4 are built** (section 8); the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
 
 ## 1. What decides it
 
@@ -114,3 +114,14 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - **Cost to the game's thread:** none to speak of. The F9 drive here, far, one run: 15.2 ms a step in the middle, 99 in 100 within 40.4, longest 145 (15.6, 43.8 and 142 before the walls). What it costs the graphics card isn't known.
 - **Different from the plan:** no reflection probes and no screen-space reflections yet, as said above. What a window mirrors low in a street is a made-up street, not the one that is there.
 - **Different from the browser:** which of a tower's windows are lit; the two columns of a room now go on and off together.
+
+**Step 4, lamps, signs and the neon** (2026-12-27; the owner saw lamps "pop in too close like popcorn", which the browser had cured in v25.12 and v25.13):
+
+- **Why they popped here and not there.** Godot was given the nearest 128 lamps, and the next one was out: it went out long before the game's own soft fade (200 to 240 m at the far view distance). And past its real lights the browser paints pools of light on the ground out to 600 m, which were left out here.
+- **Lights that stand still are a table now** (`Lamps.cs`, `light.gdshaderinc`): street lamps, expressway masts, tunnel lights. Every square of 16 m knows the eight that matter there, and each surface looks them up, out to 760 m (380 at the normal view distance). There is no limit to run into (about 2,000 were in the list downtown, of 4,096). Each comes in over the last fifth of its way, and the list reaches 80 m further than that.
+- **The nearest six are Godot's as well, with shadows,** and the table gives only what those leave, so one becomes the other without a step.
+- **Shops, entrances and roof signs** light what is round them. Lamp heads glow, more in rain and fog, and have a cone of light under them there.
+- **The Blackout's look:** `--look=neon`, with pictures of its own (`compare/browser/*-neon*.jpg`; `LOOK=neon node host/compare.mjs`). At night the shade has the colour of the sky, so that it is violet there and no longer black here.
+- **Measured** over the F9 drive, its night half, far view: lamps whose light changed by a tenth or more in one step, before: 4,069 (1,576 by half or more); now: none. `host/check-lamps.mjs` checks it on GitHub; with the list's extra reach taken away it finds 2,138 and fails.
+- **Found on the way:** since v25.15 the F9 car could catch fire and end the drive standing still. It can't be damaged now.
+- **Not there:** lamps' light has no highlight on glossy things yet (wet roads, step 5). Only the nearest six cast shadows: further off, light goes through walls.
