@@ -171,7 +171,9 @@ The packaged build's F9 drive, three minutes, far, dry, on the same machine, one
 
 At nightfall what shops and entrances throw on the street is worked out in spare time (it was 46 ms at once).
 
-**Memory:** the report says who holds it. Here, 2.4 GB at most: the game's engine 1.0, the far towns' 0.25, C# 0.4. The owner's 4.4 GB isn't explained yet; the graphics driver's share can't be seen here.
+**On the owner's machine** (3840 by 1528, far, dry, rate not held, 2026-12-27, one run): 2 steps over 50 ms (9 before), the longest 65 ms (103 before), 99 in 100 within 26.1 ms, middle 9.4. None of the longest is making the world any more: both are the last stage of clearing memory (21 and 23 ms) on top of an ordinary step. Frames: 99 in 100 within 13.6 ms, longest 18.4. **Still missed:** 99 steps in 100 within 16.7 ms, and those two.
+
+**Memory:** the report says who holds it. Here, 2.4 GB at most: the game's engine 1.0, the far towns' 0.25, C# 0.4. On the owner's machine 3.8 GB at most, inside the limit: the game's engine 1.1, the far towns' 0.23, C# 0.6; the other 1.9 are most likely the graphics driver's (1.3 GB lie on the card).
 
 **Not checked by anyone yet:** how it feels to drive, keys and gamepad by hand, another Linux than this one (Ubuntu) and GitHub's.
 
