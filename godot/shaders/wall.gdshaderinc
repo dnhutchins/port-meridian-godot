@@ -6,6 +6,7 @@ uniform ivec4 fac_p;       // their plain ones (brick, shed, house), and the sho
 uniform int fac_n;         // the first of the eight newer ones; after them stucco's plain one
 uniform ivec4 grain_l;     // stone, wood, metal
 global uniform vec4 pm_room;   // daylight that reaches a room; a clock (0: standing still)
+global uniform float pm_rooms;  // 0: none (Quality.cs)
 global uniform vec3 pm_city;   // what the buildings opposite give back
 
 float hs(ivec2 c, int k) { return hi3(c.x, c.y, k); }

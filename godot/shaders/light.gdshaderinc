@@ -26,7 +26,7 @@ void lamps(vec3 p, vec3 n, vec3 v, float rough, vec3 cam, out vec3 dif, out vec3
       vec4 b = texelFetch(pm_lamps, t + ivec2(1, 0), 0), q = texelFetch(pm_lamps, t + ivec2(2, 0), 0), z = texelFetch(pm_lamps, t + ivec2(3, 0), 0); if (p.y < z.x) continue;
       float d = sqrt(d2), nd = d / a.w; nd *= nd; nd = 1.0 - nd * nd; l /= max(d, 1e-3); float f = nd * nd * pow(max(d, 0.3), -1.1) ;   // as Godot's own
       if (q.w > -1.5) f *= 1.0 - pow(clamp((1.0 - dot(-l, q.xyz)) / (1.0 - q.w), 1e-4, 1.0), 0.8);
-      f *= 1.0 - smoothstep(0.8 * b.w, b.w, distance(at.xz, cam.xz)); if (z.y < 0.5) f *= smoothstep(0.75 * pm_near.w, pm_near.w, distance(at, pm_near.xyz));
+      f *= 1.0 - smoothstep(0.8 * b.w, b.w, distance(at.xz, cam.xz)); if (z.y < 0.5 && pm_near.w > 0.0) f *= smoothstep(0.75 * pm_near.w, pm_near.w, distance(at, pm_near.xyz));
       float nl = faces ? max(dot(n, l), 0.0) : 0.5; if (nl <= 0.0) continue; dif += b.rgb * f * nl;
       if (faces) { vec3 h = normalize(l + v); float nh = max(dot(n, h), 0.0), e = nh * nh * (a2 - 1.0) + 1.0; spec += b.rgb * f * nl * a2 / (e * e) * 0.5 / mix(2.0 * nl * nv, nl + nv, al) * (0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0)); }
     }

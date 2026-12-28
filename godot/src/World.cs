@@ -138,6 +138,7 @@ public sealed class World
         }
     }
     /// Each tile of trees (160 m square) with the levels of detail that any of its trees is at.
+    public void TreeReach(float k) => trees?.Reach(k);
     void Woods(Vector3 cam)
     {
         trees.Look(cam); const float T = 160;

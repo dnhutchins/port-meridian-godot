@@ -1,6 +1,6 @@
 # Stage 1: the street
 
-Status: **begun 2026-12-27 on the owner's word; steps 1 to 6 are built** (section 8); the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
+Status: **begun 2026-12-27 on the owner's word; all seven steps are built** (section 8); the measuring on the owner's card is still to come; the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
 
 ## 1. What decides it
 
@@ -177,3 +177,11 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - **`--shots=folder --part=trees`** takes a broadleaf, a conifer and a wood close up.
 - **Not there:** bushes and hedges are still lumps, and litter still comes without a fade.
 - **Cost to the game's thread:** the first way, all the grass and doors made again as you go, cost 28 steps over 50 ms in the F9 drive here; with tiles it is 18 (20 before this step), 99 in 100 within 36 ms, the longest 97. No frame but one over 24 ms (24.3). What lamps and shops need of a town is worked out in spare time when it comes, not at nightfall. What the trees cost the graphics card isn't known.
+
+**Step 7, quality** (2026-12-28, on the owner's word):
+
+- **Four levels** (`Quality.cs`): low, medium, high, best. The card's name chooses (low: chips in the processor and old cards; high: the strong ones; medium: the rest and any unknown one), `--quality=` or F5 overrides, and F5's choice is kept (`user://quality.txt`). They change at once; only how far you see waits for the next start (normal at low and medium, unless `--far`).
+- **`best` is the picture as it was until now;** `high` differs only in the wet street's reflections, drawn at half size. Pictures (`--compare`, `--shots`) are taken at `best`.
+- **`--costs`** measures what each part costs a card, by turning it off alone, at four places: noon, night, rain and a wood; and what each level comes to. Its table goes beside the drive reports.
+- **The card's own time** is in F3 and in the drive report.
+- **The levels are guesses until `--costs` has run on a real card.** Medium is meant for a GTX 1660 at 1920 by 1080, and nobody has tried it on one.

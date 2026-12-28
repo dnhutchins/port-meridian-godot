@@ -135,7 +135,7 @@ void fragment() {
       if (sty > 0) {
         ivec2 wi = ivec2(floor(g)), id = sty == 2 ? ivec2(wi.x >> 1, wi.y) : wi; bool mixed = (tb & 128) != 0; vec3 tone = win_col((tb >> 3) & 15, mixed, id); float lamp = v_ex.w / 255.0 * night_e * win_on(id) * (0.8 + 0.2 * hi3(id.x, id.y, 139)), on = smoothstep(0.3, 0.7, t.a) * lamp;
         pane = plain ? 0.0 : smoothstep(0.62, 0.80, m.b); pid = wi; up = g.y * (sty == 2 ? 3.8 : 2.9); sheen = sty == 2 || sty == 11 ? 1.0 : sty == 14 ? 0.8 : 0.6;
-        float wide = max(fwidth(g).x, fwidth(g).y), k = 1.0 - smoothstep(0.10, 0.34, wide); vec2 per = vec2(sty == 2 ? 4.0 : 4.0, 4.0);   // rooms to a tile
+        float wide = max(fwidth(g).x, fwidth(g).y), k = pm_rooms * (1.0 - smoothstep(0.10, 0.34, wide)); vec2 per = vec2(sty == 2 ? 4.0 : 4.0, 4.0);   // rooms to a tile
         vec3 far_off = pow(tone, vec3(2.2)) * on * 0.42 + pm_room.rgb * 0.02; inside = far_off; if (pane > 0.0 && k > 0.0) inside = mix(far_off, room(sty == 2 ? vec2(fract(g.x * 0.5), fract(g.y)) : fract(g), vec3(r.xy * per, r.z), id, sty, on, tone), k);
         ev = t.a * lamp * (1.0 - pane) * 0.55; glow = tone * min(t.rgb * 1.5, vec3(1.0));   // a blind or a curtain, lit from behind
         inside *= pane;

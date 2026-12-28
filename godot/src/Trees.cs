@@ -9,24 +9,25 @@ namespace PortMeridian;
 public sealed class Trees
 {
     public const int Broad = 3, Pines = 2, Kinds = Broad + Pines; public readonly ArrayMesh[] Near = new ArrayMesh[Kinds], Mid = new ArrayMesh[Kinds], Far = new ArrayMesh[Kinds];
-    public readonly float NearTo, MidTo, FarTo = 680; readonly List<ShaderMaterial> mats = [];
+    public float NearTo, MidTo; public readonly float FarTo = 680; readonly float near1, mid1; readonly List<(ShaderMaterial m, int level)> mats = [];
     static readonly string[] Leaf = ["3c6843", "4b7b50", "5d8a4e", "477838", "5a8b42", "6c9a4b", "33603f", "40714b", "528159", "76782f", "8e8738", "a8933d"], Pine = ["22503a", "2b5a40", "386a4a"];
 
     public Trees(float view)
     {
-        NearTo = view > 1 ? 75 : 45; MidTo = view > 1 ? 280 : 160; var spray = Spray(); var needles = Needles();
-        ShaderMaterial Mat(string def, Texture2D t, float from, float to)
+        near1 = view > 1 ? 75 : 45; mid1 = view > 1 ? 280 : 160; var spray = Spray(); var needles = Needles();
+        ShaderMaterial Mat(string def, Texture2D t, int level)
         {
-            var m = World.Made($"shader_type spatial;\nrender_mode cull_disabled, skip_vertex_transform{(def == "LEAF" ? ", alpha_to_coverage" : "")};\n{(def != "" ? $"#define {def}\n" : "")}#include \"res://shaders/tree.gdshaderinc\"\n"); if (t != null) m.SetShaderParameter("leaf_tex", t); m.SetShaderParameter("lod", new Vector2(from, to)); mats.Add(m); return m;
+            var m = World.Made($"shader_type spatial;\nrender_mode cull_disabled, skip_vertex_transform{(def == "LEAF" ? ", alpha_to_coverage" : "")};\n{(def != "" ? $"#define {def}\n" : "")}#include \"res://shaders/tree.gdshaderinc\"\n"); if (t != null) m.SetShaderParameter("leaf_tex", t); mats.Add((m, level)); return m;
         }
-        ShaderMaterial w0 = Mat("", null, 0, NearTo), w1 = Mat("", null, NearTo, MidTo), solid = Mat("SOLID", null, MidTo, FarTo), b0 = Mat("LEAF", spray, 0, NearTo), b1 = Mat("LEAF", spray, NearTo, MidTo), p0 = Mat("LEAF", needles, 0, NearTo), p1 = Mat("LEAF", needles, NearTo, MidTo);
+        ShaderMaterial w0 = Mat("", null, 0), w1 = Mat("", null, 1), solid = Mat("SOLID", null, 2), b0 = Mat("LEAF", spray, 0), b1 = Mat("LEAF", spray, 1), p0 = Mat("LEAF", needles, 0), p1 = Mat("LEAF", needles, 1); Reach(1);
         for (int k = 0; k < Kinds; k++)
         {
             bool pine = k >= Broad; Near[k] = pine ? Conifer(k, true) : Broadleaf(k, true); Mid[k] = pine ? Conifer(k, false) : Broadleaf(k, false); Far[k] = Solid(pine);
             Near[k].SurfaceSetMaterial(0, w0); Mid[k].SurfaceSetMaterial(0, w1); Near[k].SurfaceSetMaterial(1, pine ? p0 : b0); Mid[k].SurfaceSetMaterial(1, pine ? p1 : b1); Far[k].SurfaceSetMaterial(0, solid);
         }
     }
-    public void Look(Vector3 cam) { foreach (var m in mats) m.SetShaderParameter("cam", cam); }
+    public void Reach(float k) { NearTo = near1 * k; MidTo = mid1 * k; foreach (var (m, l) in mats) m.SetShaderParameter("lod", l == 0 ? new Vector2(0, NearTo) : l == 1 ? new Vector2(NearTo, MidTo) : new Vector2(MidTo, FarTo)); }
+    public void Look(Vector3 cam) { foreach (var (m, _) in mats) m.SetShaderParameter("cam", cam); }
     /// Which of the five a tree is, and its leaves' colour, from its place: the same tree every time.
     public static int Kind(float h, bool pine) => pine ? Broad + (int)(h * 97) % Pines : (int)(h * 97) % Broad;
     public static Color Tint(float a, float b, bool pine) { var c = new Color(pine ? Pine[(int)(a * 2.999f)] : Leaf[(b < .07f ? 9 : (int)(b * 40) % 3 * 3) + (int)(a * 2.999f)]); float k = .92f + .2f * b; return new Color(c.R * k, c.G * k, c.B * k); }

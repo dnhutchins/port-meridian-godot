@@ -8,6 +8,7 @@ namespace PortMeridian;
 public sealed class Rain
 {
     const int Drops = 9000; readonly ShaderMaterial fall, glass; readonly Rid multi, inst; readonly QuadMesh quad = new() { Size = Vector2.One }; readonly MeshInstance3D pane; bool falls; Vector3 was; double wasAt, clock; Vector3 going;
+    public void Streaks(int n) => RS.MultimeshSetVisibleInstances(multi, Math.Min(n, Drops));
     public bool Mirrors = true;   // F7: screen-space reflections, to see what they cost
     static ShaderMaterial Make(string file, string modes) => World.Made($"shader_type spatial;\nrender_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled{modes};\n#include \"res://shaders/{file}.gdshaderinc\"\n");
     public Rain(Node3D parent, Rid scenario)

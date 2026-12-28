@@ -23,6 +23,7 @@ public sealed class Lamps
         halo = Make(""); beam = Make("#define BEAM\n"); quad = new QuadMesh { Size = Vector2.One }; cone = new CylinderMesh { TopRadius = .03f, BottomRadius = 1, Height = 1, RadialSegments = 20, Rings = 4, CapTop = false, CapBottom = false };
         (haloMulti, haloInst) = Rows(quad.GetRid(), halo); var turned = Lowered(cone); (beamMulti, beamInst) = Rows(turned.GetRid(), beam); keep = turned; streak = Make("", "streak", ", depth_test_disabled"); (streakMulti, streakInst) = Rows(quad.GetRid(), streak);
     }
+    public int Shadows = Near;   // how many of the nearest are Godot's own, with shadows
     readonly Mesh keep;
     static ArrayMesh Lowered(CylinderMesh c)
     {   // its tip at the lamp, one metre down
@@ -63,10 +64,10 @@ public sealed class Lamps
         if (Count == 0) burn = 0; var at = new Vector4((float)((gx - sx) * .1), (float)((gy - sy) * .1), burn, Cell); RS.GlobalShaderParameterSet("pm_lamp_at", at); var t = new Transform3D(Basis.Identity, new Vector3((float)((ox - sx) * .1), 0, (float)((oy - sy) * .1))); RS.InstanceSetTransform(haloInst, t); RS.InstanceSetTransform(beamInst, t); RS.InstanceSetTransform(streakInst, t);
         foreach (var m in new[] { halo, beam, streak }) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("air", air); m.SetShaderParameter("focal_px", focal); } bool b = burn > .001f && air > .01f; if (b != beamOn > 0) { beamOn = b ? 1 : 0; RS.InstanceSetVisible(beamInst, b); } b = burn > .001f && wet > .03f; if (b != wetOn > 0) { wetOn = b ? 1 : 0; RS.InstanceSetVisible(streakInst, b); }
         var mid = cam + ahead * 8; int n = 0; if (burn > .001f) for (int i = 0; i < Count; i++) { int o = i * 16; if (rows[o + 13] > .5f) continue; float dx = rows[o] + at.X - mid.X, dy = rows[o + 1] - mid.Y, dz = rows[o + 2] + at.Y - mid.Z, d = dx * dx + dy * dy + dz * dz; if (d < 90 * 90) order[n++] = (d, i); }
-        Array.Sort(order, 0, n); float far = n > Near ? MathF.Sqrt(order[Near].d) : 90; RS.GlobalShaderParameterSet("pm_near", new Vector4(mid.X, mid.Y, mid.Z, far));
+        Array.Sort(order, 0, n); int own = Shadows; float far = own == 0 ? 0 : n > own ? MathF.Sqrt(order[own].d) : 90; RS.GlobalShaderParameterSet("pm_near", new Vector4(mid.X, mid.Y, mid.Z, far));
         for (int k = 0; k < Near; k++)
         {
-            var l = real[k]; float w = k < n ? 1 - Mathf.SmoothStep(.75f * far, far, MathF.Sqrt(order[k].d)) : 0; if (w < .002f) { l.Visible = false; continue; } int o = order[k].i * 16; float r = rows[o + 4], g = rows[o + 5], bl = rows[o + 6], most = Math.Max(r, Math.Max(g, bl));
+            var l = real[k]; float w = k < Math.Min(n, own) ? 1 - Mathf.SmoothStep(.75f * far, far, MathF.Sqrt(order[k].d)) : 0; if (w < .002f) { l.Visible = false; continue; } int o = order[k].i * 16; float r = rows[o + 4], g = rows[o + 5], bl = rows[o + 6], most = Math.Max(r, Math.Max(g, bl));
             l.Position = new Vector3(rows[o] + at.X, rows[o + 1], rows[o + 2] + at.Y); var dir = new Vector3(rows[o + 8], rows[o + 9], rows[o + 10]); l.Basis = Basis.LookingAt(dir, MathF.Abs(dir.Y) > .98f ? Vector3.Right : Vector3.Up); l.SpotRange = rows[o + 3]; l.SpotAngle = Mathf.RadToDeg(MathF.Acos(rows[o + 11])); l.LightColor = new Color(r / most, g / most, bl / most).LinearToSrgb(); l.LightEnergy = most * burn * w; l.Visible = true;
         }
     }

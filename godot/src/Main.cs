@@ -12,6 +12,7 @@ namespace PortMeridian;
 /// Options, after `--`: --seed=name  --far or --normal (how far you see and detail reaches; without it the game chooses by the graphics card, as in the browser)  --fps (no vsync)  --at=x,y (with --shots: the town nearest to there, in the game's 0.1 m units)
 ///   --compare[=folder] (stage 1's pictures beside the browser game's)  --light=screen, field or plain (how light comes back from walls: see Bounced)
 ///   --look=neon (the Blackout's colours)
+///   --quality=low, medium, high or best (Quality.cs; without it what F5 last chose, else by the graphics card)  --costs (what each part of the picture costs this card, then quit)
 ///   --shots=folder (pictures, then quit; with --part=start, town, roof or roll only those)  --drive=seconds (the F9 drive once, its numbers, then quit; --rain for rain)  --check (no pictures: does it all add up?)
 public partial class Main : Node3D
 {
@@ -37,13 +38,23 @@ public partial class Main : Node3D
         var ui = new CanvasLayer(); AddChild(ui); text = new Label { Position = new(14, 10) }; text.AddThemeFontSizeOverride("font_size", 13); text.AddThemeConstantOverride("outline_size", 5); text.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .8f)); ui.AddChild(text);
         title = new Label { Position = new(14, 40) }; title.AddThemeFontSizeOverride("font_size", 26); ui.AddChild(title);
         if (opt.ContainsKey("fps")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots) { Neon = opt.GetValueOrDefault("look") == "neon" }; lamps = new Lamps(this, GetWorld3D().Scenario); rain = new Rain(this, GetWorld3D().Scenario); world = new World(GetWorld3D().Scenario); Bounced(opt.GetValueOrDefault("light", "screen"));
+        string card = RenderingServer.GetVideoAdapterName(); bool pictures = opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("costs"); level = opt.GetValueOrDefault("quality") ?? (pictures ? "best" : Quality.Saved() ?? Quality.For(card)); if (Array.IndexOf(Quality.Names, level) < 0) { GD.PushError("no such quality: " + level); level = "medium"; }
+        RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
+        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") || level is "low" or "medium" ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots) { Neon = opt.GetValueOrDefault("look") == "neon" }; lamps = new Lamps(this, GetWorld3D().Scenario); rain = new Rain(this, GetWorld3D().Scenario); world = new World(GetWorld3D().Scenario); Bounced(opt.GetValueOrDefault("light", "screen"));
         if (opt.ContainsKey("compare")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var w = GetWindow(); var z = opt.GetValueOrDefault("size", "1920x1080").Split('x'); size = new(int.Parse(z[0]), int.Parse(z[1])); w.ContentScaleMode = Window.ContentScaleModeEnum.Viewport; w.ContentScaleAspect = Window.ContentScaleAspectEnum.Keep; w.ContentScaleSize = size; }
         if (opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("check")) { game.FixedStep = 1 / 60.0; RenderingServer.RenderLoopEnabled = false; }   // nothing is drawn but the pictures: without a graphics card that is most of the time
         if (RenderingServer.GetVideoAdapterName().Contains("llvmpipe")) { GetViewport().Msaa3D = Viewport.Msaa.Disabled; RenderingServer.DirectionalShadowAtlasSetSize(2048, false); env.SsaoEnabled = env.GlowEnabled = false; }   // drawn by the processor
+        if (opt.ContainsKey("costs")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Resized(); GetWindow().SizeChanged += Resized; game.Start();
-        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
+        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.ContainsKey("costs")) Costs(); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
     }
+    string level; Quality quality;
+    void Use(Quality q)
+    {
+        quality = q; bool cpu = RenderingServer.GetVideoAdapterName().Contains("llvmpipe"); if (cpu) q = q with { Msaa = 0, Shadow = 2048, Corners = false };   // drawn by the processor (the cloud)
+        q.Apply(GetViewport(), sun, env); if (cpu) GetViewport().ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled; if (bounced != q.Back) Bounced(q.Back); lamps.Shadows = q.LampShadows; rain.Mirrors = q.Mirror > 0; rain.Streaks(q.Rain); world.TreeReach(q.Trees);
+    }
+    float CardMs => (float)RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
     Vector2I size;   // of the picture, when it isn't the window's own
     Vector2I Size => size.X > 0 ? size : GetWindow().Size;
     void Resized() { var s = Size; game.Asks.Enqueue(a => a.resize(s.X, s.Y)); }
@@ -55,7 +66,7 @@ public partial class Main : Node3D
     {
         double now = GameThread.Now; if (lastFrame > 0) { frames.Add((float)((now - lastFrame) * 1000)); if (frames.Count > 4000) frames.RemoveRange(0, 2000); log?.Frame((float)((now - lastFrame) * 1000), this); } lastFrame = now;
         if (!game.Running || game.Failed) { title.Text = game.Failed ? game.Status : "PORT MERIDIAN\n" + game.Status + "..."; if (!game.Running) return; } else title.Text = "";
-        if (!world.Ready) { world.Setup(game.Textures, game); game.Textures = default; }
+        if (!world.Ready) { world.Setup(game.Textures, game); game.Textures = default; Use(Quality.Of(level)); if (opt.TryGetValue("light", out var way)) Bounced(way); }
         Input_(); double t0 = GameThread.Now; world.Take(game, busy ? 200 : 2.5); double t1 = GameThread.Now;
         while (game.Steps.TryDequeue(out var s)) { steps.Add(s); double late = now - s.Time + 1 / 60.0; delay = late > delay ? delay + (late - delay) * .25 : delay + (late - delay) * .01; }
         delay = Math.Clamp(delay, .018, .12);
@@ -154,6 +165,7 @@ public partial class Main : Node3D
                     case Key.Escape: if (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; else GetTree().Quit(); return;
                     case Key.F3: f3 = !f3; return;
                     case Key.F9: StartDrive(180); return;
+                    case Key.F5: level = Quality.Names[(Array.IndexOf(Quality.Names, level) + 1) % Quality.Names.Length]; Use(Quality.Of(level)); Quality.Save(level); Say("quality: " + level + ((level is "low" or "medium") == game.View > 1 ? " (how far you see changes at the next start)" : "")); return;
                     case Key.F7: rain.Mirrors = !rain.Mirrors; Say("screen-space reflections in the wet: " + (rain.Mirrors ? "on" : "off")); return;
                     case Key.F6: wetBy = !wetBy; game.Asks.Enqueue(a => a.weather(wetBy ? "rain" : "clear")); return;
                     case Key.F8: Bounced(bounced switch { "screen" => "field", "field" => "plain", _ => "screen" }); Say("light that comes back: " + bounced); return;
@@ -175,11 +187,11 @@ public partial class Main : Node3D
     {
         double now = GameThread.Now; if (now < textAt || steps.Count == 0) return; textAt = now + .25; var h = steps[^1].H; var sb = new StringBuilder(); string msg = now < noteUntil ? note + "\n" : "";
         if (h[28] >= 0) sb.Append($"{h[28] / 10 * 3.6:F0} km/h   "); else sb.Append("E: get in   ");
-        sb.Append("F3 numbers · F9 test drive · F6 rain · F10 day or night · F11 full screen · Esc\n").Append(msg); if (h[34] >= 0) sb.Append($"test drive {h[34] * 100:F0}%\n");
+        sb.Append("F3 numbers · F5 quality: " + level + " · F9 test drive · F6 rain · F10 day or night · F11 full screen · Esc\n").Append(msg); if (h[34] >= 0) sb.Append($"test drive {h[34] * 100:F0}%\n");
         if (f3)
         {
             var f = frames.TakeLast(240).Order().ToList(); var g = game.Times.TakeLast(240).Order().ToList();
-            sb.Append($"{(f.Count > 0 ? 1000 / f.Average() : 0):F0} fps   frame: middle {At(f, .5):F1} ms, 99% {At(f, .99):F1}, longest {At(f, 1):F1}   (new meshes {takeMs:F2}, state {prepMs:F2})\n");
+            sb.Append($"{(f.Count > 0 ? 1000 / f.Average() : 0):F0} fps   frame: middle {At(f, .5):F1} ms, 99% {At(f, .99):F1}, longest {At(f, 1):F1}   the card {CardMs:F1} ms   (new meshes {takeMs:F2}, state {prepMs:F2})\n");
             sb.Append($"game's steps: middle {At(g, .5):F1} ms, 99% {At(g, .99):F1}, longest {At(g, 1):F1}   behind {delay * 1000:F0} ms\n");
             sb.Append($"{world.Count} meshes, {world.Triangles / 1000} thousand triangles, {world.DrawnParts} vehicle parts   to come {h[31]:F0} + {game.Ops.Count}\n");
             sb.Append($"game's memory {game.HeapBytes >> 20} MB, all {System.Environment.WorkingSet >> 20} MB   {RenderingServer.GetVideoAdapterName()}");
@@ -189,12 +201,13 @@ public partial class Main : Node3D
     sealed class Log
     {
         readonly StringBuilder csv = new("ms,share,step_ms,meshes,to_come\n"); public readonly List<float> F = [], G = []; public string Who = ""; public double Heap, All; double gen; int parts; readonly double pause0 = GC.GetTotalPauseDuration().TotalMilliseconds; readonly int[] gc0 = [GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)]; readonly long made0 = GC.GetTotalAllocatedBytes(); readonly List<(float, string)> Slow = [];   // the frames over 24 ms, and what this side did in them: what isn't in it is Godot's drawing or the system
-        public void Frame(float ms, Main m) { var h = m.steps.Count > 0 ? m.steps[^1].H : null; if (h == null) return; F.Add(ms); csv.Append($"{ms:F2},{h[34]:F3},{h[42]:F2},{m.world.Count},{h[31]:F0}\n"); double c = GC.GetTotalPauseDuration().TotalMilliseconds; if (ms > 24 && F.Count > 2) Slow.Add((ms, $"{ms,5:F0} ms at {h[34]:F3}: " + $"new meshes {m.takeNow:F1}, vehicles {m.stateNow[0]:F1}, loose {m.stateNow[1]:F1}, camera {m.stateNow[2]:F1}, light {m.stateNow[3]:F1}, new kinds of vehicle part {World.NewParts - parts}, C#'s own clearing up {c - gen:F1}")); gen = c; parts = World.NewParts; Heap = Math.Max(Heap, m.game.HeapBytes); if (F.Count % 30 == 0) { long all = System.Environment.WorkingSet; if (all > All) { All = all; var g = m.game; Who = $"the game's engine {g.HeapHeld >> 20} MB and {g.HeapOutside >> 20} in arrays, the far towns' engine {g.WorkerHeld >> 20}, C# {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20}, Godot's own {(long)OS.GetStaticMemoryUsage() >> 20}, on the card {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20}"; } } }
+        public readonly List<float> Card = []; public string Level;
+        public void Frame(float ms, Main m) { Level = m.level; Card.Add(m.CardMs); var h = m.steps.Count > 0 ? m.steps[^1].H : null; if (h == null) return; F.Add(ms); csv.Append($"{ms:F2},{h[34]:F3},{h[42]:F2},{m.world.Count},{h[31]:F0}\n"); double c = GC.GetTotalPauseDuration().TotalMilliseconds; if (ms > 24 && F.Count > 2) Slow.Add((ms, $"{ms,5:F0} ms at {h[34]:F3}: " + $"new meshes {m.takeNow:F1}, vehicles {m.stateNow[0]:F1}, loose {m.stateNow[1]:F1}, camera {m.stateNow[2]:F1}, light {m.stateNow[3]:F1}, new kinds of vehicle part {World.NewParts - parts}, C#'s own clearing up {c - gen:F1}")); gen = c; parts = World.NewParts; Heap = Math.Max(Heap, m.game.HeapBytes); if (F.Count % 30 == 0) { long all = System.Environment.WorkingSet; if (all > All) { All = all; var g = m.game; Who = $"the game's engine {g.HeapHeld >> 20} MB and {g.HeapOutside >> 20} in arrays, the far towns' engine {g.WorkerHeld >> 20}, C# {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20}, Godot's own {(long)OS.GetStaticMemoryUsage() >> 20}, on the card {(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20}"; } } }
         public string End(Main m, string way)
         {
-            var f = F.Order().ToList(); var g = G.Order().ToList(); bool ok(double v, double lim) => v <= lim; string mark(bool b) => b ? "yes" : "NO"; var size = m.GetWindow().Size;
+            var f = F.Order().ToList(); var g = G.Order().ToList(); var c = Card.Order().ToList(); bool ok(double v, double lim) => v <= lim; string mark(bool b) => b ? "yes" : "NO"; var size = m.GetWindow().Size;
             var s = $"Port Meridian, stage 0: the test drive\n{DateTime.Now:yyyy-MM-dd HH:mm}   {RenderingServer.GetVideoAdapterName()}   {OS.GetProcessorName()}   {size.X} x {size.Y}   detail {(m.game.View > 1 ? "far" : "normal")}\n{way}\n\n"
-                + $"frames {f.Count}, {1000 / f.Average():F0} a second\nframe ms: middle {At(f, .5):F1}, 99 in 100 {At(f, .99):F1}, longest {At(f, 1):F1}\nstep ms:  middle {At(g, .5):F1}, 99 in 100 {At(g, .99):F1}, longest {At(g, 1):F1}\nmemory: the game's {Heap / 1048576:F0} MB, all {All / 1048576:F0} MB\n  of that at its highest: {Who}\n\n"
+                + $"frames {f.Count}, {1000 / f.Average():F0} a second\nframe ms: middle {At(f, .5):F1}, 99 in 100 {At(f, .99):F1}, longest {At(f, 1):F1}\ncard ms:  middle {At(c, .5):F1}, 99 in 100 {At(c, .99):F1}, longest {At(c, 1):F1}   (the graphics card's own work; quality: {Level})\nstep ms:  middle {At(g, .5):F1}, 99 in 100 {At(g, .99):F1}, longest {At(g, 1):F1}\nmemory: the game's {Heap / 1048576:F0} MB, all {All / 1048576:F0} MB\n  of that at its highest: {Who}\n\n"
                 + $"99 frames in 100 within 16.7 ms: {mark(ok(At(f, .99), 16.9))}\nno frame over 33 ms: {mark(ok(At(f, 1), 33.4))}\n99 steps in 100 within 16.7 ms: {mark(ok(At(g, .99), 16.7))}\nno step over 50 ms: {mark(ok(At(g, 1), 50))}\nunder 4 GB in all: {mark(All < 4L << 30)}\n";
             var longs = m.game.Longs.ToArray().OrderDescending().ToList(); int over = G.Count(v => v > 50);
             string more = $"\nframes over 24 ms: {Slow.Count}. The longest, and what was done before them (the rest is Godot's drawing, or waiting):\n" + string.Join("\n", Slow.OrderByDescending(q => q.Item1).Take(12).Select(q => q.Item2)) + $"\n\nC#'s own clearing up: {GC.CollectionCount(0) - gc0[0]} times ({GC.CollectionCount(1) - gc0[1]} deeper, {GC.CollectionCount(2) - gc0[2]} whole), {GC.GetTotalPauseDuration().TotalMilliseconds - pause0:F0} ms in all, for {(GC.GetTotalAllocatedBytes() - made0) >> 20} MB made\n\nsteps over 50 ms: {over}. Those over 40 ms, how far along the way and what they were doing:\n" + string.Join("\n", longs) + "\n";
@@ -247,12 +260,34 @@ public partial class Main : Node3D
         }
         GetTree().Quit();
     }
+    /// What each part of the picture costs the graphics card (--costs): at four places everything is on, then one part after another is
+    /// turned off or down, with everything on again in between; the card's own time, the middle of 60 frames.
+    async void Costs()
+    {
+        while (!world.Ready || steps.Count == 0) await Next(); var full = quality; int many = int.TryParse(opt["costs"], out var m) ? m : 60; var lines = new List<string>(); var cost = new SortedDictionary<int, (string, List<float>)>(); var whole = new List<float>(); string names = "";
+        async System.Threading.Tasks.Task<float> Ms() { for (int i = 0; i < Math.Min(12, many); i++) await Next(); var l = new List<float>(); for (int i = 0; i < many; i++) { await Next(); l.Add(CardMs); } l.Sort(); return l[many / 2]; }
+        async System.Threading.Tasks.Task Calm() { busy = true; await Wait(1.5); double t = GameThread.Now, quiet = t; while (GameThread.Now - quiet < 2 && GameThread.Now - t < 60) { await Next(); if (steps.Count > 0 && steps[^1].H[31] + game.Ops.Count > 12) quiet = GameThread.Now; } GD.Print($"  settled after {GameThread.Now - t:F0} s"); busy = false;   // (a few small meshes are always on their way)
+        }
+        foreach (var (name, go) in new (string, Action<dynamic>)[] { ("noon", a => a.compare(0, 0)), ("night", a => a.compare(3, 2)), ("rain", a => a.compare(0, 3)), ("wood", a => { a.compare(-1, 0); a.clock(780); a.cam("wood"); }) })
+        {
+            names += $"{name,8}"; game.Asks.Enqueue(go); await Calm(); float was = await Ms(); whole.Add(was); int n = 0;
+            foreach (var (what, q) in full.Without()) { Use(q); float ms = await Ms(); Use(full); float now = await Ms(); if (!cost.TryGetValue(n, out var c)) cost[n] = c = (what, []); c.Item2.Add((was + now) / 2 - ms); was = now; n++; }
+            GD.Print($"measured: {name}");
+        }
+        string Row(string what, IEnumerable<float> v) => $"{what,-40}" + string.Concat(v.Select(x => $"{x,8:F2}")); foreach (var l in Quality.Names) lines.Add("");
+        for (int k = 0; k < Quality.Names.Length; k++)
+        {   // the levels as a whole, at the last two places
+            var v = new List<float>(); Use(Quality.Of(Quality.Names[k])); foreach (var go in new Action<dynamic>[] { a => a.compare(0, 0), a => a.compare(3, 2), a => a.compare(0, 3), a => { a.compare(-1, 0); a.clock(780); a.cam("wood"); } }) { game.Asks.Enqueue(go); await Calm(); v.Add(await Ms()); } lines[k] = Row(Quality.Names[k], v);
+        }
+        string text = $"Port Meridian: what the picture costs\n{DateTime.Now:yyyy-MM-dd HH:mm}   {RenderingServer.GetVideoAdapterName()}   {Size.X} x {Size.Y}   detail {(game.View > 1 ? "far" : "normal")}\nThe graphics card's own time, ms a frame\n\n{"",-40}{names}\n{Row("everything on (best)", whole)}\n\nsaved by each part alone:\n" + string.Join("\n", cost.Values.Select(c => Row(c.Item1, c.Item2))) + "\n\nthe levels (F5):\n" + string.Join("\n", lines) + "\n";
+        string file = ProjectSettings.GlobalizePath($"user://costs-{DateTime.Now:yyyyMMdd-HHmmss}.txt"); File.WriteAllText(file, text); GD.Print(text + "\nwritten to " + file); GetTree().Quit();
+    }
     // Stage 1's comparison (host/src/places.js): eight places at four hours, the browser game's picture beside Godot's, one sheet an hour.
     // --compare=folder [--ways=screen,field] [--places=0,1,...] [--hours=0,1,2,3]
     async void Compare(string dir)
     {
         if (dir == "") dir = Path.Combine(ProjectSettings.GlobalizePath("user://"), $"compare-{DateTime.Now:yyyyMMdd-HHmm}"); Directory.CreateDirectory(dir); string data = ProjectSettings.GlobalizePath("res://../compare"); if (!OS.HasFeature("editor")) data = Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "compare");
-        int[] Ns(string k, string d) => opt.GetValueOrDefault(k, d).Split(',').Select(int.Parse).ToArray(); var ways = opt.GetValueOrDefault("ways", "screen,field").Split(','); var places = Ns("places", "0,1,2,3,4,5,6,7"); var hours = Ns("hours", game.Neon ? "4,5" : "0,1,2,3"); const int W = 960, H = 540; var sheets = new Dictionary<int, Image>(); text.Visible = false; title.Visible = false;
+        int[] Ns(string k, string d) => opt.GetValueOrDefault(k, d).Split(',').Select(int.Parse).ToArray(); var ways = opt.GetValueOrDefault("ways", opt.ContainsKey("quality") ? quality?.Back ?? Quality.Of(level).Back : "screen,field").Split(','); var places = Ns("places", "0,1,2,3,4,5,6,7"); var hours = Ns("hours", game.Neon ? "4,5" : "0,1,2,3"); const int W = 960, H = 540; var sheets = new Dictionary<int, Image>(); text.Visible = false; title.Visible = false;
         again: foreach (var i in places) foreach (var j in hours)
             {
                 string name = null; game.Asks.Enqueue(a => name = (string)a.compare(i, j)); while (name == null && !game.Failed) await Next(); await Settle(j == hours[0] ? 90 : 40); if (game.Failed) { GD.Print(game.Status); GetTree().Quit(1); return; }
@@ -272,6 +307,10 @@ public partial class Main : Node3D
     }
     async void Check()
     {
+        foreach (var (card, want) in new[] { ("NVIDIA GeForce RTX 3080 Ti", "high"), ("NVIDIA GeForce RTX 4070", "high"), ("NVIDIA GeForce RTX 3050 Laptop GPU", "medium"), ("NVIDIA GeForce GTX 1660 SUPER", "medium"), ("NVIDIA GeForce GTX 1060 6GB", "medium"), ("NVIDIA GeForce GTX 750 Ti", "low"), ("AMD Radeon RX 6800 XT", "high"), ("AMD Radeon RX 580 Series", "medium"), ("AMD Radeon RX 6500 XT", "medium"),
+            ("AMD Radeon RX Vega 11 Graphics", "low"), ("AMD Radeon Graphics (RADV RENOIR)", "low"), ("Intel(R) HD Graphics 4600", "low"), ("Intel(R) UHD Graphics 630", "low"), ("Intel(R) Arc(TM) A770 Graphics", "medium"), ("llvmpipe (LLVM 20)", "low"), ("Something New", "medium") })
+            if (Quality.For(card) != want) { GD.PushError($"{card} gets {Quality.For(card)}, not {want}"); GetTree().Quit(1); return; }
+        foreach (var l in Quality.Names) { Use(Quality.Of(l)); await Next(); } Use(Quality.Of(level));
         await Settle(250); var h = steps[^1].H; GD.Print($"settled: {world.Count} meshes here, {h[32]:F0} there, {game.Ops.Count} waiting"); await GetIn(); bool car = steps[^1].H[28] >= 0; game.Asks.Enqueue(a => GD.Print("drive: " + (string)a.drive(20))); int most = 0; while (steps[^1].H[34] < 0 && !game.Failed) await Next();
         while (steps[^1].H[34] >= 0 && !game.Failed) { most = Math.Max(most, world.Count); await Next(); } await Settle(200); GD.Print($"after the drive: {world.Count} meshes, most {most}, in a car {car}"); GetTree().Quit(game.Failed || !car || most > 4000 ? 1 : 0);
     }
