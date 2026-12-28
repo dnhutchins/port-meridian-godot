@@ -1,13 +1,13 @@
 # Stage 2: the whole world
 
-Written 2026-12-28, against v25.18 of the browser game. Status: **a proposal; nothing in it is built, and it waits for the owner's decisions (section 6).**
+Written 2026-12-28, against v25.18 of the browser game. Status: **agreed by the owner on 2026-12-28, as recommended; under way (section 8).**
 
 ## 1. In short
 
 - **Stage 2 is smaller than `GODOT-PLAN.md` thought.** The browser game's own drawing already brings in the stack, the expressway, tunnels, airports, stations, countryside, far towns and trees, and stage 1's light, lamps, rain and trees work out there too.
 - **What is missing is mostly one thing: buildings with a model of their own.** 1,322 of the 6,879 round the start aren't drawn: sheds, garages, factories, churches, silos, tanks, containers, parking decks, the station's hall and its piers.
 - **After that:** water, things that break or smoke, the horizon, litter, and proof that long journeys hold.
-- **Proposed change:** insides move to stage 3. They are a cutaway view with you and the people in it, and no people are drawn before stage 3.
+- **Changed:** insides move to stage 3. They are a cutaway view with you and the people in it, and no people are drawn before stage 3.
 
 ## 2. What there is now
 
@@ -68,14 +68,16 @@ At the quality level the card gets by itself, on the owner's machine:
 | 99 frames in 100 | 16.7 ms | 13.6 |
 | The longest frame | 33 ms | 18.4 |
 | The longest game step | 50 ms | **65** |
-| 99 game steps in 100 | **33 ms, proposed; 16.7 until now** | 26.1 |
+| 99 game steps in 100 | 33 ms (16.7 until 2026-12-28) | 26.1 |
 | Memory | 4 GB | 3.8 |
 
-**Why the proposed change:** the picture doesn't wait for the game's steps. It moves between the last two, a little behind, and lengthens that a little when a step is late. So a single step of 25 ms is hardly seen, while bringing 99 in 100 under 16.7 would most likely mean moving the rules to C# (stage 7). What is seen is a long stop, and that limit stays.
+**Why it was changed:** the picture doesn't wait for the game's steps. It moves between the last two, a little behind, and lengthens that a little when a step is late. So a single step of 25 ms is hardly seen, while bringing 99 in 100 under 16.7 would most likely mean moving the rules to C# (stage 7). What is seen is a long stop, and that limit stays.
 
 **Memory is the tightest:** 0.2 GB are left, and this stage adds buildings and water. If it goes over, the first thing to look at is the 1.9 GB that are most likely the graphics driver's.
 
-## 6. For the owner to decide
+## 6. Decided by the owner
+
+All four on 2026-12-28, as recommended: stage 1 is accepted, insides move to stage 3, 99 game steps in 100 may take up to 33 ms, water as the browser has it. The questions as they were put:
 
 1. **Is stage 1 accepted?** The plan's condition: looking at the same places side by side, you prefer Godot's city. If not, stopping here is still cheap.
 2. **Insides in stage 3?** Recommended: yes, straight after the people. The other way is to bring your own figure forward and do insides here.
@@ -90,3 +92,43 @@ At the quality level the card gets by itself, on the owner's machine:
 - **They also have a plainer form far off,** which must take over without a jump. The browser changes at 100 to 400 m (twice that at the far view distance).
 - **Reflections in water** use the same screen-space way as wet roads: what isn't in the picture isn't mirrored. A lake seen from low down needs the skyline worked out, as windows have it.
 - **Trains by hand** are many polygons a step. If they are too many, they become models here and not in stage 3.
+
+## 8. As built
+
+### Steps 1 to 3 (2026-12-28)
+
+In each pair the browser is on the left and Godot on the right.
+
+![Twelve places at noon](pictures/stage-2-noon.jpg)
+
+![The same at night](pictures/stage-2-night.jpg)
+
+**The comparison.** Eleven places of the wider world (`host/src/places.js`, 11 to 21), noon and night, in both games. The eleventh, a wind farm, was added because its turbines turned out to be missing close by.
+
+**The missing buildings.** Recorded in two kinds of kept tiles (`host/src/frame.js`): in full to 100 m, or 200 m at the far view distance, and plainer from there to 880 m. The one goes out through the same screen door by which the other comes in. A parking deck is recorded from above and from below, since the browser draws only the side you see.
+
+- Counted: 5,557 drawn as walls and 1,322 as models make 6,879. None is left out and none is in two tiles.
+- Wind turbines turn, so they are drawn each step.
+- The viaduct's far piers are drawn as buildings, so the browser's flat stand-ins for them are switched off (a patch).
+
+**Water** (`water.gdshaderinc`): waves that go with the wind, the bank showing through where it is shallow, a ragged edge, rings in rain. What is on the screen is mirrored when water is near. Rivers are drawn a little nearer than they are, or the ground would cover their bends.
+
+**The horizon** (`sky.gdshader`): the mountains in the browser's own outline; a glow for each of the six strongest towns, in its colour, its width and its height; lightning that lights the city; the wall at the world's edge.
+
+**Left out: haze that lies in valleys and over water.** The browser has none, and nothing in the game's data says where a valley is.
+
+**Measured here**, without a graphics card, the F9 drive twice with the build before stage 2 and twice with this one, in turn:
+
+| | Before | Now |
+| --- | --- | --- |
+| Step, middle | 14.2 and 15.2 ms | 14.1 and 15.8 ms |
+| 99 steps in 100 | 35.6 and 38.9 | 37.5 and 40.8 |
+| Longest step | 90 and 95 | 112 and 117 |
+| Steps over 50 ms | 16 and 37 | 31 and 41 |
+| Memory | 2.5 and 2.3 GB | 2.7 and 2.5 GB |
+
+The runs differ from each other as much as the builds do, but each number is a little higher now. The layers' own costs are the same, one by one. What the graphics card pays for it, and what the owner's machine makes of it, isn't known.
+
+**Not looked at:** the speed since the wind turbines close by were added (0.1 ms a step beside a farm, by the game's own clock), lightning, the world's edge, and the change from the full to the plain form of a building while driving.
+
+**Pictures wait for the world now.** `todo` was 0 while the world was still being made, so a place gone to at once had no highway and no skyline.

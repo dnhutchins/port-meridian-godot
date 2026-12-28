@@ -14,7 +14,7 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 
 - Decided (2026-12-27): it becomes a desktop game, **Linux first**, and the browser and phone versions end; a repository of its own.
 - **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). Driven on the owner's RTX 3080 Ti 2026-12-27: close, but outside its limits (section 8). The long steps from making the world are cured (2026-12-28); 2 over 50 ms are left on the owner's machine, both from clearing memory.
-- **Stage 1, the street, is under way** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, lamps, signs and neon, rain, ground and trees close up, and quality levels are built (all seven steps); the owner chose the `screen` light. Next: the owner's `--costs` and last drives, the levels set by them, and then the decision whether to go on to stage 2, which is proposed in `docs/STAGE-2-DESIGN.md`. **Don't build any of it before the owner has agreed.**
+- **Stage 1, the street, is done** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, lamps, signs and neon, rain, ground and trees close up, and quality levels are built (all seven steps); the owner chose the `screen` light. The owner accepted it on 2026-12-28. **Stage 2 is agreed and under way:** `docs/STAGE-2-DESIGN.md`; steps 1 to 3 (comparison, missing buildings, water and horizon) are built and wait for the owner's look, step 4 is next (knocked props, smoke, trains). Still wanted from the owner: the `--costs` table and the rain drive at `high`.
 - `probes/city/` runs the browser game's client with no page and draws its city in Godot. It is evidence, not the start of the code.
 
 ## Layout
@@ -37,6 +37,7 @@ GODOT=... ./build-linux.sh && build/port-meridian/port-meridian.x86_64 --headles
 ```
 
 - `--compare` is stage 1's yardstick: 8 places at 4 hours beside the browser game's pictures in `compare/browser/` (`host/compare.mjs` takes those again, after a change to `host/src/places.js` or a newer `game/`). Without a graphics card take a few at a time: `--compare=folder --places=0,6 --hours=1 --ways=screen --size=640x360`.
+- **"Illegal instruction" with a picture, in the cloud:** the software renderer (llvmpipe) keeps compiled shaders on disk, and a cloud machine can be moved to another processor. Give it a new folder: `MESA_SHADER_CACHE_DIR`. It isn't the game (looked into with gdb, 2026-12-28).
 - To tune a shader, add `--watch=folder`: the game stays at its places; copy `godot/shaders/*` into the folder and create a file `go` there, and it reads them again and retakes the pictures (about two minutes here, against five from the start).
 - `--drive=180` is the F9 drive by itself; run nothing beside it. `--shots=folder` takes the pictures (slow without a graphics card); `--part=start`, `town`, `roof` or `roll` only some of them.
 - Check a drawing change at both view distances: `--far` and `--normal`. Without either the game chooses by the graphics card's name, as in the browser. In Node: `node --stack-size=4000 check.mjs far`.

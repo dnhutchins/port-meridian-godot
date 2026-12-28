@@ -3,23 +3,23 @@ import { fire, hearWorkers, pad, runTimers } from './page.js';
 import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer };
-const HEAD = 64, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
+const HEAD = 109, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
 const API = {
   start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
   look(dx, dy) { for (const el of [document.pointerLockElement]) if (el) fire('pointerlockchange'); fire('mousemove', { movementX: dx, movementY: dy }); },
   pad(on, buttons, axes) { pad.connected = on; for (let i = 0; i < 17; i++) { const v = buttons[i] || 0; pad.buttons[i].value = v; pad.buttons[i].pressed = v > .5; } for (let i = 0; i < 4; i++) pad.axes[i] = axes[i]; },
   resize(w, h) { innerWidth = w; innerHeight = h; fire('resize'); },
-  drive: s => game.driveStart(s), clock(m) { game.clock = m; }, weather(k) { __pm.weather(k); }, state: () => ({ made: out.made, held: out.held, todo: game.todo, models: game.models(), drive: game.drive, view: game.view, part: game.part, perf: game.perf, layers: game.layers }),
+  drive: s => game.driveStart(s), clock(m) { game.clock = m; }, weather(k) { __pm.weather(k); }, state: () => ({ made: out.made, held: out.held, todo: game.todo, models: game.models(), drive: game.drive, view: game.view, part: game.part, tiles: game.tiles, perf: game.perf, layers: game.layers }),
   // where the pictures are taken from: high up, or in the street of the nearest downtown
   cam(what) {
     if (!what) { __pm.cam(); return; } const m = game.view.me, W = __pm.W;
     // the world's own places (--part=world): the nearest of a kind, seen from so far off and so high
     const near = l => l.filter(Boolean).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0], model = k => () => near(W.buildings.filter(b => k(b)).map(b => ({ x: b.x + b.w / 2, y: b.y + b.h / 2, r: Math.max(b.w, b.h) }))), roads = W.roadPaths.filter(Boolean);
-    const SPOTS = { factory: [model(b => b.model === 'factory'), 700, 160], homes: [model(b => b.model === 'shed'), 260, 70], church: [model(b => b.model === 'church'), 450, 80], deck: [model(b => b.deck), 500, 160], station: [model(b => b.model === 'stationHall'), 900, 260],
+    const SPOTS = { factory: [model(b => b.model === 'factory'), 900, 330, 2.6], homes: [model(b => b.model === 'shed'), 260, 70], church: [model(b => b.model === 'church'), 450, 80], deck: [model(b => b.deck), 800, 520], station: [model(b => b.model === 'stationHall'), 900, 260],
       tunnel: [() => near(roads.flatMap(r => (r.tunnels || []).map(F => ({ x: F.pts[Math.max(0, F.ka - 14)].x, y: F.pts[Math.max(0, F.ka - 14)].y })))), 120, 60], stack: [() => near(roads.filter(r => r.turn).map(r => r.pts[r.pts.length >> 1])), 1500, 700],
       airport: [() => near([...W.layouts().values()].filter(L => L.airport?.w > 0).map(L => ({ x: L.airport.x + L.airport.w / 2, y: L.airport.y + L.airport.h / 2 }))), 2600, 700], lake: [() => near(W.lakesNear({ x: m.x - 60000, y: m.y - 60000, w: 120000, h: 120000 }).filter(l => !l.dry)), 3500, 900] };
-    if (SPOTS[what]) { const [find, d, up] = SPOTS[what], t = find(); if (!t) return 'none'; const a = .8; __pm.cam(t.x - Math.cos(a) * d, t.y - Math.sin(a) * d, W.terrainHeight(t.x - Math.cos(a) * d, t.y - Math.sin(a) * d) + up, a, -Math.atan2(up * .8, d)); return `${Math.round(t.x)}, ${Math.round(t.y)}`; }
+    if (SPOTS[what]) { const [find, d, up, a = .8] = SPOTS[what], t = find(); if (!t) return 'none'; __pm.cam(t.x - Math.cos(a) * d, t.y - Math.sin(a) * d, W.terrainHeight(t.x - Math.cos(a) * d, t.y - Math.sin(a) * d) + up, a, -Math.atan2(up * .8, d)); return `${Math.round(t.x)}, ${Math.round(t.y)}`; }
     if (what === 'tree' || what === 'pine' || what === 'wood') {   // the nearest single one close up, or into the thickest wood about
       const T = W.trees.filter(t => Math.hypot(t.x - m.x, t.y - m.y) < 9000 && t.kind !== undefined), n = t => T.reduce((a, q) => a + (Math.abs(q.x - t.x) < 500 && Math.abs(q.y - t.y) < 500), 0);
       const t = what === 'wood' ? T.filter((_, i) => i % 9 === 0).map(t => [n(t), t]).sort((a, b) => b[0] - a[0])[0][1] : T.filter(t => (what === 'pine') === !!t.kind && !W.hitBuilding(t.x - 130, t.y, 30, 30)).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0];
@@ -54,7 +54,7 @@ const API = {
     put(game.part.ground, game.part.props, game.part.buildings, game.part.trees + (game.part.grass || 0), game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
     put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
     put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim, V.farReach, game.part.far);                                                                                             // 45..49, 50 51 ms of making the world and of the rules, 52 how far the far layer goes, 53 ms of it
-    put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy);                                              // 54..63 the weather, whether you look out of a cabin
+    put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy, V.shore, V.hills, ...V.glows);                                              // 54..64 the weather, whether you look out of a cabin, whether water is near, 65 the hills on the horizon, 66..108 the towns' glow (frame.js, __glows)
     let n = 0; const near = V.lights.length > MOST ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
     const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }

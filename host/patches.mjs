@@ -51,6 +51,11 @@ const PATCHES = [
   ['the same, tufts', 'blades=d2<160*160?5:3', 'blades=__grassR||d2<160*160?5:3', 1],
   ['the same, flowers', 'const n=d2<140*140?6:3;for(let f=0', 'const n=__grassR||d2<140*140?6:3;for(let f=0', 1],
   ['the same, bushes', "it.k==='bush'&&d2<300*300", "it.k==='bush'&&(__grassR||d2<300*300)", 1],
+  // buildings with a model of their own, kept in tiles (frame.js): every side of them, and their red lights apart
+  ['a side of a building, whichever way you come', ',facing:c=>(c.x-S[0])', ',facing:c=>camFree||(c.x-S[0])', 1],
+  ['a column\'s red light, each step', 'if(night&&d<2500)farLight(', 'if(night&&d<2500&&!camFree)farLight(', 1],
+  ['an elevator\'s', "    if(night)farLight(C.x,C.y,top+3,3,'#ff2a1c',c,1.2,255);", "    if(night&&!camFree)farLight(C.x,C.y,top+3,3,'#ff2a1c',c,1.2,255);", 1],
+  ['the railway\'s piers are buildings, near and far', /function railFarPiers\([^)]*\)\{/, 'return;'],
   // the frame itself
   ['the frame', 'function render(dt) {', 'return __render(dt);']
 ];

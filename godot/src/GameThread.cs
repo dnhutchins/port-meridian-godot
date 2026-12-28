@@ -15,7 +15,7 @@ namespace PortMeridian;
 /// What one step of the game left behind: everything Godot needs to draw it (host/src/loop.js writes it).
 public sealed class Step
 {
-    public double[] H = new double[64];
+    public double[] H = new double[109];
     public float[] Meshes = [], Draws = [], Lights = [], Solid = [], Clear = [];     // the last two: triangles that are new every step
     public int[] Groups = [];
     public int Nm, Nd, Ng, Nl, Ns, Nc, Ops;

@@ -24,7 +24,7 @@ const __layers = [
   { name: 'bridges', draw: c => { drawIstBridges(c); drawOvers(c); }, move: 1500, s: 60 },
   { name: 'tunnels', draw: c => drawTunnels(c), move: 1500, s: 60 },
   { name: 'rail', draw: c => drawRail(c), move: 1500, s: 60 },
-  { name: 'water', draw: c => drawWater(c), move: 1500, s: 60 },
+  { name: 'water', draw: c => __water(c), move: 1500, s: 60 },
   { name: 'surfaces', draw: c => { drawSurfaces(c); drawAirportGround(c); }, move: 1200, s: 30 },
   { name: 'street', draw: c => drawStreetGround(c), move: 500, s: 20 },
   { name: 'things', draw: c => { drawFences(c); drawFenceMesh(c); drawWrecks(c); drawLotItems(c, false); drawStreetProps(c, false); for (const r of RAMPS) if (Math.hypot(r.x - c.x, r.y - c.y) < 5600) drawRamp(r, c); }, move: 400, s: 10 },
@@ -47,10 +47,15 @@ function __doors(tx, ty, size, c, roofs) {
   } finally { camFree = false; }
 }
 // towers' red warning lights blink, so they are new each step; which towers are near is looked up twice a second (past DRAW_FAR: the far layer's)
-var __tall = [], __tallAt = 0;
+var __tall = [], __tallAt = 0, __mills = [], __millsAt = 0;
+// wind turbines within DRAW_FAR: they turn, so they are drawn each step (past it: drawFarTurbines)
+function __turbines(c) {
+  if (--__millsAt <= 0) { __millsAt = 30; __mills = buildings.filter(b => b.turbine && Math.hypot(b.x - c.x, b.y - c.y) < DRAW_FAR + 600); }
+  for (const b of __mills) { const x = b.x + b.w / 2, y = b.y + b.h / 2; if (Math.hypot(x - c.x, y - c.y) <= DRAW_FAR && inFrustum(x, y, W.TURBINE.blade)) drawModel(b, c, env.night > .3, true); }
+}
 function __beacons(c) {
-  if (--__tallAt <= 0) { __tallAt = 30; __tall = buildings.filter(b => b.kind === 'tower' && Math.hypot(b.x - c.x, b.y - c.y) < DRAW_FAR && meshable(b)); }
-  for (const b of __tall) towerBeacons(b, buildingStyle(b), true);
+  if (--__tallAt <= 0) { __tallAt = 30; __tall = buildings.filter(b => (b.kind === 'tower' && meshable(b) || b.model === 'headhouse' || b.model === 'column') && Math.hypot(b.x - c.x, b.y - c.y) < DRAW_FAR); }
+  for (const b of __tall) if (b.kind === 'tower') towerBeacons(b, buildingStyle(b), true); else farLight(b.x + b.w / 2, b.y + b.h / 2, b.top + 3, 3, '#ff2a1c', c, 1.2, 255);   // (an elevator, a column)
 }
 // The lights that stand still, for Lamps.cs: street lamps, masts, tunnels, and what shops, entrances and roof signs throw on the street.
 // The list is made again when you have gone 50 m, when a lamp is knocked over, and every two seconds for what has come or gone.
@@ -101,27 +106,82 @@ var __grassR = 0;
 // What is only drawn close by and stands still, in tiles that are made once each and kept while they are near. One tile a step for each
 // kind, nearest first, before it is near enough to be seen: it fades in towards you (reach). `dark`: made again when it gets dark or light.
 const __tiles_ = [
-  { name: 'grass', size: GCELL * 2, reach: 620, ready: (x, y) => { for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (!clutterCache.has(W.hkey(x * 2 + i, y * 2 + j))) { clutterCell(x * 2 + i, y * 2 + j); return false; } return true; },   // (what grows in a square is worked out first, a square a step)
+  { name: 'grass', size: GCELL * 2, reach: 620, ready: (x, y) => { const until = performance.now() + 1; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (!clutterCache.has(W.hkey(x * 2 + i, y * 2 + j))) { if (performance.now() > until) return false; clutterCell(x * 2 + i, y * 2 + j); } return true; },   // (what grows in its squares is worked out first, about a millisecond a step)
     draw: (x, y, c) => { __grassR = GCELL - .001; camFree = true; try { drawClutter({ x: (x + 1 / 2) * GCELL * 2, y: (y + 1 / 2) * GCELL * 2, z: c.z, sin: c.sin, cos: c.cos }); } finally { __grassR = 0; camFree = false; } } },   // (a hair less than half, or it would look at the squares next door too)
   { name: 'doors', size: 600, reach: 900 * VIEW, dark: true, draw: (x, y, c) => __doors(x, y, 600, c, false) },
-  { name: 'roofs', size: 1600, reach: 1500 * VIEW, dark: true, draw: (x, y, c) => __doors(x, y, 1600, c, true) }
+  { name: 'roofs', size: 1600, reach: 1500 * VIEW, dark: true, draw: (x, y, c) => __doors(x, y, 1600, c, true) },
+  // buildings with a model of their own (sheds, factories, churches, piers, parking decks...): in detail, and from there on plainer
+  { name: 'models', size: 500, reach: 1000 * VIEW, dark: true, sig: (x, y) => __modelsIn(x, y, 500), draw: (x, y, c) => __models(x, y, 500, c, true) },
+  { name: 'models far', size: 1600, reach: 8800, inner: 1000 * VIEW, dark: true, sig: (x, y) => __modelsIn(x, y, 1600), draw: (x, y, c) => __models(x, y, 1600, c, false) }
 ];
-let __tileN = 0;
+let __tileN = 0, __tilesTodo = 0; const __mine = [];
+// the ones whose middle is in the tile; as a number that changes when they do
+function __modelsIn(x, y, size) { let h = 7; __mine.length = 0; W.buildingsNear((x + .5) * size, (y + .5) * size, size * .52, b => { if ((b.model || b.deck || b.kind === 'pier') && !b.turbine && Math.floor((b.x + b.w / 2) / size) === x && Math.floor((b.y + b.h / 2) / size) === y) { __mine.push(b); h = (h * 31 + b.id * 7 + Math.round(b.x)) % 1e9; } }); return h; }
+function __models(x, y, size, c, near) {
+  const night = env.night > .3 && gridK > .5; __modelsIn(x, y, size); camFree = true;
+  try {
+    for (const b of __mine.slice()) {
+      const X = b.x + b.w / 2, Y = b.y + b.h / 2, at = (dx, z) => Object.assign(Object.create(c), { x: X + dx, y: Y - 60, z });   // the drawing asks how far off you are; a deck is asked from above and from below
+      if (b.deck) { drawDeck(b, at(-60, 1e5), night, near); drawDeck(b, at(-60, -1e5), night, near); } else drawModel(b, at(near ? -60 : -3000 * VIEW, b.top + 50), night, near);
+      doorClose(); matLevel = emitLevel = toneLevel = 0;
+    }
+  } finally { camFree = false; }
+}
 function __tileFrame(c) {
-  const night = env.night > .3 && gridK > .5; __tileN++;
+  const night = env.night > .3 && gridK > .5; __tileN++; __tilesTodo = 0;
   for (const K of __tiles_) {
-    const Z = K.size, all = K.all ||= new Map(), from = K.reach + 180, n = Math.ceil(from / Z) + 1, gx = Math.floor(c.x / Z), gy = Math.floor(c.y / Z), off = (x, y) => Math.hypot(Math.max(x * Z - c.x, 0, c.x - (x + 1) * Z), Math.max(y * Z - c.y, 0, c.y - (y + 1) * Z)); let pick = null, best = from;
+    const Z = K.size, all = K.all ||= new Map(), from = K.reach + 180, n = Math.ceil(from / Z) + 1, gx = Math.floor(c.x / Z), gy = Math.floor(c.y / Z), off = (x, y) => Math.hypot(Math.max(x * Z - c.x, 0, c.x - (x + 1) * Z), Math.max(y * Z - c.y, 0, c.y - (y + 1) * Z)); let pick = null, best = from, looks = 4;   // looks: whether the world's change was in the tile is asked of so many a step
     for (let x = gx - n; x <= gx + n; x++) for (let y = gy - n; y <= gy + n; y++) {
-      const d = off(x, y); if (d >= best) continue; const T = all.get(W.hkey(x, y)); if (!T || K.dark && T.night !== night || T.ver !== worldVer && __tileN % 10 === 0) { best = d; pick = [x, y]; }   // (the world has changed: looked at again, one every ten steps)
+      const d = off(x, y); if (d >= best) continue; const T = all.get(W.hkey(x, y)); if (T && T.ver !== worldVer && K.sig) { if (looks-- <= 0) { if (!K.dark || T.night === night) continue; } else if (K.sig(x, y) === T.sig) { T.ver = worldVer; if (!K.dark || T.night === night) continue; } }
+      if (!T || K.dark && T.night !== night || T.ver !== worldVer && (K.sig || __tileN % 10 === 0)) { best = d; pick = [x, y]; }   // (the world has changed: looked at again, one every ten steps)
     }
     for (const [k, T] of all) if (off(T.x, T.y) > from + 300) { if (T.mesh) host.Free(T.mesh.id); all.delete(k); }
+    K.todo = pick ? 1 : 0; if (pick) __tilesTodo++;
     if (pick && (!K.ready || K.ready(...pick))) {
       const [x, y] = pick, k = W.hkey(x, y), old = all.get(k); let mesh = 0; __host.layerBegin(c, Math.round(c.x / 1000) * 1000, Math.round(c.y / 1000) * 1000); GLR.setLayer(0);
       try { K.draw(x, y, c); } catch (e) { console.warn('[tile] ' + K.name + ': ' + e.stack); } finally { mesh = __host.layerEnd(); doorClose(); polyZ = undefined; matLevel = emitLevel = toneLevel = 0; }
-      all.set(k, { x, y, ver: worldVer, night, mesh }); if (old?.mesh) host.Free(old.mesh.id);
+      all.set(k, { x, y, ver: worldVer, night, mesh, sig: K.sig?.(x, y) }); if (old?.mesh) host.Free(old.mesh.id);
     }
-    for (const T of all.values()) if (T.mesh) __host.showLayer(T.mesh.id, K.reach);
+    for (const T of all.values()) if (T.mesh) __host.showLayer(T.mesh.id, K.reach, K.inner);
   }
+}
+// lakes and rivers: where they are as in the browser's drawWater, but each point knows how deep it is there (0 at the bank, 1 in the middle)
+function __water(c) {
+  const R = Math.max(DRAW_FAR + 600, farReach), box = { x: c.x - R, y: c.y - R, w: 2 * R, h: 2 * R }, P = (x, y, z, deep) => ({ x: x - c.x, y: y - c.y, z: z - c.z, deep }), put = (a, b, d, e, col, mat) => { for (const [i, j, k] of [[a, b, d], [a, d, e]]) GLR.tri(i, j, k, col[0], col[1], col[2], 1, null, lift, 0, 0, mat); }; let lift = 0;   // lift: a river lies in the ground, and is drawn a little nearer than it is, or the ground would cover its bends
+  for (const L of W.lakesNear(box)) {
+    const d = Math.hypot(L.x - c.x, L.y - c.y) - L.R; if (d > R) continue; const n = d < L.R * 2 ? 48 : 20, z = L.L + (L.dry ? .4 : 0), col = L.dry ? PLAYA_COL : L.m > .7 ? WATER_WET : WATER_COL, at = [0, .55, .85, .95, 1], deep = [1, 1, .55, .22, 0];
+    for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, b = (k + 1) / n * Math.PI * 2, q = (g, j) => P(L.x + Math.cos(g) * L.R * at[j], L.y + Math.sin(g) * L.R * at[j], z, deep[j]); for (let j = 0; j < 4; j++) put(q(a, j), q(a, j + 1), q(b, j + 1), q(b, j), col, L.dry ? 0 : 7); }
+  }
+  for (const V of W.riversNear(box)) {
+    const Q = V.pts, n = Q.length; lift = 3; const nrm = i => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return [-(b.y - a.y) / l, (b.x - a.x) / l]; };
+    for (let i = 0; i < n - 1;) {
+      const d = Math.hypot(Q[i].x - c.x, Q[i].y - c.y), j = Math.min(n - 1, i + (d > 14000 ? 4 : d > 6000 ? 2 : 1)); lift = 3 + d / 700; if (d < R) { const A = nrm(i), B = nrm(j), q = (k, N, s) => P(Q[k].x + N[0] * V.w[k] / 2 * s, Q[k].y + N[1] * V.w[k] / 2 * s, V.wl[k] + .35, 1 - Math.abs(s)); for (const [s, t] of [[-1, -.45], [-.45, 0], [0, .45], [.45, 1]]) put(q(i, A, s), q(i, A, t), q(j, B, t), q(j, B, s), WATER_COL, 7); }
+      i = j;
+    }
+  }
+}
+// the glow over towns: for the six strongest, which way, how wide and how high (as tangents), how strong, its colour; and how deep in one you are
+const __glow = new Float64Array(43);
+function __glows(c) {
+  __glow.fill(0); const L = c && env.night > .05 && gridK > .05 ? cityGlows(c) : null; if (!L) return __glow; let n = 0;
+  for (const o of L) { const w = 1 - smooth01((o.d - o.G.rad * .35) / (o.G.rad * .6)); if (w * o.a > __glow[0]) __glow[0] = w * o.a; }
+  for (const o of L.sort((p, q) => q.a - p.a)) { const G = o.G, k = o.a * smooth01((o.d - 1200) / (G.rad * .4)) * gridK; if (k < .01 || n >= 6) continue; const col = glowTint(G, 1 / 60); __glow.set([Math.atan2(o.dy, o.dx), (G.rad * 1.25 + 2500) / o.d, (G.rad * .45 + 1500) / o.d, k, col[0] / 255, col[1] / 255, col[2] / 255], 1 + n++ * 7); }
+  __glow[0] *= gridK; return __glow;
+}
+// what of the wider world is still on its way and would be seen from here: towns and big roads within DRAW_FAR, and from high up the far
+// towns within 2 km. The pictures wait for it. (Without it `todo` is 0 while the world is still being made: a place gone to at once had no highway.)
+var __awayN = 0, __away = 0;
+function __coming(c) {
+  if (!c || --__awayN > 0) return __away; __awayN = 15; let n = 0; const R = farK > .05 ? 20000 : DRAW_FAR;
+  for (const S of W.settlementsNear({ x: c.x - R, y: c.y - R, w: 2 * R, h: 2 * R }, 0)) if (W.unitOf(S.key)?.state !== 'ready' && (Math.hypot(S.cx - c.x, S.cy - c.y) < DRAW_FAR || !FAR_REC.has(S.key) && farK > .05)) n++;
+  for (const H of W.highwaysNear({ x: c.x - DRAW_FAR, y: c.y - DRAW_FAR, w: 2 * DRAW_FAR, h: 2 * DRAW_FAR }, 0)) if (!H.ramp && H.pts.some((p, i) => i % 6 === 0 && Math.hypot(p.x - c.x, p.y - c.y) < DRAW_FAR - 500 && !W.isLoadedAt(p.x, p.y))) n++;
+  return __away = n;
+}
+// is there open water near enough to be worth mirroring what is on the screen? Looked at twice a second
+var __wetN = 0, __shore = 0;
+function __nearWater(c) {
+  if (!c || --__wetN > 0) return __shore; __wetN = 30; const r = 3000 * VIEW; let m = 1e9; const box = { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r };
+  for (const L of W.lakesNear(box)) if (!L.dry) m = Math.min(m, Math.hypot(L.x - c.x, L.y - c.y) - L.R); if (m > r) for (const V of W.riversNear(box)) for (let i = 0; i < V.pts.length; i += 3) m = Math.min(m, Math.hypot(V.pts[i].x - c.x, V.pts[i].y - c.y)); return __shore = m < r ? 1 : 0;
 }
 var __layerMs;
 function __layerFrame(c) {
@@ -180,7 +240,7 @@ function __render() {
   });
   __timed('loose', () => {
     __lo = true; __host.looseFrom(c); emitLevel = matLevel = toneLevel = 0;
-    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawPropEffects(); drawParticles(c); blaze.draw(c);
+    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); __turbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawWorldEdge(c, env.night > .3); drawPropEffects(); drawParticles(c); blaze.draw(c);
     __lo = false; __host.looseFrom(null); emitLevel = matLevel = toneLevel = 0;
   });
   // the standing lights all round: what is behind you is lit when you turn
@@ -216,8 +276,8 @@ function __driveStep(dt) {
   if (D.t >= D.T) { sim.clock = D.clock; __drive = null; }
 }
 globalThis.__game = {
-  driveStart: __driveStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
-  get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind }; },
+  tiles: __tiles_, driveStart: __driveStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
+  get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
-  get todo() { return (__laterQ?.length || 0) + __miss + (farK < .05 ? farMissing : 0) + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
+  get todo() { return __tilesTodo + (__laterQ?.length || 0) + __miss + __coming(activeCamera) + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
 };
