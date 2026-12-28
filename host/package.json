@@ -1,3 +1,3 @@
 { "name": "port-meridian-host", "private": true, "type": "module",
-  "scripts": { "build": "node build.mjs", "check": "node --stack-size=4000 --max-semi-space-size=64 --no-incremental-marking-task check.mjs", "check-world": "node check-world.mjs", "check-lamps": "node --stack-size=4000 check-lamps.mjs far" },
+  "scripts": { "build": "node build.mjs", "check": "node --stack-size=4000 --max-semi-space-size=64 --no-incremental-marking-task check.mjs", "check-world": "node check-world.mjs", "check-lamps": "node --stack-size=4000 check-lamps.mjs far", "check-wreck": "node --stack-size=4000 --max-semi-space-size=64 check-wreck.mjs" },
   "devDependencies": { "esbuild": "^0.28.0" } }

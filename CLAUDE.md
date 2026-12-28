@@ -14,7 +14,7 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 
 - Decided (2026-12-27): it becomes a desktop game, **Linux first**, and the browser and phone versions end; a repository of its own.
 - **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). Driven on the owner's RTX 3080 Ti 2026-12-27: close, but outside its limits (section 8). The long steps from making the world are cured (2026-12-28); 2 over 50 ms are left on the owner's machine, both from clearing memory.
-- **Stage 1, the street, is done** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, lamps, signs and neon, rain, ground and trees close up, and quality levels are built (all seven steps); the owner chose the `screen` light. The owner accepted it on 2026-12-28. **Stage 2 is agreed and under way:** `docs/STAGE-2-DESIGN.md`; steps 1 to 3 (comparison, missing buildings, water and horizon) are built and wait for the owner's look, step 4 is next (knocked props, smoke, trains). Still wanted from the owner: the `--costs` table and the rain drive at `high`.
+- **Stage 1, the street, is done** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, lamps, signs and neon, rain, ground and trees close up, and quality levels are built (all seven steps); the owner chose the `screen` light. The owner accepted it on 2026-12-28. **Stage 2 is agreed and under way:** `docs/STAGE-2-DESIGN.md`; steps 1 to 4 (comparison, missing buildings, water and horizon, what breaks, runs and smokes) are built; step 5, the loose ends, is next. Still wanted from the owner: the `--costs` table and the rain drive at `high`.
 - `probes/city/` runs the browser game's client with no page and draws its city in Godot. It is evidence, not the start of the code.
 
 ## Layout
@@ -32,6 +32,7 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 node host/check-copy.mjs                                    # game/ is untouched
 cd host && node build.mjs && npm run check                  # the game with no Godot: city, drive, step times
 cd host && npm run check-lamps                              # after a change to lamps: none may jump in brightness (2 minutes)
+cd host && npm run check-wreck                              # after a change to props, fences or layers: what is knocked over is drawn once, and at once (1 minute)
 cd host && npm run check-world                              # after any patch to the generator: still the same world (17 s)
 GODOT=... ./build-linux.sh && build/port-meridian/port-meridian.x86_64 --headless -- --check
 ```

@@ -84,7 +84,7 @@ public partial class Main : Node3D
     void Draw(double now)
     {
         // meshes come and go in the order the game says, so a step's list of them counts from when all before it are in
-        int k = steps.Count - 1; while (k >= 0 && steps[k].Ops > world.Applied) k--; if (k >= 0 && steps[k] != shown) { shown = steps[k]; world.Show(shown); }
+        int k = steps.Count - 1; while (k >= 0 && steps[k].Ops > world.Applied) k--; if (k >= 0 && steps[k] != shown) { shown = steps[k]; world.Hide(shown.H, (long)shown.Ox, (long)shown.Oy); world.Show(shown); }
         int i = steps.Count - 1; double at = game.FixedStep > 0 ? double.MaxValue : now - delay; while (i > 0 && steps[i].Time > at) i--;
         var a = steps[i]; var b = steps[Math.Min(i + 1, steps.Count - 1)]; float t = b == a ? 1 : (float)Math.Clamp((at - a.Time) / Math.Max(1e-6, b.Time - a.Time), 0, 1);
         for (int q = 0; q < i - 1 && steps.Count > 3 && steps[0] != shown; q++) { game.Spare.Enqueue(steps[0]); steps.RemoveAt(0); }

@@ -1,9 +1,9 @@
 // One step of the game, called by the host: input in, state out.
 import { fire, hearWorkers, pad, runTimers } from './page.js';
 import { HOURS, place, PLACES } from './places.js';
-import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, showLayer } from './renderer.js';
-globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer };
-const HEAD = 109, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
+import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, puff, rigBegin, rigEnd, showLayer } from './renderer.js';
+globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer, rigBegin, rigEnd, puff };
+const HIDE = 128, HEAD = 109 + 1 + HIDE, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
 const API = {
   start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
@@ -54,7 +54,7 @@ const API = {
     put(game.part.ground, game.part.props, game.part.buildings, game.part.trees + (game.part.grass || 0), game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
     put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
     put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim, V.farReach, game.part.far);                                                                                             // 45..49, 50 51 ms of making the world and of the rules, 52 how far the far layer goes, 53 ms of it
-    put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy, V.shore, V.hills, ...V.glows);                                              // 54..64 the weather, whether you look out of a cabin, whether water is near, 65 the hills on the horizon, 66..108 the towns' glow (frame.js, __glows)
+    put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy, V.shore, V.hills, ...V.glows); { const l = out.phide, n = Math.min(HIDE, l.length); h[i] = n / 2; for (let k = 0; k < n; k++) h[i + 1 + k] = l[k]; i += 1 + HIDE; }                                              // 54..64 the weather, whether you look out of a cabin, whether water is near, 65 the hills on the horizon, 66..108 the towns' glow (frame.js, __glows), 109 how many props are hidden in their meshes, then the middle of each
     let n = 0; const near = V.lights.length > MOST ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
     const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }

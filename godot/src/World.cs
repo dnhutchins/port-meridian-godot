@@ -148,6 +148,14 @@ public sealed class World
             int shows = (near < trees.NearTo ? 1 : 0) | (near < trees.MidTo && far > .8f * trees.NearTo ? 2 : 0) | (near < trees.FarTo && far > .8f * trees.MidTo ? 4 : 0); if (shows == it.Shows) continue; it.Shows = shows; foreach (var (_, i, l) in it.Wood) RS.InstanceSetVisible(i, (shows >> l & 1) != 0);
         }
     }
+    readonly Vector4[] hidden = new Vector4[32]; int hiddenN; double hiddenSum;
+    /// The props that are down: their standing copies are left out of the props' meshes.
+    public void Hide(double[] h, long ox, long oy)
+    {
+        int n = (int)h[109]; double sum = n + ox * 3.0 + oy * 7.0; for (int i = 0; i < n * 2; i++) sum = sum * 1.0001 + h[110 + i] * (i + 1); if (sum == hiddenSum) return; hiddenSum = sum; hiddenN = n;
+        for (int i = 0; i < n; i++) { float x = (float)((h[110 + i * 2] - ox) * .1), y = (float)((h[111 + i * 2] - oy) * .1); ref var v = ref hidden[i >> 1]; if ((i & 1) == 0) v = new Vector4(x, y, 1e9f, 1e9f); else { v.Z = x; v.W = y; } }
+        for (int m = 8; m < 12; m++) { mats[m].SetShaderParameter("hide_props", hidden); mats[m].SetShaderParameter("hide_n", n); }
+    }
     public void Look(Vector3 cam, float night, Vector2 hide, float focal, float reach, Vector3 light) { Woods(cam); foreach (var m in new[] { far, lamp }) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("focal_px", focal); m.SetShaderParameter("far_reach", reach); } loose.SetShaderParameter("light", light); looseClear.SetShaderParameter("light", light); foreach (var m in mats) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("hide_at", hide); } }
 
     // ---- the vehicles: where each part is between the last two steps

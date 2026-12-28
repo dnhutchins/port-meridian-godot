@@ -132,3 +132,23 @@ The runs differ from each other as much as the builds do, but each number is a l
 **Not looked at:** the speed since the wind turbines close by were added (0.1 ms a step beside a farm, by the game's own clock), lightning, the world's edge, and the change from the full to the plain form of a building while driving.
 
 **Pictures wait for the world now.** `todo` was 0 while the world was still being made, so a place gone to at once had no highway and no skyline.
+
+### Step 4: what breaks, runs and smokes (2026-12-28)
+
+Four more places (22 to 25), noon and night; the browser on the left of each pair.
+
+![A wreck, fences, a train, smoke](pictures/stage-2-step-4.jpg)
+
+**Knocked things and fallen fences.** The browser hides the standing copy by its middle and draws the fallen one by hand; so does this. The middles (64 at most, twice the browser's) go to the shader with each step. What lies still is in a layer, made again only when something new has come to rest; what is still falling is in a small mesh made anew each step. `host/check-wreck.mjs` knocks 34 props and 4 fences over and watches 480 steps: nothing is drawn twice and nothing is missing.
+
+**Trains** (`__trains`): a car of each kind is recorded once and then moved like a part of a vehicle, so it has shadows and lamp light, and its way is smoothed between steps. They stood still in a mesh made once a minute before.
+
+**Traffic signals.** Their lamps were in a layer made again every ten seconds, so they changed up to ten seconds late. The heads are in a layer, dark; the lamp that is lit is drawn each step.
+
+**Smoke, flares, wind-blown paper.** Where a puff is, is the browser's own reckoning; here it is soft towards its rim and brighter in the sun.
+
+**Billboards stood in other places than in the browser**, a fault of stage 1: a town's signs were placed over the steps after it came, and which spots were free then depended on what else had come meanwhile. Now nothing more of the world comes until they stand. All 113 of the first town are where the browser has them.
+
+**Measured here** as before, the build of steps 1 to 3 and this one in turn, twice each: the middle step 13.2 and 13.8 ms, now 14.0 and 13.9; 99 in 100 36.3 and 37.8, now 37.7 and 39.2; steps over 50 ms 27 and 29, now 27 and 33; memory the same.
+
+**Not looked at:** a thing while it falls, a hydrant's jet, a train as it passes (only a still picture; its way is smoothed like a vehicle's), and a town's signs coming late when you fly fast.

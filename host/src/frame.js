@@ -4,7 +4,11 @@ var __all, __lo, __tiles, __miss = 0;   // __lo: seen from the camera after all,
 // work put off (build.mjs says which): a couple of milliseconds a step, a unit at a time, in the order the units came
 var __laterQ;
 function __later(u, g) { (__laterQ ||= []).push([u, g]); }
-function __laterDrop(u) { if (__laterQ) __laterQ = __laterQ.filter(j => j[0] !== u); }
+function __laterDrop(u) { if (__laterQ) __laterQ = __laterQ.filter(j => j[0] !== u); if (__signs) __signs = __signs.filter(j => j[0] !== u); }
+// Where a unit's signs stand depends on what else is there (one spot taken, and every billboard after it is another), so they are placed
+// before anything more of the world comes: with the time that is for making it. True: that time is used up.
+var __signs;
+function __signsFirst(ms) { if (!__signs?.length) return false; const until = performance.now() + ms; while (__signs.length && performance.now() < until) if (__signs[0][1].next().done) __signs.shift(); return true; }
 // a town's road pieces into or out of the ground's chunks, a chunk at a time
 function* __groundG(what, list) { const by = new Map(); for (const p of list) { const k = Math.floor(p.mx / CHUNK) * 65536 + Math.floor(p.my / CHUNK); let l = by.get(k); if (!l) by.set(k, l = []); l.push(p); } yield; for (const l of by.values()) { GROUND[what](l); yield; } }
 function __laterWork(ms) { const until = performance.now() + ms; while (__laterQ?.length && performance.now() < until) if (__laterQ[0][1].next().done) __laterQ.shift(); }
@@ -27,9 +31,78 @@ const __layers = [
   { name: 'water', draw: c => __water(c), move: 1500, s: 60 },
   { name: 'surfaces', draw: c => { drawSurfaces(c); drawAirportGround(c); }, move: 1200, s: 30 },
   { name: 'street', draw: c => drawStreetGround(c), move: 500, s: 20 },
-  { name: 'things', draw: c => { drawFences(c); drawFenceMesh(c); drawWrecks(c); drawLotItems(c, false); drawStreetProps(c, false); for (const r of RAMPS) if (Math.hypot(r.x - c.x, r.y - c.y) < 5600) drawRamp(r, c); }, move: 400, s: 10 },
+  { name: 'things', draw: c => { drawFences(c); drawWrecks(c); drawLotItems(c, false); __props = 2; drawStreetProps(c, false); __props = 0; for (const r of RAMPS) if (Math.hypot(r.x - c.x, r.y - c.y) < 5600) drawRamp(r, c); }, move: 400, s: 10 },
+  { name: 'wire', draw: c => drawFenceMesh(c), move: 400, s: 20, sig: () => PROP_FB.size },
+  { name: 'signals', draw: c => { __heads = []; __names = []; __props = 1; try { drawStreetProps(c, false); } finally { __props = 0; __lamps = __heads; __blades = __names; __heads = __names = null; } }, move: 400, s: 20, sig: () => __downs.signals },
+  { name: 'broken', draw: c => __broken(c, true), move: 400, s: 60, dark: true, sig: () => __downs.still },
   { name: 'signs', draw: c => drawSigns(c, env.night > .3 && gridK > .5), move: 350, s: 10, dark: true }
 ];
+// ---- what has been knocked over or brought down. Its standing copy is hidden in the mesh by its middle (propHide); what lies still is
+// in the layer `broken`, and what is still falling in a mesh of its own, made again each step for as long as anything falls.
+var __rigid = false, __props = 0, __heads = null, __lamps = [], __names = null, __blades = [], __fallen = null; const __downs = { still: 0, signals: 0, falling: 0 }, __STILL = 6;   // s: by then everything lies still
+function __countDowns() {
+  const tt = sigTime(); let still = 0, signals = 0, falling = 0;
+  forEachKnock(k => { if (tt - k.t0 > __STILL) still = (still * 31 + k.id + 1) % 1e9; else falling++; if (W.propOf(k.id)?.k === 'signal') signals = (signals * 31 + k.id + 1) % 1e9; });
+  for (const key of fenceBreakKeys()) if (tt - fenceBreakOf(key).t0 > __STILL) still = (still * 31 + 7) % 1e9; else { falling++; still = (still * 31 + 3) % 1e9; }   // (a new gap: the rest of that fence)
+  __downs.still = still; __downs.signals = signals; __downs.falling = falling;
+}
+function __broken(c, still) {
+  const tt = sigTime(), lit = env.night > .3 && gridK > .5, is = k => tt - k.t0 > __STILL === still; camFree = true;
+  try {
+    for (const L of PROP_FB) {
+      const f = L.fence, d = (Math.hypot(L.x + L.w / 2 - c.x, L.y + L.h / 2 - c.y) - Math.max(L.w, L.h) / 2) / VIEW; if (!f || f === 'none' || d > 1600) continue;
+      fenceRuns(L, (r, g, k) => {
+        if (!r) { if (is(k)) drawFallenFence(L, f, g, fenceFall(k, tt), k.fall); return; } if (!still) return;
+        drawFenceRun(L, f, r, d < 450, d); if (f === 'chain') worldPolyT([{ x: r.x0, y: r.y0, z: terrainHeight(r.x0, r.y0) + .5 }, { x: r.x1, y: r.y1, z: terrainHeight(r.x1, r.y1) + .5 }, { x: r.x1, y: r.y1, z: terrainHeight(r.x1, r.y1) + 12.2 }, { x: r.x0, y: r.y0, z: terrainHeight(r.x0, r.y0) + 12.2 }], [150, 160, 165, .28], 1, null, 0);
+      });
+    }
+    forEachKnock(k => { const p = W.propOf(k.id); if (!p || !is(k) || Math.hypot(p.x - c.x, p.y - c.y) > (p.k === 'lamp' || p.k === 'signal' ? 4200 : PROP_R)) return; drawProp(p, propPose(p, k, tt), lit); });
+  } finally { camFree = false; matLevel = emitLevel = 0; }
+}
+function __falling(c) {
+  const old = __fallen; __fallen = null;
+  if (__downs.falling) { __host.layerBegin(c, Math.round(c.x / 1000) * 1000, Math.round(c.y / 1000) * 1000); GLR.setLayer(0); __broken(c, false); __fallen = __host.layerEnd(); }
+  if (old) host.Free(old.id); if (__fallen) __host.showLayer(__fallen.id);
+}
+// ---- the lit lamp of each signal: the heads are in the layer `signals`, all dark
+function __signals(c) {
+  const near = (300 * VIEW) ** 2; for (const q of __blades) { const x = c.x - q[1], y = c.y - q[2]; if (x * x + y * y < near && x * -q[4][1] + y * q[4][0] > 0 && inFrustum(q[1], q[2], 20)) drawText(...q); }   // the names of the streets at the crossing you are at
+  if (gridK <= .5) return; const tt = sigTime(), R = (1500 * VIEW) ** 2; emitLevel = 255;
+  for (const h of __lamps) {
+    const dx = c.x - h.x, dy = c.y - h.y, f0 = Math.cos(h.face), f1 = Math.sin(h.face); if (dx * dx + dy * dy > R || dx * f0 + dy * f1 <= 0 || !inFrustum(h.x, h.y, 10)) continue;
+    const on = W.signalState(h.at[0], tt, h.at[1]); if (!(on >= 0 && on < 3)) continue;
+    const x = h.x + f0 * 3.05, y = h.y + f1 * 3.05, z = h.z + 8.2 - (2 - on) * 3, a = 1.1; worldPolyT([{ x: x + f1 * a, y: y - f0 * a, z: z - 1 }, { x: x - f1 * a, y: y + f0 * a, z: z - 1 }, { x: x - f1 * a, y: y + f0 * a, z: z + 1 }, { x: x + f1 * a, y: y - f0 * a, z: z + 1 }], SIG_ON[on], 1, null, 1);
+  }
+  emitLevel = 0;
+}
+// ---- trains: a car of each kind recorded once, moved like a vehicle's part
+const __cars = new Map(); let __rails = [], __railsAt = 0, __smoke = [], __smokeAt = 0;
+function __carOf(col, head, tail, night) {
+  const k = [col, head, tail, night].join(); let M = __cars.get(k); if (M) return M;
+  const cam = activeCamera, lo = __lo, len = RAIL.carLen - 6; __lo = true; __rigid = true; camFree = true; activeCamera = Object.assign(Object.create(cam), { x: 0, y: 0, z: 0 }); __host.rigBegin();
+  try { drawCar({ x: 0, y: 0, z: 0 }, { x: -len, y: 0, z: 0 }, { col }, head, tail, night, true, 0); } finally { M = __host.rigEnd(); activeCamera = cam; __lo = lo; __rigid = false; camFree = false; emitLevel = matLevel = 0; }
+  __cars.set(k, M); return M;
+}
+function __trains(c) {
+  const R = Math.max(DRAW_FAR, farReach), t = sigTime(), night = env.night > .3; if (--__railsAt <= 0) { __railsAt = 30; __rails = W.railLinesNear({ x: c.x - R, y: c.y - R, w: 2 * R, h: 2 * R }, 0, true); }
+  __rails.forEach((L, li) => {
+    for (const tr of W.railTrains(L, t)) {
+      const mid = W.railPoint(L, tr.s, tr.off), d = Math.hypot(mid.x - c.x, mid.y - c.y); if (d > R || !inFrustumFar(mid.x, mid.y, 900, R)) continue; const n = RAIL.cars, len = n * RAIL.carLen;
+      for (let k = 0; k < n; k++) {
+        const sc = tr.s + tr.dir * (len / 2 - (k + .5) * RAIL.carLen), h = RAIL.carLen / 2 - 3, f = W.railPoint(L, sc + tr.dir * h, tr.off), b = W.railPoint(L, sc - tr.dir * h, tr.off); if (W.railModeAt(L, sc) === 2) continue;
+        const X = [f.x - b.x, f.y - b.y, f.z - b.z], l = Math.hypot(...X) || 1, q = Math.hypot(X[0], X[1]) || 1; X[0] /= l; X[1] /= l; X[2] /= l; const Y = [-X[1] * l / q, X[0] * l / q, 0], Z = [X[1] * Y[2] - X[2] * Y[1], X[2] * Y[0] - X[0] * Y[2], X[0] * Y[1] - X[1] * Y[0]], M = __carOf(L.col, k === 0, k === n - 1, night);
+        GLR.who(9e6 + (li * 64 + (tr.j & 63)) * 8 + k); for (const p of M.parts) GLR.model(M, p.first, p.count, [f.x, f.y, f.z], [...X, ...Y, ...Z], p.r, p.g, p.b, p.emit, p.mat);
+        if (d < 900 * VIEW || night) { __lo = true; __host.looseFrom(c); for (const s of [-9, 9]) { if (k === 0) farLight(f.x + Y[0] * s + X[0], f.y + Y[1] * s + X[1], f.z + 12, 4, '#ffffff', c, 1.6, 255); if (k === n - 1) farLight(b.x + Y[0] * s - X[0], b.y + Y[1] * s - X[1], b.z + 12, 3, '#ff2a20', c, 1.4, 255); } __lo = false; __host.looseFrom(null); }
+      }
+    }
+  });
+}
+// ---- smoke and flares: the browser's own reckoning (drawPlumes); the stacks here, and those of the far towns
+function __plumes(c) {
+  if (--__smokeAt <= 0) { __smokeAt = 30; __smoke = buildings.filter(b => (b.model === 'stack' || b.model === 'flare') && Math.hypot(b.x - c.x, b.y - c.y) < DRAW_FAR); }
+  const night = env.night > .3, seen = s => inFrustumFar(s.x, s.y, 3500, farReach + 4000); STACKS_DRAWN.length = 0; for (const b of __smoke) STACK_SRC(b, b.x + b.w / 2, b.y + b.h / 2);
+  drawPlumes(c, night, STACKS_DRAWN.filter(seen)); drawPlumes(c, night, FAR_STACKS.filter(seen));
+}
 // what the browser draws by hand on a building close by: its doors and porch, graffiti, the signs that hang over the shops and stand on
 // the roof. Each is asked for as if seen from in front of it, so all of it is there whichever way you come.
 function __doors(tx, ty, size, c, roofs) {
@@ -188,7 +261,7 @@ function __layerFrame(c) {
   const t = performance.now(); let pick = null, most = 1;
   for (const Y of __layers) {
     if (Y.off) continue;
-    const due = Y.at === undefined ? 99 : Math.max(Math.hypot(c.x - Y.x, c.y - Y.y) / Y.move, (t - Y.at) / 1000 / Y.s, Y.ver !== worldVer ? 1.01 : 0, Y.dark && Y.night !== (env.night > .3 && gridK > .5) ? 50 : 0);
+    const due = Y.at === undefined ? 99 : Math.max(Math.hypot(c.x - Y.x, c.y - Y.y) / Y.move, (t - Y.at) / 1000 / Y.s, Y.ver !== worldVer ? 1.01 : 0, Y.dark && Y.night !== (env.night > .3 && gridK > .5) ? 50 : 0, Y.sig && Y.sig() !== Y.k ? (Y.name === 'broken' ? 1e6 : 1e5) : 0);
     if (due > most) { most = due; pick = Y; }
   }
   if (pick) {
@@ -197,7 +270,7 @@ function __layerFrame(c) {
     try { Y.draw(c); for (const f of deferredTrans) f(); } catch (e) { Y.off = true; console.warn('[layer] ' + Y.name + ' left out: ' + e.stack); }
     doorClose(); polyZ = undefined; matLevel = emitLevel = 0;
     Y.mesh = __host.layerEnd(); if (old) host.Free(old.id);
-    Object.assign(Y, { x: c.x, y: c.y, at: t, ver: worldVer, night: env.night > .3 && gridK > .5, ms: performance.now() - t });
+    Object.assign(Y, { x: c.x, y: c.y, at: t, ver: worldVer, k: Y.sig?.(), night: env.night > .3 && gridK > .5, ms: performance.now() - t });
   }
   for (const Y of __layers) if (Y.mesh) __host.showLayer(Y.mesh.id, Y.reach);
   __layerMs = performance.now() - t;
@@ -226,7 +299,7 @@ function __render() {
   __timed('props', () => propFrame(c));
   __timed('buildings', () => drawBuildingChunks(c, env.night > .3 && gridK > .5, performance.now()));
   __timed('trees', () => __trees(c));
-  __timed('layers', () => { __laterWork(2); __layerFrame(c); });
+  __timed('layers', () => { __laterWork(2); __countDowns(); __layerFrame(c); __falling(c); });
   __timed('grass', () => __tileFrame(c));
   __all = false;
   __timed('vehicles', () => {
@@ -238,9 +311,10 @@ function __render() {
       if (VIEW > 1 && night && d2 > (1750 * VIEW) ** 2 && !isAir(v.type) && lampsOn(v)) { __lo = true; __host.looseFrom(c); farCarLamps(v, c, smooth01((Math.sqrt(d2) - 1750 * VIEW) / 150) * (1 - smooth01((Math.sqrt(d2) - 6300) / 700))); __lo = false; __host.looseFrom(null); }
     }
   });
+  __timed('trains', () => __trains(c));
   __timed('loose', () => {
     __lo = true; __host.looseFrom(c); emitLevel = matLevel = toneLevel = 0;
-    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); __turbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawWorldEdge(c, env.night > .3); drawPropEffects(); drawParticles(c); blaze.draw(c);
+    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); __turbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawWorldEdge(c, env.night > .3); __signals(c); drawDebris(c); drawPropEffects(); __plumes(c); drawParticles(c); blaze.draw(c);
     __lo = false; __host.looseFrom(null); emitLevel = matLevel = toneLevel = 0;
   });
   // the standing lights all round: what is behind you is lit when you turn
@@ -279,5 +353,5 @@ globalThis.__game = {
   tiles: __tiles_, driveStart: __driveStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
   get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
-  get todo() { return __tilesTodo + (__laterQ?.length || 0) + __miss + __coming(activeCamera) + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
+  get todo() { return __tilesTodo + (__laterQ?.length || 0) + (__signs?.length || 0) + __miss + __coming(activeCamera) + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
 };

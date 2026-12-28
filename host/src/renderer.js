@@ -12,6 +12,28 @@ export function beginStep(x, y) { out.nd = out.ng = out.nm = 0; out.ox = Math.ro
 // what is new every step (fire, smoke, points of light far off, a car's underside): single triangles, solid and see-through. Each
 // goes as a row of a MultiMesh: its corners as the columns of the transform (metres, height second), its colour, whether it shines, its bias
 export const loose = [{ v: new Float32Array(1 << 12), n: 0 }, { v: new Float32Array(1 << 14), n: 0 }], MOST_LOOSE = 30000;
+// a puff of smoke: six triangles round its middle, facing you, soft towards the rim (loose.gdshaderinc)
+export function puff(x, y, z, r, rx, ry, g, alpha) {
+  const q = loose[1]; if (q.n + 6 >= MOST_LOOSE || !from || (x - from.x) * from.cos + (y - from.y) * from.sin < -r) return; if ((q.n + 6) * LOOSE_FLOATS > q.v.length) q.v = grow(q.v, (q.n + 6) * LOOSE_FLOATS);
+  const X = x - out.ox, Y = y - out.oy, F = q.v; for (let k = 0; k < 6; k++) {
+    const a = k * 1.0471976, b = a + 1.0471976, ha = Math.cos(a) * r, hb = Math.cos(b) * r, o = q.n++ * LOOSE_FLOATS;
+    F[o] = X * .1; F[o + 1] = (X + rx * ha) * .1; F[o + 2] = (X + rx * hb) * .1; F[o + 4] = z * .1; F[o + 5] = (z + Math.sin(a) * r * .8) * .1; F[o + 6] = (z + Math.sin(b) * r * .8) * .1; F[o + 8] = Y * .1; F[o + 9] = (Y + ry * ha) * .1; F[o + 10] = (Y + ry * hb) * .1;
+    F[o + 12] = F[o + 13] = g / 255; F[o + 14] = Math.min(1, g / 255 + .02); F[o + 15] = Math.min(1, alpha * 1.5); F[o + 16] = 2; F[o + 17] = 0;
+  }
+}
+// ---- something rigid (a train's car), recorded once and then moved like a part of a vehicle: a colour, a part
+let rig = null;
+export function rigBegin() { rig = new Map(); }
+function rigTri(A, B, C, r, g, b, emit, mat) {
+  const k = [c8(r), c8(g), c8(b), emit > 0 ? 1 : 0, mat].join(); let l = rig.get(k); if (!l) rig.set(k, l = []);
+  const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = C.x - A.x, vy = C.y - A.y, vz = C.z - A.z, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, n = Math.hypot(nx, ny, nz); if (n < 1e-6) return;
+  for (const p of [A, B, C]) l.push(p.x, p.y, p.z, nx / n, ny / n, nz / n);
+}
+export function rigEnd() {
+  let n = 0; for (const l of rig.values()) n += l.length / 6; const V = new Uint8Array(n * 24), F = new Float32Array(V.buffer), I = new Uint32Array(n), parts = []; let i = 0;
+  for (const [k, l] of rig) { const [r, g, b, emit, mat] = k.split(',').map(Number); parts.push({ first: i, count: l.length / 6, r: r / 255, g: g / 255, b: b / 255, emit, mat }); for (let q = 0; q < l.length; q += 6, i++) { F.set([l[q], l[q + 1], l[q + 2]], i * 6); for (let j = 0; j < 3; j++) V[i * 24 + 12 + j] = s8(l[q + 3 + j]); V.fill(255, i * 24 + 16, i * 24 + 20); I[i] = i; } }
+  rig = null; const id = ++ids; host.Model(id, n, n, true, V, bytes(I)); return { id, parts };
+}
 let from = null;   // the camera they are given from; none: they aren't wanted
 export function looseFrom(c) { from = c; }
 function looseTri(A, B, C, r, g, b, alpha, bias, emit) {
@@ -33,6 +55,7 @@ let L = null; const f32 = [new Float32Array(1 << 16), new Float32Array(1 << 14)]
 const c8 = v => v < 0 ? 0 : v > 255 ? 255 : Math.round(v), s8 = v => Math.max(-127, Math.min(127, Math.round(v * 127)));
 function tri(A, B, C, r, g, b, alpha, t, bias, emit, nightE, mat = 0, d0 = 0, d1 = 0, tone = 0) {
   if (mat === 255) return;                             // (flat shadows: Godot has real ones)
+  if (rig) { rigTri(A, B, C, r, g, b, emit, mat); return; }
   if (!L) { if (from) looseTri(A, B, C, r, g, b, alpha, bias, emit); return; }
   const k = alpha >= .985 || t ? 0 : 1; if (k && emit > 0) return;   // (painted pools of light)
   if ((nv[k] + 3) * 10 > f32[k].length) { f32[k] = grow(f32[k], (nv[k] + 3) * 10); u8[k] = new Uint8Array(f32[k].buffer); }

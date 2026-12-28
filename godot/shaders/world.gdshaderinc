@@ -12,6 +12,7 @@ uniform sampler2DArray mat_tex : filter_linear_mipmap_anisotropic, repeat_enable
 uniform vec3 cam;          // where the camera is, whatever is being drawn (in the shadow passes too)
 uniform float night_e;     // how lit the lit windows are
 uniform vec3 reach_r;      // VIEW, DEEP_R, NEAR_R
+uniform vec4 hide_props[32]; uniform int hide_n;   // the middles of props that are down and lots whose fence is: they are drawn elsewhere (frame.js, __broken)
 uniform vec2 hide_at;      // the centre of the building the camera is in or by
 uniform ivec2 origin;      // which kilometre the scene is drawn round
 uniform int gnd_l[7]; uniform int gnd_d[7]; uniform sampler2DArray fine_tex : filter_linear_mipmap_anisotropic, repeat_enable;   // the ground's layers, the grain over each, and its textures at 1024
@@ -47,7 +48,7 @@ void vertex() {
   vec2 two = floor(CUSTOM3.xy * 255.0 + 0.5);
 #ifdef PROP
   float reach = two.x + two.y * 256.0;
-  hide = dc >= reach || dc < CUSTOM2.z; k = ((t & 2) != 0 ? inst.z : 1.0) * ((t & 1) != 0 ? 1.0 - smoothstep(reach - 600.0, reach, dc) : 1.0);
+  hide = dc >= reach || dc < CUSTOM2.z; for (int i = 0; i < hide_n; i++) { vec4 h = hide_props[i >> 1]; if (length(c - ((i & 1) == 0 ? h.xy : h.zw)) < 0.005) hide = true; } k = ((t & 2) != 0 ? inst.z : 1.0) * ((t & 1) != 0 ? 1.0 - smoothstep(reach - 600.0, reach, dc) : 1.0);
 #else
   float wide = reach_r.x, deep = reach_r.y, near = inst.y > 0.5 ? reach_r.z : 0.0;
   hide = (t & 128) != 0 ? ((t & 1) != 0 ? dc >= deep : (dc < deep || dc >= near)) : ((t & 1) != 0 && dc >= near) || ((t & 2) != 0 && dc < near);

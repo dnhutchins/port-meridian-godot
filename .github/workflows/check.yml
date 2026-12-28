@@ -50,6 +50,9 @@ jobs:
       - name: Street lamps come and go softly
         run: npm run check-lamps
         working-directory: host
+      - name: What is knocked over leaves its mesh and lies there, in the same step
+        run: npm run check-wreck
+        working-directory: host
       - name: The built game, played a little without a picture
         run: |
           set -o pipefail
