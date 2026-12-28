@@ -146,3 +146,22 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 
   Over the usual three minutes, in rain: frames over 24 ms, 11 before and 2 now; the longest 46 and 34 ms. **This may be what the owner's 114 ms frame was;** that isn't proven.
 - **Rain's cost to the game's thread:** none to speak of (15.3 ms a step in the middle). To the graphics card: not known; `--drive=180 --rain` measures it.
+
+**What steps 2 to 5 cost, on the owner's machine** (RTX 3080 Ti, Ryzen 9 5950X, 3840 by 1528, far, `screen`, frame rate not held, 2026-12-27, one run each):
+
+| | Dry | Rain | Limit |
+| --- | --- | --- | --- |
+| Frames a second | 106 | 84 | |
+| Frame, middle | 9.3 ms | 11.5 ms | |
+| 99 frames in 100 | 13.7 ms | **18.8 ms: fails** | 16.7 |
+| The longest frame | 21.6 ms | 21.9 ms | 33 |
+| Game step, middle | 9.2 ms | 9.7 ms | |
+| 99 game steps in 100 | **27.5 ms: fails** | **26.4 ms: fails** | 16.7 |
+| The longest game step | **103 ms: fails** | **114 ms: fails** | 50 |
+| Game steps over 50 ms | **9: fails** | **5: fails** | 0 |
+| Memory | **4.4 GB: fails** | 3.9 GB | 4 GB |
+
+- **The picture passes in the dry, for the first time,** with about 60% more pixels than the 2560 by 1440 the limits were set for. Rain adds about 2 ms in the middle and misses for 1 frame in 100; at 2560 by 1440 it hasn't been measured.
+- **No frame over 24 ms in either.** The 114 ms frame hasn't come back.
+- **The long game steps are the oldest open fault,** and are not the picture's: the longest are all making the world (58 to 83 ms of it in those over 65 ms).
+- **Memory in the dry drive is over the limit.** Why is not known; the game's own part of it is 1 GB.
