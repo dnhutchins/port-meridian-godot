@@ -1,6 +1,6 @@
 # Stage 1: the street
 
-Status: **begun 2026-12-27 on the owner's word; steps 1 to 4 are built** (section 8); the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
+Status: **begun 2026-12-27 on the owner's word; steps 1 to 5 are built** (section 8); the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
 
 ## 1. What decides it
 
@@ -126,3 +126,23 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - **Found on the way:** since v25.15 the F9 car could catch fire and end the drive standing still. It can't be damaged now.
 - **Not there:** lamps' light has no highlight on glossy things yet (wet roads, step 5). Only the nearest six cast shadows: further off, light goes through walls.
 - **Cost to the game's thread:** none to speak of: one F9 drive here, far, 14.4 ms a step in the middle, 99 in 100 within 38.1, longest 155, 28 over 50 ms. Godot's frames over 12 ms are as rare by night as by day (23 and 29 of 13,000 each). One frame of 69 ms by night isn't explained, like the one of 114 ms in stage 0. What it costs the graphics card isn't known.
+
+**Step 5, rain and wet** (2026-12-28, on the owner's word):
+
+- **The street** (`wet.gdshaderinc`, `world.gdshaderinc`): wet things are darker and smoother, a film of water lies over the grain, and puddles over flat hard ground, with rings where drops fall within 26 m. Grass soaks most of it up. Where the puddles lie is worked out from the place, so they stay put, but they are not the browser's puddles.
+- **What it mirrors:** windows, signs and cars by Godot's screen-space reflections, on only while it is wet (F7 turns them off, to see what they cost). Street lamps by a picture of each, stood on its head under the ground and drawn long (`streak.gdshaderinc`): screen-space has no lamp that is above the top of the picture, and most are. A lamp hidden by a house on the screen isn't mirrored.
+- **Lamps and signs give highlights** on whatever is smooth, wet or not.
+- **Falling rain** (`Rain.cs`): 9,000 streaks in a box round the camera, moved by the graphics card, lit by the lamps they pass, leaning with the wind and with your speed.
+- **Drops on the windscreen** from the driver's seat, running down, or up at speed. There are no wipers.
+- **F6** makes it rain or stop.
+- **Not there:** rain falls through awnings, bridges and roofs you stand under (not in tunnels, where it stops as in the browser). No splashes above the ground.
+- **Found on the way: C#'s own clearing of memory stopped the picture.** The drive report now says what each long frame was doing, and in 9 of 11 it was that. C# made 4.7 GB of short-lived objects in a one-minute drive (buffers for each mesh; two for the loose triangles thrown away every step). They are lent and given back now, Godot's copies are let go by hand, and C# is told to sweep after every 3 MB (`Main.Sweep`, `PM_SWEEP`), when it is quick: left alone it swept three times and stood still for up to a quarter of a second.
+
+  | F9 in one minute (three times the usual speed), far, nothing drawn, one run each | Before | Now |
+  | --- | --- | --- |
+  | The longest frame | 25 ms | 14 ms |
+  | Made by C# | 4.7 GB | 0.5 GB |
+  | Memory in all | 2.6 GB | 2.3 GB |
+
+  Over the usual three minutes, in rain: frames over 24 ms, 11 before and 2 now; the longest 46 and 34 ms. **This may be what the owner's 114 ms frame was;** that isn't proven.
+- **Rain's cost to the game's thread:** none to speak of (15.3 ms a step in the middle). To the graphics card: not known; `--drive=180 --rain` measures it.

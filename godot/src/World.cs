@@ -27,7 +27,7 @@ public sealed class World
         ShaderMaterial Make(string file, string mode, params string[] defs)
         {
             var code = $"shader_type spatial;\nrender_mode cull_disabled{mode};\n"; foreach (var d in defs) if (d != "") code += $"#define {d}\n";
-            code += $"#include \"res://shaders/{file}.gdshaderinc\"\n"; var m = new ShaderMaterial { Shader = new Shader { Code = code } }; made.Add((m, code)); m.SetShaderParameter("tex", tex); m.SetShaderParameter("TONES", g.Tones); m.SetShaderParameter("MIXED", g.Mixed); keep.Add(m); return m;
+            code += $"#include \"res://shaders/{file}.gdshaderinc\"\n"; var m = Made(code); m.SetShaderParameter("tex", tex); m.SetShaderParameter("TONES", g.Tones); m.SetShaderParameter("MIXED", g.Mixed); keep.Add(m); return m;
         }
         for (int i = 0; i < 12; i++)
         {   // ground, buildings, props · far or near · solid or see-through
@@ -42,7 +42,9 @@ public sealed class World
         solid = Make("model", ""); clear = Make("model", "", "TRANS"); pine = MeshData.Tree(true); broad = MeshData.Tree(false);
         var bark = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = .95f, MetallicSpecular = .2f }; keep.Add(bark); pine.SurfaceSetMaterial(0, bark); broad.SurfaceSetMaterial(0, bark);
     }
-    readonly List<(ShaderMaterial, string)> made = [];
+    static readonly List<(ShaderMaterial, string)> made = [];
+    /// A material from its code; remembered, so that Reload can read it again.
+    public static ShaderMaterial Made(string code) { var m = new ShaderMaterial { Shader = new Shader { Code = code } }; made.Add((m, code)); return m; }
     /// The shaders again, from a folder instead of the package (Main.Compare's --watch, for tuning them).
     public void Reload(string dir)
     {
@@ -84,7 +86,7 @@ public sealed class World
         else
         {
             Triangles += it.Tris; int m = Math.Min(o.Kind == 3 ? 0 : o.Kind, 2) * 4;
-            (Rid, Rid) Part(Godot.Collections.Array a, int mat) { var me = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(me, RS.PrimitiveType.Triangles, a, null, null, (RS.ArrayFormat)MeshData.Format); RS.MeshSurfaceSetMaterial(me, 0, mats[mat].GetRid()); var i = RS.InstanceCreate2(me, scenario); RS.InstanceSetVisible(i, false); return (me, i); }
+            (Rid, Rid) Part(Godot.Collections.Array a, int mat) { var me = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(me, RS.PrimitiveType.Triangles, a, null, null, (RS.ArrayFormat)MeshData.Format); a.Dispose();   /* let go now: C# clears up too seldom to wait for */ RS.MeshSurfaceSetMaterial(me, 0, mats[mat].GetRid()); var i = RS.InstanceCreate2(me, scenario); RS.InstanceSetVisible(i, false); return (me, i); }
             if (b.Opaque != null) { (it.Mesh, it.Inst) = Part(b.Opaque, m); it.HasOpaque = true; RS.InstanceGeometrySetFlag(it.Inst, RS.InstanceFlags.UseBakedLight, true); if (o.Kind == 0) RS.InstanceGeometrySetCastShadowsSetting(it.Inst, RS.ShadowCastingSetting.Off); }
             if (b.Trans != null) { (it.Mesh2, it.Inst2) = Part(b.Trans, m + 1); it.HasTrans = true; RS.InstanceGeometrySetCastShadowsSetting(it.Inst2, RS.ShadowCastingSetting.Off); }
         }
@@ -115,7 +117,7 @@ public sealed class World
     }
     /// The triangles that are new every step: a row each, as the game wrote it (renderer.js), in buffers that are kept: a mesh
     /// made anew every step has the renderer wait for the graphics card every time.
-    Step looseOf; readonly Rid[] looseMulti = new Rid[2], looseInst = new Rid[2]; readonly int[] looseCap = new int[2], looseShown = new int[2]; Rid triangle; float[] looseBuf = [];
+    Step looseOf; readonly Rid[] looseMulti = new Rid[2], looseInst = new Rid[2]; readonly int[] looseCap = new int[2], looseShown = new int[2]; Rid triangle; readonly float[][] looseBufs = [[], []];
     public void Loose(Step s)
     {
         if (s == looseOf) return; looseOf = s; const int L = GameThread.LooseFloats;
@@ -129,7 +131,7 @@ public sealed class World
                 RS.InstanceGeometrySetCastShadowsSetting(looseInst[k], RS.ShadowCastingSetting.Off); RS.InstanceSetCustomAabb(looseInst[k], new Aabb(new Vector3(-9000, -2000, -9000), new Vector3(18000, 8000, 18000)));
             }
             if (n > looseCap[k]) { while (looseCap[k] < n) looseCap[k] = Math.Max(256, looseCap[k] * 2); RS.MultimeshAllocateData(looseMulti[k], looseCap[k], RS.MultimeshTransformFormat.Transform3D, true, true); }
-            if (n > 0) { if (looseBuf.Length != looseCap[k] * L) looseBuf = new float[looseCap[k] * L]; Array.Copy(v, looseBuf, nf); RS.MultimeshSetBuffer(looseMulti[k], looseBuf); }
+            if (n > 0) { ref var looseBuf = ref looseBufs[k]; if (looseBuf.Length != looseCap[k] * L) looseBuf = new float[looseCap[k] * L]; Array.Copy(v, looseBuf, nf); RS.MultimeshSetBuffer(looseMulti[k], looseBuf); }
             if (n != looseShown[k]) { looseShown[k] = n; RS.MultimeshSetVisibleInstances(looseMulti[k], n); RS.InstanceSetVisible(looseInst[k], n > 0); }
         }
     }
@@ -161,8 +163,10 @@ public sealed class World
         foreach (var u in used) { if (u.Kind == 0 && u.N > 0) RS.InstanceSetCustomAabb(u.Inst, box); if (u.N > 0) RS.MultimeshSetBuffer(u.Multi, u.Buf); if (u.N != u.Shown) { u.Shown = u.N; RS.MultimeshSetVisibleInstances(u.Multi, u.N); RS.InstanceSetVisible(u.Inst, u.N > 0); } }
     }
     const float Near = 1400;   // vehicles nearer than this cast shadows, in a box of their own: one box round all of them would spoil the shadow map's depth
+    public static int NewParts;
     Batch New(Prim p, int kind)
     {
+        NewParts++;
         if (!p.Mesh.IsValid) { p.Mesh = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(p.Mesh, RS.PrimitiveType.Triangles, p.Arrays); p.Arrays = null; }
         var b = new Batch { Kind = kind, Multi = RS.MultimeshCreate() }; RS.MultimeshSetMesh(b.Multi, p.Mesh); b.Inst = RS.InstanceCreate2(b.Multi, scenario); RS.InstanceGeometrySetMaterialOverride(b.Inst, (kind < 2 ? solid : clear).GetRid());
         RS.InstanceSetCustomAabb(b.Inst, new Aabb(new Vector3(-9000, -2000, -9000), new Vector3(18000, 8000, 18000))); if (kind > 0) RS.InstanceGeometrySetCastShadowsSetting(b.Inst, RS.ShadowCastingSetting.Off); used.Add(b); return b;

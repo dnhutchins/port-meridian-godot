@@ -151,15 +151,20 @@ public sealed class GameThread
         }
         public void Mesh(int id, int kind, int nv, int ni, int opaque, bool wide, double ox, double oy, ITypedArray<byte> verts, ITypedArray<byte> idx)
         {
-            var v = verts.ToArray(); var i = Indices(idx, ni, wide);
-            Add(new Op { Id = id, Kind = kind, Ox = ox, Oy = oy, Work = Task.Run(() => MeshData.World(v, i, nv, opaque, kind is 1 or 2)) });
+            // lent buffers: new ones for each mesh had C# clear up its memory so often that frames waited for it
+            var v = System.Buffers.ArrayPool<byte>.Shared.Rent((int)verts.Length); verts.Read(0, verts.Length, v, 0); var raw = System.Buffers.ArrayPool<byte>.Shared.Rent((int)idx.Length); idx.Read(0, idx.Length, raw, 0); verts.Dispose(); idx.Dispose();
+            Add(new Op { Id = id, Kind = kind, Ox = ox, Oy = oy, Work = Task.Run(() =>
+            {
+                var i = System.Buffers.ArrayPool<int>.Shared.Rent(ni); if (wide) Buffer.BlockCopy(raw, 0, i, 0, ni * 4); else { var s = MemoryMarshal.Cast<byte, ushort>(raw); for (int k = 0; k < ni; k++) i[k] = s[k]; }
+                var b = MeshData.World(v, i, ni, nv, opaque, kind is 1 or 2); System.Buffers.ArrayPool<byte>.Shared.Return(v); System.Buffers.ArrayPool<byte>.Shared.Return(raw); System.Buffers.ArrayPool<int>.Shared.Return(i); return b;
+            }) });
         }
-        public void Trees(int id, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); Add(new Op { Id = id, Kind = 9, Ox = x, Oy = y, Work = Task.Run(() => MeshData.Trees(b, n)) }); }
-        public void Statics(double x, double y, int n, ITypedArray<float> a) => g.Statics = (x, y, n, a.ToArray());
+        public void Trees(int id, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); d.Dispose(); Add(new Op { Id = id, Kind = 9, Ox = x, Oy = y, Work = Task.Run(() => MeshData.Trees(b, n)) }); }
+        public void Statics(double x, double y, int n, ITypedArray<float> a) { g.Statics = (x, y, n, a.ToArray()); a.Dispose(); }
         public void Tones(ITypedArray<float> a, double mixed) { var b = a.ToArray(); g.Tones = new Godot.Vector3[b.Length / 3]; for (int i = 0; i < g.Tones.Length; i++) g.Tones[i] = new(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]); g.Mixed = (float)mixed; }
         public bool Neon => g.Neon;
         public void Shape(int k, int nv, ITypedArray<byte> v, int ni, ITypedArray<byte> idx) => g.Shapes[k] = MeshData.Shape(v.ToArray(), nv, Indices(idx, ni, false));
-        public void Far(int id, int shape, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); Add(new Op { Id = id, Kind = shape == 4 ? 11 : 10, Shape = shape, Count = n, Ox = x, Oy = y, Work = Task.Run(() => shape == 4 ? MeshData.FarLamps(b, n) : MeshData.FarBlocks(b, n)) }); }
+        public void Far(int id, int shape, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); d.Dispose(); Add(new Op { Id = id, Kind = shape == 4 ? 11 : 10, Shape = shape, Count = n, Ox = x, Oy = y, Work = Task.Run(() => shape == 4 ? MeshData.FarLamps(b, n) : MeshData.FarBlocks(b, n)) }); }
         public void Free(int id) => Add(new Op { Id = id, Kind = -1 });
         public void Model(int id, int nv, int ni, bool wide, ITypedArray<byte> v, ITypedArray<byte> idx) => Add(new Op { Id = id, Kind = 100, Work = Task.FromResult(new Built { Model = new ModelData { V = v.ToArray(), I = Indices(idx, ni, wide) } }) });
         public void Prim(int id, int model, int first, int count) => Add(new Op { Id = id, Kind = 101, Model = model, First = first, Count = count });
@@ -173,6 +178,7 @@ public sealed class GameThread
             s.Groups = Fit(s.Groups, ng); if (ng > 0) gr.Read(0, (ulong)ng, s.Groups, 0); s.Ng = ng;
             s.Lights = Fit(s.Lights, nl); if (nl > 0) l.Read(0, (ulong)nl, s.Lights, 0); s.Nl = nl;
             s.Solid = Fit(s.Solid, ns); if (ns > 0) so.Read(0, (ulong)ns, s.Solid, 0); s.Ns = ns; s.Clear = Fit(s.Clear, nc); if (nc > 0) cl.Read(0, (ulong)nc, s.Clear, 0); s.Nc = nc;
+            h.Dispose(); m.Dispose(); d.Dispose(); gr.Dispose(); l.Dispose(); so.Dispose(); cl.Dispose();   // the handles to the game's arrays: V8 keeps what they point to until they go
             s.Ops = g.OpCount; s.Time = g.stamp; g.at = s; g.Steps.Enqueue(s);
         }
     }

@@ -19,17 +19,18 @@ public static class MeshData
         | RenderingServer.ArrayFormat.FormatCustom0 | RenderingServer.ArrayFormat.FormatCustom1 | RenderingServer.ArrayFormat.FormatCustom2 | RenderingServer.ArrayFormat.FormatCustom3)
         | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 13 | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 16 | (long)RenderingServer.ArrayCustomFormat.RgbaFloat << 19 | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 22;
 
-    public static Built World(byte[] v, int[] idx, int nv, int opaque, bool obj)
+    public static Built World(byte[] v, int[] idx, int count, int nv, int opaque, bool obj)
     {
-        int q = obj ? 56 : 40; var r = new Built { Triangles = idx.Length / 3 };
-        r.Opaque = Part(v, idx, 0, opaque, nv, q, obj); r.Trans = Part(v, idx, opaque, idx.Length, nv, q, obj); return r;
+        int q = obj ? 56 : 40; var r = new Built { Triangles = count / 3 };
+        r.Opaque = Part(v, idx, 0, opaque, nv, q, obj); r.Trans = Part(v, idx, opaque, count, nv, q, obj); return r;
     }
+    static T[] Rent<T>(int n) => System.Buffers.ArrayPool<T>.Shared.Rent(n);
     static GArray Part(byte[] v, int[] idx, int from, int to, int nv, int q, bool obj)
     {
         int ni = to - from; if (ni <= 0) return null;
-        var map = new int[nv]; var use = new int[Math.Min(nv, ni)]; int n = 0; var I = new int[ni];
+        var map = Rent<int>(nv); Array.Clear(map, 0, nv); var use = Rent<int>(Math.Min(nv, ni)); int n = 0; var I = Rent<int>(ni);
         for (int k = 0; k < ni; k++) { int i = idx[from + k]; if (map[i] == 0) { use[n++] = i; map[i] = n; } I[k] = map[i] - 1; }
-        var P = new Vector3[n]; var O = new Vector3[n]; var C = new Color[n]; var U = new Vector2[n]; var c0 = new byte[n * 4]; var c1 = new byte[n * 4]; var c2 = new float[n * 4]; var c3 = new byte[n * 4];
+        var P = Rent<Vector3>(n); var O = Rent<Vector3>(n); var C = Rent<Color>(n); var U = Rent<Vector2>(n); var c0 = Rent<byte>(n * 4); var c1 = Rent<byte>(n * 4); var c2 = Rent<float>(n * 4); var c3 = Rent<byte>(n * 4); Array.Clear(c1, 0, n * 4); Array.Clear(c2, 0, n * 4); Array.Clear(c3, 0, n * 4);
         for (int k = 0; k < n; k++)
         {
             var b = v.AsSpan(use[k] * q, q);
@@ -41,8 +42,10 @@ public static class MeshData
             if (obj) { c1[k * 4 + 2] = b[48]; c1[k * 4 + 3] = b[49]; c2[k * 4] = F(b, 40) * S; c2[k * 4 + 1] = F(b, 44) * S; c2[k * 4 + 2] = F(b, 52); c3[k * 4] = b[50]; c3[k * 4 + 1] = b[51]; }
         }
         var a = new GArray(); a.Resize((int)Mesh.ArrayType.Max);
-        a[(int)Mesh.ArrayType.Vertex] = P; a[(int)Mesh.ArrayType.Normal] = O; a[(int)Mesh.ArrayType.Color] = C; a[(int)Mesh.ArrayType.TexUV] = U; a[(int)Mesh.ArrayType.Index] = I;
-        a[(int)Mesh.ArrayType.Custom0] = c0; a[(int)Mesh.ArrayType.Custom1] = c1; a[(int)Mesh.ArrayType.Custom2] = c2; a[(int)Mesh.ArrayType.Custom3] = c3; return a;
+        void Put<T>(Mesh.ArrayType t, Variant x, T[] lent) { a[(int)t] = x; x.Dispose(); System.Buffers.ArrayPool<T>.Shared.Return(lent); }
+        Put(Mesh.ArrayType.Vertex, Variant.CreateFrom(P.AsSpan(0, n)), P); Put(Mesh.ArrayType.Normal, Variant.CreateFrom(O.AsSpan(0, n)), O); Put(Mesh.ArrayType.Color, Variant.CreateFrom(C.AsSpan(0, n)), C); Put(Mesh.ArrayType.TexUV, Variant.CreateFrom(U.AsSpan(0, n)), U); Put(Mesh.ArrayType.Index, Variant.CreateFrom(I.AsSpan(0, ni)), I);
+        Put(Mesh.ArrayType.Custom0, Variant.CreateFrom(c0.AsSpan(0, n * 4)), c0); Put(Mesh.ArrayType.Custom1, Variant.CreateFrom(c1.AsSpan(0, n * 4)), c1); Put(Mesh.ArrayType.Custom2, Variant.CreateFrom(c2.AsSpan(0, n * 4)), c2); Put(Mesh.ArrayType.Custom3, Variant.CreateFrom(c3.AsSpan(0, n * 4)), c3);
+        System.Buffers.ArrayPool<int>.Shared.Return(map); System.Buffers.ArrayPool<int>.Shared.Return(use); return a;
     }
 
     /// One part of a vehicle's model (24 bytes a vertex).

@@ -6,6 +6,7 @@
 //   FAR   a far town's blocks: a shape and its measures (MeshData.FarBlocks), what INST_VS does in the browser
 #include "res://shaders/tables.gdshaderinc"
 #include "res://shaders/light.gdshaderinc"
+#include "res://shaders/wet.gdshaderinc"
 uniform sampler2DArray tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray mat_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 cam;          // where the camera is, whatever is being drawn (in the shadow passes too)
@@ -141,12 +142,22 @@ void fragment() {
   }
   if (mat == 1) gloss = 0.93; else if (mat == 3) gloss = 0.95; else if (mat == 4) gloss = max(gloss, 0.55);
   NORMAL = N; ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * (1.0 - 0.8 * ev); ROUGHNESS = clamp(1.0 - gloss * 0.92, 0.06, 1.0); METALLIC = mat == 4 ? 0.5 : 0.0; SPECULAR = mix(0.25, 0.7, gloss); AO = cav; AO_LIGHT_AFFECT = 0.3;
+  if (pm_wet.x > 0.001 && mat != 3 && mat != 7 && pane < 0.5) {   // rain: darker and smoother, a film of water over the grain, puddles where it is flat
+    vec3 flat_v = normalize(cross(dx, dy)); if (dot(flat_v, VIEW) < 0.0) flat_v = -flat_v; float up = smoothstep(0.45, 0.9, (INV_VIEW_MATRIX * vec4(flat_v, 0.0)).y), soft = mode > 0 && v_ex.x == grass ? 0.3 : 1.0, w = pm_wet.x * mix(0.25, 1.0, up) * soft;
+    ALBEDO *= 1.0 - 0.55 * w * (1.0 - gloss * 0.6); ROUGHNESS = mix(ROUGHNESS, min(ROUGHNESS, 0.20), w); SPECULAR = mix(SPECULAR, 0.5, w); vec3 wet_n = normalize(mix(N, flat_v, w * mix(0.8, 1.0, smoothstep(15.0, 70.0, -VERTEX.z))));
+    if (up > 0.5 && soft > 0.9) {
+      vec2 km = v_w.xz * 0.001; float pn = vn(km, 45) * 0.30 + vn(km, 130) * 0.35 + vn(km, 390) * 0.35, th = 0.59 - 0.14 * pm_wet.x, pool = smoothstep(th, th + 0.06, pn) * up * smoothstep(0.15, 0.5, pm_wet.x), near = 1.0 - smoothstep(10.0, 26.0, -VERTEX.z);
+      vec2 r = near > 0.0 && pm_wet.y > 0.01 ? rings(v_w.xz, pm_wet.y) * near : vec2(0.0); wet_n = normalize(mix(wet_n, flat_v, pool) + (VIEW_MATRIX * vec4(r.x, 0.0, r.y, 0.0)).xyz * mix(0.10, 0.22, pool)); ROUGHNESS = mix(ROUGHNESS, 0.04, pool); ALBEDO *= 1.0 - 0.45 * pool;
+    }
+    N = wet_n; NORMAL = N;
+  }
   if (pane > 0.004) {   // glass: what is in it is the sky or the street, what is behind it shines through
     vec2 tilt = vec2(hi3(pid.x, pid.y, 331), hi3(pid.x, pid.y, 332)) - 0.5; vec3 a = normalize(abs(N.y) < 0.99 ? cross(vec3(0.0, 1.0, 0.0), N) : vec3(1.0, 0.0, 0.0)); vec3 gn = normalize(N + (a * tilt.x + cross(N, a) * tilt.y) * (sheen > 0.9 ? 0.030 : 0.018));
     vec3 back = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, gn), 0.0)).xyz; float sky_k = sky_in(back, up), f0 = 0.16 * sheen * sheen, fr = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(gn, VIEW), 0.0, 1.0), 5.0);
     NORMAL = normalize(mix(N, gn, pane)); ALBEDO *= 1.0 - pane; ROUGHNESS = mix(ROUGHNESS, 0.07, pane); SPECULAR = mix(SPECULAR, sheen * mix(0.25, 1.0, sky_k), pane); AO = mix(AO, 1.0, pane); inside = inside * (1.0 - fr) + across(back, up, 0.05) * 0.8 * fr * (1.0 - sky_k) * pane;
   }
-  EMISSION = inside + pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.6 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * (mat == 1 || v_ex.z < 180.0 ? 0.4 : 0.9) + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz) + ALBEDO * lamps_at(v_w, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, CAMERA_POSITION_WORLD);
+  EMISSION = inside + pow(clamp(glow, 0.0, 1.0), vec3(2.2)) * ev * 0.6 + pow(clamp(c, 0.0, 1.0), vec3(2.2)) * v_ex.z / 255.0 * (mat == 1 || v_ex.z < 180.0 ? 0.4 : 0.9) + ALBEDO * cav * given_back((INV_VIEW_MATRIX * vec4(N, 0.0)).xyz);
+  vec3 ld, ls; lamps(v_w, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz, ROUGHNESS, CAMERA_POSITION_WORLD, ld, ls); EMISSION += ALBEDO * ld + ls * min(1.0, SPECULAR * 2.0);
 #ifdef TRANS
   ALPHA = COLOR.a;
 #endif

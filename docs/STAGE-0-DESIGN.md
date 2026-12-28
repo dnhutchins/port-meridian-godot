@@ -152,7 +152,7 @@ One run each, but v25.16 at the normal view distance twice: the longest frame wa
 **Still open, put off by the owner's choice of stage 1:**
 
 - The five longest steps are all "making the world" (43 to 98 ms of it): probably a town going into the world in one go. First remedy: cut that up. Second: make the world in a second V8.
-- One frame of 114 ms, cause unknown. One of three drives on the cloud machine had one of 110 ms, together with a long step.
+- One frame of 114 ms, cause unknown. (2026-12-28: C#'s own clearing of memory caused most long frames here and is cured, `STAGE-1-DESIGN.md`, step 5; whether it was that one is not proven.) One of three drives on the cloud machine had one of 110 ms, together with a long step.
 
 **Not checked by anyone yet:** how it feels to drive, keys and gamepad by hand, another Linux than this one (Ubuntu) and GitHub's.
 

@@ -12,7 +12,7 @@ namespace PortMeridian;
 /// Options, after `--`: --seed=name  --far or --normal (how far you see and detail reaches; without it the game chooses by the graphics card, as in the browser)  --fps (no vsync)  --at=x,y (with --shots: the town nearest to there, in the game's 0.1 m units)
 ///   --compare[=folder] (stage 1's pictures beside the browser game's)  --light=screen, field or plain (how light comes back from walls: see Bounced)
 ///   --look=neon (the Blackout's colours)
-///   --shots=folder (pictures, then quit; with --part=start, town, roof or roll only those)  --drive=seconds (the F9 drive once, its numbers, then quit)  --check (no pictures: does it all add up?)
+///   --shots=folder (pictures, then quit; with --part=start, town, roof or roll only those)  --drive=seconds (the F9 drive once, its numbers, then quit; --rain for rain)  --check (no pictures: does it all add up?)
 public partial class Main : Node3D
 {
     GameThread game; World world; Camera3D cam; DirectionalLight3D sun; Godot.Environment env; ShaderMaterial sky; Label text, title; readonly List<SpotLight3D> spots = []; readonly List<OmniLight3D> omnis = [];
@@ -37,7 +37,7 @@ public partial class Main : Node3D
         var ui = new CanvasLayer(); AddChild(ui); text = new Label { Position = new(14, 10) }; text.AddThemeFontSizeOverride("font_size", 13); text.AddThemeConstantOverride("outline_size", 5); text.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .8f)); ui.AddChild(text);
         title = new Label { Position = new(14, 40) }; title.AddThemeFontSizeOverride("font_size", 26); ui.AddChild(title);
         if (opt.ContainsKey("fps")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots) { Neon = opt.GetValueOrDefault("look") == "neon" }; lamps = new Lamps(this, GetWorld3D().Scenario); world = new World(GetWorld3D().Scenario); Bounced(opt.GetValueOrDefault("light", "screen"));
+        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots) { Neon = opt.GetValueOrDefault("look") == "neon" }; lamps = new Lamps(this, GetWorld3D().Scenario); rain = new Rain(this, GetWorld3D().Scenario); world = new World(GetWorld3D().Scenario); Bounced(opt.GetValueOrDefault("light", "screen"));
         if (opt.ContainsKey("compare")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var w = GetWindow(); var z = opt.GetValueOrDefault("size", "1920x1080").Split('x'); size = new(int.Parse(z[0]), int.Parse(z[1])); w.ContentScaleMode = Window.ContentScaleModeEnum.Viewport; w.ContentScaleAspect = Window.ContentScaleAspectEnum.Keep; w.ContentScaleSize = size; }
         if (opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("check")) { game.FixedStep = 1 / 60.0; RenderingServer.RenderLoopEnabled = false; }   // nothing is drawn but the pictures: without a graphics card that is most of the time
         if (RenderingServer.GetVideoAdapterName().Contains("llvmpipe")) { GetViewport().Msaa3D = Viewport.Msaa.Disabled; RenderingServer.DirectionalShadowAtlasSetSize(2048, false); env.SsaoEnabled = env.GlowEnabled = false; }   // drawn by the processor
@@ -47,7 +47,7 @@ public partial class Main : Node3D
     Vector2I size;   // of the picture, when it isn't the window's own
     Vector2I Size => size.X > 0 ? size : GetWindow().Size;
     void Resized() { var s = Size; game.Asks.Enqueue(a => a.resize(s.X, s.Y)); }
-    public override void _ExitTree() { game.Join(); world.Clear(); lamps.Clear(); }
+    public override void _ExitTree() { game.Join(); world.Clear(); lamps.Clear(); rain.Clear(); }
 
     // ---- the game's state on the screen
     readonly List<float> frames = []; double lastFrame; double prepMs, takeMs;
@@ -61,8 +61,13 @@ public partial class Main : Node3D
         delay = Math.Clamp(delay, .018, .12);
         while (steps.Count > 40) { game.Spare.Enqueue(steps[0]); steps.RemoveAt(0); }
         if (steps.Count > 0) Draw(now); double t2 = GameThread.Now;
-        takeMs += (t1 - t0) * 1000 * .05 - takeMs * .05; prepMs += (t2 - t1) * 1000 * .05 - prepMs * .05; Readout();
+        takeNow = (t1 - t0) * 1000; takeMs += (t1 - t0) * 1000 * .05 - takeMs * .05; prepMs += (t2 - t1) * 1000 * .05 - prepMs * .05; Readout(); Sweep();
     }
+    /// C# clears up its young objects whenever it thinks fit: left alone it waits for a mountain of them, and every thread stands still
+    /// for up to a quarter of a second. So it is told to after every few megabytes, when there is next to nothing to do.
+    long sweptAt; int sweeps;
+    void Sweep() { long made = GC.GetTotalAllocatedBytes(); if (made - sweptAt < SweepAfter) return; sweptAt = made; GC.Collect(++sweeps % 8 == 0 ? 1 : 0, GCCollectionMode.Forced, true); }
+    static readonly long SweepAfter = long.Parse(System.Environment.GetEnvironmentVariable("PM_SWEEP") ?? "3") << 20;
     const int Spots = 128;     // lights at once; at VIEW DISTANCE: FAR the game has up to 240, the nearest are taken
     bool busy;     // pictures: take every mesh that is ready
     void Draw(double now)
@@ -72,8 +77,9 @@ public partial class Main : Node3D
         int i = steps.Count - 1; double at = game.FixedStep > 0 ? double.MaxValue : now - delay; while (i > 0 && steps[i].Time > at) i--;
         var a = steps[i]; var b = steps[Math.Min(i + 1, steps.Count - 1)]; float t = b == a ? 1 : (float)Math.Clamp((at - a.Time) / Math.Max(1e-6, b.Time - a.Time), 0, 1);
         for (int q = 0; q < i - 1 && steps.Count > 3 && steps[0] != shown; q++) { game.Spare.Enqueue(steps[0]); steps.RemoveAt(0); }
-        world.Origin(b.Ox, b.Oy); world.Parts(a, b, t); world.Loose(b); Camera(a, b, t); Light(b, a, t);
+        world.Origin(b.Ox, b.Oy); double q0 = GameThread.Now; world.Parts(a, b, t); double q1 = GameThread.Now; world.Loose(b); double q2 = GameThread.Now; Camera(a, b, t); double q3 = GameThread.Now; Light(b, a, t); double q4 = GameThread.Now; void M(int n, double v) { stateNow[n] = v * 1000; stateMs[n] += (v * 1000 - stateMs[n]) * .1; } M(0, q1 - q0); M(1, q2 - q1); M(2, q3 - q2); M(3, q4 - q3);
     }
+    readonly double[] stateMs = new double[4], stateNow = new double[4]; double takeNow;   // vehicles' parts, loose triangles, camera, light
     static double Mix(double a, double b, double t) => a + (b - a) * t;
     void Camera(Step a, Step b, float t)
     {
@@ -86,7 +92,7 @@ public partial class Main : Node3D
     }
     // ---- light that comes back from walls and ground, three ways (--light=): `plain` only what light.gdshaderinc works out from
     // the way a wall faces; `screen` with SSIL, from what is in the picture; `field` with SDFGI, from the city's shape round you
-    Lamps lamps;
+    Lamps lamps; Rain rain;
     string bounced = ""; float given = 1;
     void Bounced(string how) { bounced = how; env.SsilEnabled = how == "screen"; env.SsilRadius = 9; env.SsilIntensity = 1.4f; env.SdfgiEnabled = how == "field"; env.SdfgiCascades = 6; env.SdfgiMinCellSize = .4f; env.SdfgiUseOcclusion = true; env.SdfgiEnergy = 1.25f; env.SdfgiReadSkyLight = true; given = how == "field" ? .25f : how == "screen" ? .8f : 1; }
     double skyAt = -1; Vector3 lastHor;
@@ -111,7 +117,8 @@ public partial class Main : Node3D
             skyAt = now; lastHor = hor; void P(string n, Variant v) => sky.SetShaderParameter(n, v); P("hor", hor); P("top", top); P("sun_dir", s); P("sun_col", sunCol); P("town", (game.Neon ? hue * .022f : new Vector3(.034f, .027f, .021f)) * night * (1 + .8f * cloud)); P("stars", night); P("day", day); P("dusk", dusk * clear); P("cloud", cloud); P("dark", storm); P("bright", bright); P("flash", flash); P("t", game.FixedStep > 0 ? 40f : (float)(now % 36000));
         }
         if (game.Statics is { } st) { game.Statics = null; lamps.Take(st.x, st.y, st.a, st.n); }
-        lamps.Show(b.Ox, b.Oy, night * Mathf.SmoothStep(.12f, .4f, night), Math.Clamp((float)h[56] * .9f + (float)h[55] * .55f, 0, 1), cam.Position, -cam.Basis.Z, (float)(h[9] * Size.Y));
+        lamps.Show(b.Ox, b.Oy, night * Mathf.SmoothStep(.12f, .4f, night), Math.Clamp((float)h[56] * .9f + (float)h[55] * .55f, 0, 1), (float)h[58], cam.Position, -cam.Basis.Z, (float)(h[9] * Size.Y));
+        rain.Show(env, (float)h[58], (float)h[55], (float)h[62], (float)h[63], cam.Position, cam.Position + new Vector3((float)(b.Ox * .1), 0, (float)(b.Oy * .1)), (float)(h[9] * Size.Y), (float)Size.X / Size.Y, h[61] > .5, (float)Math.Max(0, h[28]) * .1f, (shine * .9f + new Vector3(.02f, .02f, .02f)) * (.5f + .5f * day), game.FixedStep > 0);
         int ns = 0, no = 0; const int L = GameThread.LightFloats; float sx = (float)(a.Ox - b.Ox), sy = (float)(a.Oy - b.Oy);
         for (int i = 0; i < b.Nl; i += L)
         {
@@ -147,6 +154,8 @@ public partial class Main : Node3D
                     case Key.Escape: if (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; else GetTree().Quit(); return;
                     case Key.F3: f3 = !f3; return;
                     case Key.F9: StartDrive(180); return;
+                    case Key.F7: rain.Mirrors = !rain.Mirrors; Say("screen-space reflections in the wet: " + (rain.Mirrors ? "on" : "off")); return;
+                    case Key.F6: wetBy = !wetBy; game.Asks.Enqueue(a => a.weather(wetBy ? "rain" : "clear")); return;
                     case Key.F8: Bounced(bounced switch { "screen" => "field", "field" => "plain", _ => "screen" }); Say("light that comes back: " + bounced); return;
                     case Key.F10: game.Asks.Enqueue(a => a.clock(steps.Count > 0 && steps[^1].H[14] > .5 ? 22 * 60 : 13 * 60)); return;
                     case Key.F11: DisplayServer.WindowSetMode(DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen); return;
@@ -156,6 +165,7 @@ public partial class Main : Node3D
             if (Codes.TryGetValue(k.PhysicalKeycode, out var code)) { bool down = k.Pressed; game.Asks.Enqueue(a => a.key(code, down)); }
         }
     }
+    bool wetBy;   // F6: rain, or none
     void Say(string s) { note = s; noteUntil = GameThread.Now + 8; }
 
     // ---- the readout, and the drive that measures (F9)
@@ -165,7 +175,7 @@ public partial class Main : Node3D
     {
         double now = GameThread.Now; if (now < textAt || steps.Count == 0) return; textAt = now + .25; var h = steps[^1].H; var sb = new StringBuilder(); string msg = now < noteUntil ? note + "\n" : "";
         if (h[28] >= 0) sb.Append($"{h[28] / 10 * 3.6:F0} km/h   "); else sb.Append("E: get in   ");
-        sb.Append("F3 numbers · F9 test drive · F10 day or night · F11 full screen · Esc\n").Append(msg); if (h[34] >= 0) sb.Append($"test drive {h[34] * 100:F0}%\n");
+        sb.Append("F3 numbers · F9 test drive · F6 rain · F10 day or night · F11 full screen · Esc\n").Append(msg); if (h[34] >= 0) sb.Append($"test drive {h[34] * 100:F0}%\n");
         if (f3)
         {
             var f = frames.TakeLast(240).Order().ToList(); var g = game.Times.TakeLast(240).Order().ToList();
@@ -178,8 +188,8 @@ public partial class Main : Node3D
     }
     sealed class Log
     {
-        readonly StringBuilder csv = new("ms,share,step_ms,meshes,to_come\n"); public readonly List<float> F = [], G = []; public double Heap, All; int gen = GC.CollectionCount(2);
-        public void Frame(float ms, Main m) { var h = m.steps.Count > 0 ? m.steps[^1].H : null; if (h == null) return; F.Add(ms); csv.Append($"{ms:F2},{h[34]:F3},{h[42]:F2},{m.world.Count},{h[31]:F0}\n"); Heap = Math.Max(Heap, m.game.HeapBytes); All = Math.Max(All, System.Environment.WorkingSet); }
+        readonly StringBuilder csv = new("ms,share,step_ms,meshes,to_come\n"); public readonly List<float> F = [], G = []; public double Heap, All; double gen; int parts; readonly double pause0 = GC.GetTotalPauseDuration().TotalMilliseconds; readonly int[] gc0 = [GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)]; readonly long made0 = GC.GetTotalAllocatedBytes(); readonly List<(float, string)> Slow = [];   // the frames over 24 ms, and what this side did in them: what isn't in it is Godot's drawing or the system
+        public void Frame(float ms, Main m) { var h = m.steps.Count > 0 ? m.steps[^1].H : null; if (h == null) return; F.Add(ms); csv.Append($"{ms:F2},{h[34]:F3},{h[42]:F2},{m.world.Count},{h[31]:F0}\n"); double c = GC.GetTotalPauseDuration().TotalMilliseconds; if (ms > 24 && F.Count > 2) Slow.Add((ms, $"{ms,5:F0} ms at {h[34]:F3}: " + $"new meshes {m.takeNow:F1}, vehicles {m.stateNow[0]:F1}, loose {m.stateNow[1]:F1}, camera {m.stateNow[2]:F1}, light {m.stateNow[3]:F1}, new kinds of vehicle part {World.NewParts - parts}, C#'s own clearing up {c - gen:F1}")); gen = c; parts = World.NewParts; Heap = Math.Max(Heap, m.game.HeapBytes); All = Math.Max(All, System.Environment.WorkingSet); }
         public string End(Main m, string way)
         {
             var f = F.Order().ToList(); var g = G.Order().ToList(); bool ok(double v, double lim) => v <= lim; string mark(bool b) => b ? "yes" : "NO"; var size = m.GetWindow().Size;
@@ -187,7 +197,7 @@ public partial class Main : Node3D
                 + $"frames {f.Count}, {1000 / f.Average():F0} a second\nframe ms: middle {At(f, .5):F1}, 99 in 100 {At(f, .99):F1}, longest {At(f, 1):F1}\nstep ms:  middle {At(g, .5):F1}, 99 in 100 {At(g, .99):F1}, longest {At(g, 1):F1}\nmemory: the game's {Heap / 1048576:F0} MB, all {All / 1048576:F0} MB\n\n"
                 + $"99 frames in 100 within 16.7 ms: {mark(ok(At(f, .99), 16.9))}\nno frame over 33 ms: {mark(ok(At(f, 1), 33.4))}\n99 steps in 100 within 16.7 ms: {mark(ok(At(g, .99), 16.7))}\nno step over 50 ms: {mark(ok(At(g, 1), 50))}\nunder 4 GB in all: {mark(All < 4L << 30)}\n";
             var longs = m.game.Longs.ToArray().OrderDescending().ToList(); int over = G.Count(v => v > 50);
-            string more = $"\nsteps over 50 ms: {over}. Those over 40 ms, how far along the way and what they were doing:\n" + string.Join("\n", longs) + "\n";
+            string more = $"\nframes over 24 ms: {Slow.Count}. The longest, and what was done before them (the rest is Godot's drawing, or waiting):\n" + string.Join("\n", Slow.OrderByDescending(q => q.Item1).Take(12).Select(q => q.Item2)) + $"\n\nC#'s own clearing up: {GC.CollectionCount(0) - gc0[0]} times ({GC.CollectionCount(1) - gc0[1]} deeper, {GC.CollectionCount(2) - gc0[2]} whole), {GC.GetTotalPauseDuration().TotalMilliseconds - pause0:F0} ms in all, for {(GC.GetTotalAllocatedBytes() - made0) >> 20} MB made\n\nsteps over 50 ms: {over}. Those over 40 ms, how far along the way and what they were doing:\n" + string.Join("\n", longs) + "\n";
             string dir = ProjectSettings.GlobalizePath("user://"), name = $"drive-{DateTime.Now:yyyyMMdd-HHmmss}"; File.WriteAllText(Path.Combine(dir, name + ".txt"), s + more); File.WriteAllText(Path.Combine(dir, name + ".csv"), csv.ToString()); return s + "\nwritten to " + Path.Combine(dir, name + ".txt");
         }
     }
@@ -208,9 +218,9 @@ public partial class Main : Node3D
     async System.Threading.Tasks.Task Wait(double s) { double t = GameThread.Now + s; while (GameThread.Now < t) await Next(); }
     async System.Threading.Tasks.Task Settle(int least = 60) { busy = true; while (steps.Count == 0) { if (game.Failed) { GetTree().Quit(1); return; } await Next(); } double from = steps[^1].H[0]; while (!game.Failed && Tell() && (steps[^1].H[0] < from + least || steps[^1].H[31] > 0 && steps[^1].H[0] < from + 1500 || game.Ops.Count > 5)) await Next(); }
     async System.Threading.Tasks.Task Steps(int n) { double from = steps[^1].H[0]; while (!game.Failed && steps[^1].H[0] < from + n) await Next(); }
-    double toldAt; bool Tell() { if (GameThread.Now > toldAt + 5) { toldAt = GameThread.Now; var h = steps[^1].H; GD.Print($"  {toldAt:F0} s: step {h[0]:F0}, {h[42]:F1} ms, to come {h[31]:F0} + {game.Ops.Count}, {world.Count} meshes, frame {(frames.Count > 9 ? frames.TakeLast(9).Average() : 0):F1} ms (meshes {takeMs:F1}, state {prepMs:F1})"); } return true; }
+    double toldAt; bool Tell() { if (GameThread.Now > toldAt + 5) { toldAt = GameThread.Now; var h = steps[^1].H; GD.Print($"  {toldAt:F0} s: step {h[0]:F0}, {h[42]:F1} ms, to come {h[31]:F0} + {game.Ops.Count}, {world.Count} meshes, frame {(frames.Count > 9 ? frames.TakeLast(9).Average() : 0):F1} ms (meshes {takeMs:F1}, state {prepMs:F1}: {string.Join(" ", stateMs.Select(v => v.ToString("F1")))})"); } return true; }
     async System.Threading.Tasks.Task GetIn() { game.Asks.Enqueue(a => a.key("KeyE", true)); await Settle(6); game.Asks.Enqueue(a => a.key("KeyE", false)); await Settle(120); }
-    async void AutoDrive(double seconds) { await Settle(120); busy = false; await Wait(1); var s = await StartDriveAsync(seconds); GetTree().Quit(s == null ? 1 : 0); }
+    async void AutoDrive(double seconds) { if (opt.ContainsKey("rain")) game.Asks.Enqueue(a => a.weather("rain")); await Settle(120); busy = false; await Wait(1); var s = await StartDriveAsync(seconds); GetTree().Quit(s == null ? 1 : 0); }
     async void Shots(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -229,6 +239,10 @@ public partial class Main : Node3D
         {   // a car on its roof: from behind, from the seat, on fire, the explosion, the shell that is left
             double fire = -1; async System.Threading.Tasks.Task Till(double f) { for (int i = 0; i < 1500 && fire < f; i++) { game.Asks.Enqueue(a => fire = Convert.ToDouble(a.rolled(false))); await Steps(2); } }
             Clock(1140); Cam(""); await Settle(60); game.Asks.Enqueue(a => a.roll()); await Steps(50); await Shot("roll-1"); Tap("KeyV"); await Steps(5); await Shot("roll-2"); Tap("KeyV"); await Steps(5); Tap("KeyE"); await Steps(20); game.Asks.Enqueue(a => a.rolled(true)); await Till(3.2); await Shot("roll-3"); await Till(99); await Steps(5); await Shot("roll-4"); await Steps(40); await Shot("roll-5"); await Steps(400); await Shot("roll-6");
+        }
+        if (Part("rain"))
+        {   // in the rain at night: the car from behind, and through its windscreen
+            Clock(1380); Cam(""); game.Asks.Enqueue(a => a.weather("rain")); await Settle(120); game.Asks.Enqueue(a => GD.Print((string)a.toRoad())); await Settle(120); await Shot("rain-1"); Tap("KeyV"); await Steps(6); await Shot("rain-2");
         }
         GetTree().Quit();
     }

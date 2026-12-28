@@ -13,8 +13,8 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 ## Where it stands
 
 - Decided (2026-12-27): it becomes a desktop game, **Linux first**, and the browser and phone versions end; a repository of its own.
-- **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). Driven on the owner's RTX 3080 Ti 2026-12-27: close, but outside its limits (section 8). **Still open, put off by the owner:** 6 game steps over 50 ms (making the world) and one frame of 114 ms nobody has explained.
-- **Stage 1, the street, is under way** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, and lamps, signs and neon are built (steps 1 to 4); the owner chose the `screen` light. Next are rain and wet (step 5).
+- **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). Driven on the owner's RTX 3080 Ti 2026-12-27: close, but outside its limits (section 8). **Still open, put off by the owner:** 6 game steps over 50 ms (making the world).
+- **Stage 1, the street, is under way** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, lamps, signs and neon, and rain are built (steps 1 to 5); the owner chose the `screen` light. Next are road, pavement and trees close up (step 6).
 - `probes/city/` runs the browser game's client with no page and draws its city in Godot. It is evidence, not the start of the code.
 
 ## Layout
@@ -41,7 +41,8 @@ GODOT=... ./build-linux.sh && build/port-meridian/port-meridian.x86_64 --headles
 - `--drive=180` is the F9 drive by itself; run nothing beside it. `--shots=folder` takes the pictures (slow without a graphics card); `--part=start`, `town`, `roof` or `roll` only some of them.
 - Check a drawing change at both view distances: `--far` and `--normal`. Without either the game chooses by the graphics card's name, as in the browser. In Node: `node --stack-size=4000 check.mjs far`.
 - What is new every step goes through `looseFrom` (`renderer.js`) into buffers that are kept. A mesh made anew each step has the renderer wait for the card.
-- The drive's report lists each game step over 40 ms and what it was doing. `PM_V8="--trace-gc"` (or any other V8 flags) replaces the game's own flags for V8 in `GameThread.cs`; `PM_SPREAD=0` leaves out `V8Tasks.cs`.
+- The drive's report lists each game step over 40 ms and each frame over 24 ms, and what they were doing. `--rain` drives in the rain.
+- **C# may not make rubbish by the megabyte:** lend buffers from `ArrayPool`, dispose of Godot arrays and of the handles to the game's arrays at once. The report says how much was made. `PM_V8="--trace-gc"` (or any other V8 flags) replaces the game's own flags for V8 in `GameThread.cs`; `PM_SPREAD=0` leaves out `V8Tasks.cs`.
 - **`V8Tasks.cs` depends on how ClearScript's library is laid out.** It checks that at the start and says "clearing memory in pieces: on", or why not; GitHub fails without it. Look at it with every new version of ClearScript.
 - GitHub does the first and the last two on every push, with the copied game's own tests, and keeps the Linux build ("port-meridian-linux" on the run's page).
 - A difference from the browser game's code is a named patch in `host/patches.mjs`, never an edit in `game/`.
