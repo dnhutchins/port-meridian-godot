@@ -1,6 +1,6 @@
 # Moving to Godot: review and plan
 
-Written against v25.12 (2026-12-27), Godot 4.8. Status: **the move is agreed; stage 0 is built and was driven on the owner's machine (close, not inside its limits); stage 1 is under way (`STAGE-1-DESIGN.md`).** Decided (2026-12-27): it becomes a desktop game and the browser and phone versions end; the work has a repository of its own, this one. Stage 0's design is `STAGE-0-DESIGN.md`. The other questions for the owner are in section 9.
+Written against v25.12 (2026-12-27), Godot 4.8. Status: **the move is agreed; stage 0 is built and was driven on the owner's machine (close, not inside its limits); stage 1 is built and waits for the owner's verdict (`STAGE-1-DESIGN.md`); stage 2 is proposed (`STAGE-2-DESIGN.md`).** Decided (2026-12-27): it becomes a desktop game and the browser and phone versions end; the work has a repository of its own, this one. Stage 0's design is `STAGE-0-DESIGN.md`. The other questions for the owner are in section 9.
 
 "The browser game" is [dnhutchins/port-meridian](https://github.com/dnhutchins/port-meridian) at commit `c8fe14a` (v25.12). The copy in `game/` has since moved on to `25f47b0` (v25.18: a clearer view, fuller streets, cars that roll over and burn, shorter pauses, tunnels on the maps, kerbs that no longer tip a car). Every file, folder, release number and note named here without a link is in that repository.
 
@@ -120,7 +120,7 @@ Sizes are in releases of the size this project usually makes, and are a judgemen
 **Stage 1: the street (2 to 4).** One district finished to the standard we want: walls and windows, lamps, wet roads, sky, fog, shadows, both looks (the gritty city and the neon).
   *Go on only if:* the owner, looking at the same places side by side, prefers it. If Godot's city isn't clearly better, the move isn't worth it, and stopping here is cheap.
 
-**Stage 2: the whole world (2 to 4).** Overpasses, tunnels, expressway, rail, airports, water, countryside, far horizon, trees, props and breakable fences, weather, insides.
+**Stage 2: the whole world (2 to 4).** Overpasses, tunnels, expressway, rail, airports, water, countryside, far horizon, trees, props and breakable fences, weather, insides. Proposed in `STAGE-2-DESIGN.md` (2026-12-28): most of it is there already; insides would move to stage 3.
 
 **Stage 3: everything that moves (3 to 4).** All vehicles and bodies, cabins, aircraft with cockpits, people and the walk, traffic, trains, towing, cameras, gamepad.
 

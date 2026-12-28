@@ -14,6 +14,12 @@ const API = {
   // where the pictures are taken from: high up, or in the street of the nearest downtown
   cam(what) {
     if (!what) { __pm.cam(); return; } const m = game.view.me, W = __pm.W;
+    // the world's own places (--part=world): the nearest of a kind, seen from so far off and so high
+    const near = l => l.filter(Boolean).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0], model = k => () => near(W.buildings.filter(b => k(b)).map(b => ({ x: b.x + b.w / 2, y: b.y + b.h / 2, r: Math.max(b.w, b.h) }))), roads = W.roadPaths.filter(Boolean);
+    const SPOTS = { factory: [model(b => b.model === 'factory'), 700, 160], homes: [model(b => b.model === 'shed'), 260, 70], church: [model(b => b.model === 'church'), 450, 80], deck: [model(b => b.deck), 500, 160], station: [model(b => b.model === 'stationHall'), 900, 260],
+      tunnel: [() => near(roads.flatMap(r => (r.tunnels || []).map(F => ({ x: F.pts[Math.max(0, F.ka - 14)].x, y: F.pts[Math.max(0, F.ka - 14)].y })))), 120, 60], stack: [() => near(roads.filter(r => r.turn).map(r => r.pts[r.pts.length >> 1])), 1500, 700],
+      airport: [() => near([...W.layouts().values()].filter(L => L.airport?.w > 0).map(L => ({ x: L.airport.x + L.airport.w / 2, y: L.airport.y + L.airport.h / 2 }))), 2600, 700], lake: [() => near(W.lakesNear({ x: m.x - 60000, y: m.y - 60000, w: 120000, h: 120000 }).filter(l => !l.dry)), 3500, 900] };
+    if (SPOTS[what]) { const [find, d, up] = SPOTS[what], t = find(); if (!t) return 'none'; const a = .8; __pm.cam(t.x - Math.cos(a) * d, t.y - Math.sin(a) * d, W.terrainHeight(t.x - Math.cos(a) * d, t.y - Math.sin(a) * d) + up, a, -Math.atan2(up * .8, d)); return `${Math.round(t.x)}, ${Math.round(t.y)}`; }
     if (what === 'tree' || what === 'pine' || what === 'wood') {   // the nearest single one close up, or into the thickest wood about
       const T = W.trees.filter(t => Math.hypot(t.x - m.x, t.y - m.y) < 9000 && t.kind !== undefined), n = t => T.reduce((a, q) => a + (Math.abs(q.x - t.x) < 500 && Math.abs(q.y - t.y) < 500), 0);
       const t = what === 'wood' ? T.filter((_, i) => i % 9 === 0).map(t => [n(t), t]).sort((a, b) => b[0] - a[0])[0][1] : T.filter(t => (what === 'pine') === !!t.kind && !W.hitBuilding(t.x - 130, t.y, 30, 30)).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0];

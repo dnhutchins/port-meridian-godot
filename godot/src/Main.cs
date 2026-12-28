@@ -253,6 +253,7 @@ public partial class Main : Node3D
             double fire = -1; async System.Threading.Tasks.Task Till(double f) { for (int i = 0; i < 1500 && fire < f; i++) { game.Asks.Enqueue(a => fire = Convert.ToDouble(a.rolled(false))); await Steps(2); } }
             Clock(1140); Cam(""); await Settle(60); game.Asks.Enqueue(a => a.roll()); await Steps(50); await Shot("roll-1"); Tap("KeyV"); await Steps(5); await Shot("roll-2"); Tap("KeyV"); await Steps(5); Tap("KeyE"); await Steps(20); game.Asks.Enqueue(a => a.rolled(true)); await Till(3.2); await Shot("roll-3"); await Till(99); await Steps(5); await Shot("roll-4"); await Steps(40); await Shot("roll-5"); await Steps(400); await Shot("roll-6");
         }
+        if (Part("world")) { Clock(840); foreach (var k in new[] { "homes", "factory", "deck", "church", "station", "tunnel", "stack", "airport", "lake" }) { game.Asks.Enqueue(a => GD.Print($"{k}: {a.cam(k)}")); await Settle(150); await Shot("world-" + k); } }
         if (Part("trees")) { Clock(900); foreach (var k in new[] { "tree", "pine", "wood" }) { Cam(k); await Settle(60); await Shot("trees-" + k); } }
         if (Part("rain"))
         {   // in the rain at night: the car from behind, and through its windscreen

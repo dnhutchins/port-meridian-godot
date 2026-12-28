@@ -1,0 +1,92 @@
+# Stage 2: the whole world
+
+Written 2026-12-28, against v25.18 of the browser game. Status: **a proposal; nothing in it is built, and it waits for the owner's decisions (section 6).**
+
+## 1. In short
+
+- **Stage 2 is smaller than `GODOT-PLAN.md` thought.** The browser game's own drawing already brings in the stack, the expressway, tunnels, airports, stations, countryside, far towns and trees, and stage 1's light, lamps, rain and trees work out there too.
+- **What is missing is mostly one thing: buildings with a model of their own.** 1,322 of the 6,879 round the start aren't drawn: sheds, garages, factories, churches, silos, tanks, containers, parking decks, the station's hall and its piers.
+- **After that:** water, things that break or smoke, the horizon, litter, and proof that long journeys hold.
+- **Proposed change:** insides move to stage 3. They are a cutaway view with you and the people in it, and no people are drawn before stage 3.
+
+## 2. What there is now
+
+Nine places, taken from this build without a graphics card (`--shots=folder --part=world`): homes, factory, parking deck; church, station, tunnel; stack, airport, lake. The deck's camera stood inside a building.
+
+![Nine places before stage 2](pictures/stage-2-before.jpg)
+
+| | Now | How it was found |
+| --- | --- | --- |
+| Expressway, stack, overpasses, tunnel ramps | there, and good | seen |
+| Airport: runways, terminal, tower, parked aircraft | there | seen, by day only |
+| Station: deck, platforms, roofs, stairs | there, but it floats: no piers, no hall | seen |
+| Countryside: fields, river, lake, woods, rail line | there | seen |
+| Houses, gardens, fences, pools | there; sheds and garages missing | seen |
+| Factories, churches, tanks, silos, diners, motels, parking decks | **missing** (a graveyard without its church) | seen, and counted |
+| Water | flat blue paint; no ripples, no reflections | seen |
+| Mountains on the horizon, the glow over towns | missing | seen in stage 1 |
+| Trains | made into a still mesh, and made again once a minute: they stand, then jump | read in the code, not seen |
+| A lamp, bin or fence you knock over | the standing one stays as well: the list of what to hide isn't passed on | read in the code, not seen |
+| Wind turbines | turn, by the browser's own polygons | read in the code, not seen |
+| Smoke from stacks, flares, wind-blown debris, the wall at the world's edge | missing | read in the code |
+| Litter | there, but comes without a fade | stage 1 |
+| Insides | missing; what happens when you go in hasn't been tried | read in the code |
+
+## 3. What is made
+
+1. **The missing buildings.** The browser draws them by hand each frame, in one function of 139 lines. It is recorded in tiles, like the grass and the doors since stage 1: made once, before they can be seen, faded in. No shape needs to be built again. The few that move or burn (turbines, flares) stay in each step's triangles.
+2. **Water:** ripples, the sky and the shore mirrored, darker with depth towards the middle, rings in rain, a soft edge at the bank. Pools too.
+3. **What breaks and smokes:** knocked things and fallen fences leave the mesh; hydrants spray; stacks smoke, near and far; flares burn; paper blows about.
+4. **Trains that run.** Only the ones in view, each step. (Riding them stays in stage 3.)
+5. **The horizon:** mountains, the glow over each town in its own colour, haze that lies in valleys and over water, lightning that lights the city, the wall at the world's edge.
+6. **Loose ends of stage 1:** litter that fades in, bushes and hedges with leaves, rain that stops under a roof, lamp light that doesn't go through walls close by.
+7. **Long journeys:** 100 km across the country, another metro, a night, a flight; memory, long steps, shaking far from the start.
+
+**Not in it:** people, drivers, cabins, aircraft you fly, riding trains, insides (stage 3); sound, map, menus, saves (stage 4).
+
+## 4. Order of work
+
+| Step | Done when |
+| --- | --- |
+| 1. Comparison: ten places of the wider world, noon and night, in both games | 20 pairs of the world as it is now |
+| 2. The missing buildings | none of the 6,879 is missing, near or far; none pops; F9 no slower |
+| 3. Water, and the horizon | the lake, river, airport and air pairs; **the owner's look** |
+| 4. What breaks and smokes, and trains | a street wrecked in both games looks the same; a train passes smoothly |
+| 5. Loose ends | the list in 6 above |
+| 6. Long journeys | a second drive, across the country, inside the limits; memory level after an hour |
+
+Step 2 comes first because it is most of what is missing and the way to do it is known. The owner's look is halfway, as in stage 1.
+
+Size: 2 to 3 releases, against 2 to 4 in the plan. A judgement, not a measurement.
+
+## 5. How it is measured
+
+At the quality level the card gets by itself, on the owner's machine:
+
+| | Limit | Last measured (dry, `best`) |
+| --- | --- | --- |
+| 99 frames in 100 | 16.7 ms | 13.6 |
+| The longest frame | 33 ms | 18.4 |
+| The longest game step | 50 ms | **65** |
+| 99 game steps in 100 | **33 ms, proposed; 16.7 until now** | 26.1 |
+| Memory | 4 GB | 3.8 |
+
+**Why the proposed change:** the picture doesn't wait for the game's steps. It moves between the last two, a little behind, and lengthens that a little when a step is late. So a single step of 25 ms is hardly seen, while bringing 99 in 100 under 16.7 would most likely mean moving the rules to C# (stage 7). What is seen is a long stop, and that limit stays.
+
+**Memory is the tightest:** 0.2 GB are left, and this stage adds buildings and water. If it goes over, the first thing to look at is the 1.9 GB that are most likely the graphics driver's.
+
+## 6. For the owner to decide
+
+1. **Is stage 1 accepted?** The plan's condition: looking at the same places side by side, you prefer Godot's city. If not, stopping here is still cheap.
+2. **Insides in stage 3?** Recommended: yes, straight after the people. The other way is to bring your own figure forward and do insides here.
+3. **May 99 game steps in 100 take up to 33 ms?** Recommended: yes, for the reason above.
+4. **Water:** as the browser has it (calm lakes and rivers, nothing to do in them)? Assumed: yes.
+
+**Wanted before step 2:** the `--costs` table and the rain drive at `high` from the owner's card, to set the quality levels before more is drawn.
+
+## 7. What could go wrong
+
+- **The missing buildings cost more than doors do.** A factory or a station hall is hundreds of polygons. Tiles spread the making over many steps; if one building alone takes too long, it is made in parts.
+- **They also have a plainer form far off,** which must take over without a jump. The browser changes at 100 to 400 m (twice that at the far view distance).
+- **Reflections in water** use the same screen-space way as wet roads: what isn't in the picture isn't mirrored. A lake seen from low down needs the skyline worked out, as windows have it.
+- **Trains by hand** are many polygons a step. If they are too many, they become models here and not in stage 3.

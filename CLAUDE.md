@@ -14,7 +14,7 @@ Read this first, then `docs/GODOT-PLAN.md`: what the browser game is made of, wh
 
 - Decided (2026-12-27): it becomes a desktop game, **Linux first**, and the browser and phone versions end; a repository of its own.
 - **Stage 0, the proof, is built** (`docs/STAGE-0-DESIGN.md`, section 8 "As built"). Driven on the owner's RTX 3080 Ti 2026-12-27: close, but outside its limits (section 8). The long steps from making the world are cured (2026-12-28); 2 over 50 ms are left on the owner's machine, both from clearing memory.
-- **Stage 1, the street, is under way** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, lamps, signs and neon, rain, ground and trees close up, and quality levels are built (all seven steps); the owner chose the `screen` light. Next: the owner's `--costs` and last drives, the levels set by them, and then the decision whether to go on to stage 2.
+- **Stage 1, the street, is under way** (`docs/STAGE-1-DESIGN.md`): the comparison, the light, walls and windows, lamps, signs and neon, rain, ground and trees close up, and quality levels are built (all seven steps); the owner chose the `screen` light. Next: the owner's `--costs` and last drives, the levels set by them, and then the decision whether to go on to stage 2, which is proposed in `docs/STAGE-2-DESIGN.md`. **Don't build any of it before the owner has agreed.**
 - `probes/city/` runs the browser game's client with no page and draws its city in Godot. It is evidence, not the start of the code.
 
 ## Layout
