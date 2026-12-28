@@ -5,6 +5,8 @@ var __all, __lo, __tiles, __miss = 0;   // __lo: seen from the camera after all,
 var __laterQ;
 function __later(u, g) { (__laterQ ||= []).push([u, g]); }
 function __laterDrop(u) { if (__laterQ) __laterQ = __laterQ.filter(j => j[0] !== u); }
+// a town's road pieces into or out of the ground's chunks, a chunk at a time
+function* __groundG(what, list) { const by = new Map(); for (const p of list) { const k = Math.floor(p.mx / CHUNK) * 65536 + Math.floor(p.my / CHUNK); let l = by.get(k); if (!l) by.set(k, l = []); l.push(p); } yield; for (const l of by.values()) { GROUND[what](l); yield; } }
 function __laterWork(ms) { const until = performance.now() + ms; while (__laterQ?.length && performance.now() < until) if (__laterQ[0][1].next().done) __laterQ.shift(); }
 function __wholePoly(points, tex, su, sv, ou, ov) {
   const c = activeCamera, n = points.length; if (PJ_A.length < n) pjGrow(PJ_A, n);
@@ -75,7 +77,7 @@ function __casts(b) {   // what a building throws on the street: [x, y, z, reach
 }
 function __statics(c) {
   const L = __lit, now = performance.now(), knocks = (sim?.knocked.size || 0) + worldVer * 1000 + Math.round(gridK * 50) * .01, far = Math.hypot(c.x - L.x, c.y - L.y); if (far < 500 && knocks === L.k && now < L.t) return; L.t = now + 2000; L.k = knocks;
-  const ox = Math.round(c.x / 100) * 100, oy = Math.round(c.y / 100) * 100, R = 3800 * VIEW, WIDE = 800; let n = 0;   // the list reaches further than any light in it is seen, by more than you go before the next list: none joins it already lit
+  const ox = Math.round(c.x / 100) * 100, oy = Math.round(c.y / 100) * 100, R = 3800 * VIEW, WIDE = 800; let n = 0; const fresh = [];   // houses not looked at yet: in spare time, and then the list again (at nightfall it is all of them)   // the list reaches further than any light in it is seen, by more than you go before the next list: none joins it already lit
   const put = (x, y, z, reach, r, g, b, end, dx, dy, dz, cos, low, kind) => { if (n >= 4096) return; if ((n + 1) * 14 > L.a.length) { const q = new Float32Array(L.a.length * 2); q.set(L.a); L.a = q; } L.a.set([x - ox, y - oy, z, reach, r, g, b, end, dx, dy, dz, cos, low, kind], n++ * 14); };
   const near = (x, y, r) => (x - c.x) ** 2 + (y - c.y) ** 2 < r * r;
   if (gridK > .05) {
@@ -85,9 +87,11 @@ function __statics(c) {
       const z = l._lz ??= terrainHeight(l.x, l.y), C = LAMP_LIGHT[lampTypeOf(l)]; put(x, y, z + 61, S.reach, C[0] * k, C[1] * k, C[2] * k, R, l.dx * .26, l.dy * .26, -.966, S.cos, z - 35, 0);
     }
     const M = LL.mast, m = M.k * gridK; for (const r of roadPaths) if (r && r.masts) for (const q of r.masts) if (near(q.x, q.y, R + WIDE)) for (const sd of q.one ? [1] : [-1, 1]) put(q.x - Math.sin(q.a) * sd * 34, q.y + Math.cos(q.a) * sd * 34, q.z + 74, M.reach, m, .86 * m, .62 * m, R, 0, 0, -1, M.cos, q.z - 12, 1);
-    for (const b of buildings) { if (!near(b.x, b.y, 2000 * VIEW + WIDE + 600) || b.turbine || b.model || b.deck || b.kind === 'pier') continue; const a = __casts(b); for (let i = 0; i < a.length; i += 12) if (near(a[i], a[i + 1], a[i + 11] + WIDE)) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4] * gridK, a[i + 5] * gridK, a[i + 6] * gridK, a[i + 11], a[i + 7], a[i + 8], a[i + 9], a[i + 10], a[i + 11] > 1800 * VIEW ? b.top - 90 : b.base - 20, 2); }
+    for (const b of buildings) { if (!near(b.x, b.y, 2000 * VIEW + WIDE + 600) || b.turbine || b.model || b.deck || b.kind === 'pier') continue; if (!b._casts) { fresh.push(b); continue; } const a = b._casts;
+      for (let i = 0; i < a.length; i += 12) if (near(a[i], a[i + 1], a[i + 11] + WIDE)) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4] * gridK, a[i + 5] * gridK, a[i + 6] * gridK, a[i + 11], a[i + 7], a[i + 8], a[i + 9], a[i + 10], a[i + 11] > 1800 * VIEW ? b.top - 90 : b.base - 20, 2); }
   }
   const S = LL.tun, k = S.k * tunnelPower(); for (const r of roadPaths) if (r && r.tunnels) for (const F of r.tunnels) if (near(F.x, F.y, R + WIDE + F.rad)) for (let i = F.ka + 3; i < F.kb; i += 7) { const p = F.pts[i]; if (near(p.x, p.y, 1600 * VIEW + WIDE)) put(p.x, p.y, p.z + W.TUN.clear - 4, S.reach, TUN_LIGHT[0] * k, TUN_LIGHT[1] * k, TUN_LIGHT[2] * k, 1600 * VIEW, 0, 0, -1, S.cos, -1e6, 1); }
+  if (fresh.length && !L.busy) { L.busy = true; __later(null, (function* () { for (const b of fresh) { __casts(b); yield; } L.busy = false; L.t = 0; })()); }
   let sum = n; for (let i = 0; i < n * 14; i += 5) sum = (sum * 31 + L.a[i] * 8) % 1e9; if (far < 500 && sum === L.sum) return;   // nothing new
   L.sum = sum; L.x = c.x; L.y = c.y; L.n = n; host.Statics(ox, oy, n, L.a.slice(0, n * 14));
 }

@@ -56,7 +56,7 @@ public sealed class GameThread
     public (double x, double y, int n, float[] a)? Statics;   // the lights that stand still, when the list is new (Lamps.cs takes it)
     public Godot.Vector3[] Tones = []; public float Mixed; public bool Neon;   // the windows' and lamps' colours, as the cartridge's look has them
     public Godot.Vector4I FacadeL = new(-1, -1, -1, -1), FacadeP = new(-1, -1, -1, -1), GrainL; public int FacadeN = -99;   // which layers are walls (wall.gdshaderinc)
-    public long HeapBytes;
+    public long HeapBytes, HeapHeld, HeapOutside, WorkerHeld;   // what the game's objects take, what V8 holds for them, its arrays outside its heap; the far towns' engine
     public int OpCount;
     public double FixedStep;    // over 0: every step is this long, done as fast as it goes (pictures, checks)
 
@@ -105,7 +105,7 @@ public sealed class GameThread
                 api.step(dt);
                 V8Tasks.Took = 0; double t1 = Now; if (V8Tasks.Waiting) api.clear(Math.Clamp(13 - (t1 - now) * 1000, 1.5, 5));   // more of it in a short step; never none: kept waiting for 50 ms, V8 finishes in the middle of a step, at twice the cost
                 Times.Enqueue((float)((Now - now) * 1000)); while (Times.Count > 20000) Times.TryDequeue(out _);
-                ulong use = js.GetRuntimeHeapInfo().UsedHeapSize; if (++n % 120 == 0) HeapBytes = (long)use;
+                var heap = js.GetRuntimeHeapInfo(); ulong use = heap.UsedHeapSize; if (++n % 120 == 0) { HeapBytes = (long)use; HeapHeld = (long)heap.TotalPhysicalSize; HeapOutside = (long)heap.TotalExternalSize; WorkerHeld = towns?.Held ?? 0; }
                 double ms = (Now - now) * 1000; var h = at?.H;
                 if (ms > 40 && h != null)
                 {

@@ -151,8 +151,25 @@ One run each, but v25.16 at the normal view distance twice: the longest frame wa
 
 **Still open, put off by the owner's choice of stage 1:**
 
-- The five longest steps are all "making the world" (43 to 98 ms of it): probably a town going into the world in one go. First remedy: cut that up. Second: make the world in a second V8.
+- **Mostly cured 2026-12-28** (see "The long steps, again" below). As it was: the five longest steps are all "making the world" (43 to 98 ms of it): probably a town going into the world in one go. First remedy: cut that up. Second: make the world in a second V8.
 - One frame of 114 ms, cause unknown. (2026-12-28: C#'s own clearing of memory caused most long frames here and is cured, `STAGE-1-DESIGN.md`, step 5; whether it was that one is not proven.) One of three drives on the cloud machine had one of 110 ms, together with a long step.
+
+**The long steps, again** (2026-12-28, on the owner's word). Timed piece by piece over the F9 drive, the long world-making steps on the owner's machine were these, at the same places along the way:
+
+- **A finished town put into the world in one go** (up to 139 ms here): squares, junctions, buildings, lots, ground, listeners. It goes in a slice at a time now, at most 4 ms each; only the lists everybody reads and the listeners come in one last slice (16 to 37 ms here).
+- **A town left behind taken out in one go** (55 to 80 ms): likewise.
+- **Stages of making a town with no place to pause:** garages, ways in, the lanes' index, railway piers, bridges, the expressway's search.
+
+While a town goes in or out nothing else is made, and one that is going in is never dropped, so the world is the same. `check-world.mjs` compares it with the browser game's, paused wherever it can pause; it also drives out and back now, dropping towns on the way, and compares every road, junction, building and prop left, and what 12,000 lookups answer.
+
+| The world's part of a step, over the F9 drive, far, in Node on the cloud machine | Before | Now |
+| --- | --- | --- |
+| The longest | 139 ms | 34 ms |
+| Over 50 ms | 6 | 0 |
+
+At nightfall what shops and entrances throw on the street is worked out in spare time (it was 46 ms at once).
+
+**Memory:** the report says who holds it. Here, 2.4 GB at most: the game's engine 1.0, the far towns' 0.25, C# 0.4. The owner's 4.4 GB isn't explained yet; the graphics driver's share can't be seen here.
 
 **Not checked by anyone yet:** how it feels to drive, keys and gamepad by hand, another Linux than this one (Ubuntu) and GitHub's.
 
