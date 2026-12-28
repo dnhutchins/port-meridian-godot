@@ -167,6 +167,8 @@ While a town goes in or out nothing else is made, and one that is going in is ne
 | The longest | 139 ms | 34 ms |
 | Over 50 ms | 6 | 0 |
 
+The packaged build's F9 drive, three minutes, far, dry, on the same machine, one run each: the longest step 76 ms (145 after step 3, 155 after step 4), 20 over 50 ms (45 and 28), 99 in 100 within 37 ms (40 and 38). **The limits, 50 and 16.7, are still missed here.** What is left is mostly the last stage of V8's clearing of memory (about 30 ms here, 12 to 22 on the owner's machine) on top of an ordinary step.
+
 At nightfall what shops and entrances throw on the street is worked out in spare time (it was 46 ms at once).
 
 **Memory:** the report says who holds it. Here, 2.4 GB at most: the game's engine 1.0, the far towns' 0.25, C# 0.4. The owner's 4.4 GB isn't explained yet; the graphics driver's share can't be seen here.
