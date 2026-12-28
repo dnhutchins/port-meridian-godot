@@ -29,20 +29,23 @@ const __layers = [
   { name: 'street', draw: c => drawStreetGround(c), move: 500, s: 20 },
   { name: 'things', draw: c => { drawFences(c); drawFenceMesh(c); drawWrecks(c); drawLotItems(c, false); drawStreetProps(c, false); for (const r of RAMPS) if (Math.hypot(r.x - c.x, r.y - c.y) < 5600) drawRamp(r, c); }, move: 400, s: 10 },
   { name: 'signs', draw: c => drawSigns(c, env.night > .3 && gridK > .5), move: 350, s: 10, dark: true },
-  { name: 'doors', draw: c => __doors(c), move: 300, s: 20, dark: true }
+  // (these are made further out than they are seen, by more than you go before they are made again: nothing in them comes at once)
+  { name: 'doors', draw: c => __doors(c, false), move: 300, s: 20, dark: true, reach: 900 * VIEW },
+  { name: 'roofs', draw: c => __doors(c, true), move: 700, s: 40, dark: true, reach: 1500 * VIEW },
+  { name: 'grass', draw: c => { __grassR = 800; camFree = true; try { drawClutter(c); } finally { __grassR = 0; camFree = false; } }, move: 150, s: 60, reach: 620, ready: c => __grassReady(c) }
 ];
 // what the browser draws by hand on a building close by: its doors and porch, graffiti, the signs that hang over the shops and stand on
 // the roof. Each is asked for as if seen from in front of it, so all of it is there whichever way you come.
-function __doors(c) {
+function __doors(c, roofs) {
   const night = env.night > .3 && gridK > .5; camFree = true;
   try {
     for (const b of buildings) {
-      const x = b.x + b.w / 2, y = b.y + b.h / 2, d = Math.hypot(x - c.x, y - c.y); if (d > 3200 || b.part || !meshable(b)) continue;
+      const x = b.x + b.w / 2, y = b.y + b.h / 2, d = Math.hypot(x - c.x, y - c.y); if (d - Math.max(b.w, b.h) / 2 > (roofs ? 1500 * VIEW + 800 : 900 * VIEW + 400) || b.part || !meshable(b)) continue;
       const st = buildingStyle(b), from = (si, z) => { const [nx, ny] = W.SIDE_N[si ?? 0]; return Object.assign(Object.create(c), { x: x + nx * (b.w + 400), y: y + ny * (b.h + 400), z }); };
-      if (b.kind !== 'garage' && d < 1400) drawEntrance(b, from(b.front, b.base), night);
-      if (d < 420 * VIEW) for (let k = 0; k < 4; k++) { const all = b._tags || tagsOf(b); b._tags = all.filter(g => g.si === k); if (b._tags.length) drawTags(b, from(k, b.base + 15)); b._tags = all; }
-      if (st.shops && d < 400 * VIEW + Math.hypot(b.w, b.h) / 2) for (let k = 0; k < 4; k++) if (st.shops[k]) { const all = st.shops; st.shops = all.map((v, i) => i === k && v); try { shopExtrasOf(b, from(k, b.base + 15), night); } finally { st.shops = all; } }
-      if (!st.pitched && (b.kind === 'tower' || b.levels >= 5 && !b.house) && W.areaKind(x, y) === 'downtown') drawRoofSign(b, from(b.front, b.top + 60), night, topWing(b));
+      if (roofs) { if (!st.pitched && (b.kind === 'tower' || b.levels >= 5 && !b.house) && W.areaKind(x, y) === 'downtown') drawRoofSign(b, from(b.front, b.top + 60), night, topWing(b)); continue; }
+      if (b.kind !== 'garage') drawEntrance(b, from(b.front, b.base), night);
+      for (let k = 0; k < 4; k++) { const all = b._tags || tagsOf(b); b._tags = all.filter(g => g.si === k); if (b._tags.length) drawTags(b, from(k, b.base + 15)); b._tags = all; }
+      if (st.shops) for (let k = 0; k < 4; k++) if (st.shops[k]) { const all = st.shops; st.shops = all.map((v, i) => i === k && v); try { shopExtrasOf(b, from(k, b.base + 15), night); } finally { st.shops = all; } }
     }
   } finally { camFree = false; }
 }
@@ -95,6 +98,9 @@ function __statics(c) {
   let sum = n; for (let i = 0; i < n * 14; i += 5) sum = (sum * 31 + L.a[i] * 8) % 1e9; if (far < 500 && sum === L.sum) return;   // nothing new
   L.sum = sum; L.x = c.x; L.y = c.y; L.n = n; host.Statics(ox, oy, n, L.a.slice(0, n * 14));
 }
+var __grassR = 0;
+// what grows in each square is worked out a millisecond a step, before the layer is made
+function __grassReady(c) { const until = performance.now() + 1, g = v => Math.floor(v / GCELL); for (let x = g(c.x - 800); x <= g(c.x + 800); x++) for (let y = g(c.y - 800); y <= g(c.y + 800); y++) if (!clutterCache.has(W.hkey(x, y))) { if (performance.now() > until) return false; clutterCell(x, y); } return true; }
 var __layerMs;
 function __layerFrame(c) {
   const t = performance.now(); let pick = null, most = 1;
@@ -103,6 +109,7 @@ function __layerFrame(c) {
     const due = Y.at === undefined ? 99 : Math.max(Math.hypot(c.x - Y.x, c.y - Y.y) / Y.move, (t - Y.at) / 1000 / Y.s, Y.ver !== worldVer ? 1.01 : 0, Y.dark && Y.night !== (env.night > .3 && gridK > .5) ? 50 : 0);
     if (due > most) { most = due; pick = Y; }
   }
+  if (pick?.ready && !pick.ready(c)) pick = null;
   if (pick) {
     const Y = pick, old = Y.mesh;
     __host.layerBegin(c, Math.round(c.x / 1000) * 1000, Math.round(c.y / 1000) * 1000); GLR.setLayer(0); deferredTrans = [];
@@ -111,7 +118,7 @@ function __layerFrame(c) {
     Y.mesh = __host.layerEnd(); if (old) host.Free(old.id);
     Object.assign(Y, { x: c.x, y: c.y, at: t, ver: worldVer, night: env.night > .3 && gridK > .5, ms: performance.now() - t });
   }
-  for (const Y of __layers) if (Y.mesh) __host.showLayer(Y.mesh.id);
+  for (const Y of __layers) if (Y.mesh) __host.showLayer(Y.mesh.id, Y.reach);
   __layerMs = performance.now() - t;
 }
 function __trees(c) {

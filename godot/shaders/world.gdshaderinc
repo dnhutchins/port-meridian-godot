@@ -14,6 +14,7 @@ uniform float night_e;     // how lit the lit windows are
 uniform vec3 reach_r;      // VIEW, DEEP_R, NEAR_R
 uniform vec2 hide_at;      // the centre of the building the camera is in or by
 uniform ivec2 origin;      // which kilometre the scene is drawn round
+uniform int gnd_l[7]; uniform int gnd_d[7]; uniform sampler2DArray fine_tex : filter_linear_mipmap_anisotropic, repeat_enable;   // the ground's layers, the grain over each, and its textures at 1024
 uniform float grass;       // the layer that is grass
 uniform float focal_px;    // how many pixels a thing as big as it is far off takes up
 uniform float far_reach;   // where the far layer ends
@@ -86,7 +87,8 @@ void fragment() {
 #endif
   if (v_kb.x < 0.999 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) >= v_kb.x) discard;
 #if !defined(OBJ) && !defined(FAR)
-  if (inst.x > 0.0 && !IN_SHADOW_PASS) { vec2 g = (v_w.xz - cam.xz) * 10.0; float r2 = dot(g, g); if (r2 > inst.x * inst.x || r2 < inst.y * inst.y) discard; }
+  if (inst.x > 0.0 && !IN_SHADOW_PASS) { vec2 g = (v_w.xz - cam.xz) * 10.0; float r2 = dot(g, g); if (r2 > inst.x * inst.x || inst.y > 0.0 && r2 < inst.y * inst.y) discard;
+    if (inst.y < 0.0 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) < smoothstep(0.7, 1.0, sqrt(r2) / inst.x)) discard; }   // (a layer that goes out softly)
 #endif
 #ifdef NEARD
   if (IN_SHADOW_PASS) DEPTH = FRAGCOORD.z; else { vec4 q = PROJECTION_MATRIX * vec4(0.0, 0.0, min(VERTEX.z + v_kb.y, -0.3), 1.0); DEPTH = v_kb.y == 0.0 ? FRAGCOORD.z : q.z / q.w; }
@@ -111,10 +113,15 @@ void fragment() {
     pane = glass; pid = ci; up = g.y * (sty == 2 ? 3.8 : 2.9); sheen = sty == 2 || sty == 11 ? 1.0 : 0.65; inside = pow(glow, vec3(2.2)) * ev * 0.42 + gc * pm_room.rgb * 0.04 * glass; glow = vec3(0.0);
   } else if (mode > 0) {
     vec3 uvl = vec3(UV, v_ex.x); vec4 t = texture(tex, uvl); if (mode == 2 && t.a < 0.5) discard;
+    vec4 m = texture(mat_tex, uvl); vec2 cut = vec2(0.0); int gk = -1; if (mode == 1) for (int k = 0; k < 7; k++) if (gnd_l[k] == int(v_ex.x)) gk = k;
+    if (gk >= 0) {   // ground: its finer self, and close by a grain over it, turned, at four times the measure
+      if (gk != 4) { float f = float(gk > 4 ? gk - 1 : gk) * 3.0; t.rgb = texture(fine_tex, vec3(UV, f)).rgb; m = vec4(texture(fine_tex, vec3(UV, f + 1.0)).rg, texture(fine_tex, vec3(UV, f + 2.0)).rg); if (gk == 0) t.rgb = mix(t.rgb, texture(fine_tex, vec3(mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * UV * 0.37 + vec2(0.31, 0.17), f)).rgb, 0.18 + 0.25 * vn(v_w.xz * 0.001, 110)); }
+      float near = 1.0 - smoothstep(7.0, 25.0, -VERTEX.z); if (near > 0.002) { const mat2 D = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)); vec3 q = vec3(D * UV * 4.0 + vec2(0.53, 0.71), float(gnd_d[gk])); t.rgb *= mix(vec3(1.0), texture(tex, q).rgb * 2.0, 0.55 * near); cut = transpose(D) * (texture(mat_tex, q).rg * 2.0 - 1.0) * 0.7 * near; }
+    }
     if (v_ex.x == grass) t.rgb = mix(t.rgb, texture(tex, vec3(mat2(vec2(0.8, -0.6), vec2(0.6, 0.8)) * UV * 0.37 + vec2(0.31, 0.17), v_ex.x)).rgb, 0.3 + 0.45 * vn(v_w.xz * 0.001, 110));   // so that the tiles don't show
-    c *= t.rgb * 2.0; vec4 m = texture(mat_tex, uvl); gloss = m.b; cav = m.a;
+    c *= t.rgb * 2.0 * (gk >= 0 ? mix(1.0, m.a, 0.7) : 1.0); gloss = m.b; cav = m.a;
     if (v_ex.x == grass) { vec2 q = v_w.xz * 0.001; float a = vn(q, 22) * 0.65 + vn(q, 90) * 0.35, b = vn(q, 310); c *= mix(vec3(1.0), vec3(1.14, 1.05, 0.74), smoothstep(0.56, 0.82, a) * 0.85) * mix(vec3(1.0), vec3(0.82, 0.98, 0.80), smoothstep(0.44, 0.18, a) * 0.8) * mix(vec3(1.0), vec3(0.80, 0.88, 0.77), smoothstep(0.62, 0.86, b) * 0.5); }
-    vec2 cut = vec2(0.0); int li = int(v_ex.x), sty = mode == 3 ? style_of(li) : 0; bool plain = li == fac_p.x || li == fac_p.y || li == fac_p.z || li == fac_n + 8; vec2 g = UV * vec2(sty == 2 ? 8.0 : 4.0, 4.0);
+    int li = int(v_ex.x), sty = mode == 3 ? style_of(li) : 0; bool plain = li == fac_p.x || li == fac_p.y || li == fac_p.z || li == fac_n + 8; vec2 g = UV * vec2(sty == 2 ? 8.0 : 4.0, 4.0);
     if (sty > 0) {   // a near wall
       int part = part_of(sty, plain, g); c *= courses(part, g, cut); float wk = 1.0 - smoothstep(7.0, 25.0, -VERTEX.z);
       if (part > 0 && wk > 0.002) { vec2 q = UV * vec2(12.0, 8.0) + vec2(0.37, 0.61); float dl = float(part == 3 ? grain_l.y : part == 4 ? grain_l.z : grain_l.x); c *= mix(vec3(1.0), texture(tex, vec3(q, dl)).rgb * 2.0, 0.45 * wk); cut += (texture(mat_tex, vec3(q, dl)).rg * 2.0 - 1.0) * 0.3 * wk; }

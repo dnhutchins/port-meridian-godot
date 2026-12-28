@@ -55,6 +55,7 @@ public sealed class GameThread
     public float View = 1, DeepR = 700, NearR = 1500, GrassLayer = -1;
     public (double x, double y, int n, float[] a)? Statics;   // the lights that stand still, when the list is new (Lamps.cs takes it)
     public Godot.Vector3[] Tones = []; public float Mixed; public bool Neon;   // the windows' and lamps' colours, as the cartridge's look has them
+    public int[] GroundL = [-1, -1, -1, -1, -1, -1, -1], GroundD = new int[7]; public string Data => data;   // the ground's layers (asphalt, concrete, slabs, tiles, rock, grass, gravel), and the fine grain that goes over each
     public Godot.Vector4I FacadeL = new(-1, -1, -1, -1), FacadeP = new(-1, -1, -1, -1), GrainL; public int FacadeN = -99;   // which layers are walls (wall.gdshaderinc)
     public long HeapBytes, HeapHeld, HeapOutside, WorkerHeld;   // what the game's objects take, what V8 holds for them, its arrays outside its heap; the far towns' engine
     public int OpCount;
@@ -139,6 +140,7 @@ public sealed class GameThread
         public void Reach(double view, double deep, double near) { g.View = (float)view; g.DeepR = (float)deep; g.NearR = (float)near; }
         public void Grass(int layer) => g.GrassLayer = layer;
         public void Facades(int brick, int tower, int shed, int house, int brickP, int shedP, int houseP, int newer) { g.FacadeL = new(brick, tower, shed, house); g.FacadeP = new(brickP, shedP, houseP, g.FacadeP.W); g.FacadeN = newer; }
+        public void Ground(int i, int layer, int grain) { if (i < 7) { g.GroundL[i] = layer; g.GroundD[i] = grain; } }
         public void Shop(int layer) => g.FacadeP.W = layer;
         public void Grain(int stone, int wood, int metal) => g.GrainL = new(stone, wood, metal, 0);
         public void Textures(int size, int layers, ITypedArray<byte> color, ITypedArray<byte> mat) => g.Textures = (size, layers, color.ToArray(), mat.ToArray());

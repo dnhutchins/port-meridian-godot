@@ -10,12 +10,12 @@ namespace PortMeridian;
 /// rendering server: a thousand meshes that come and go need no nodes.
 public sealed class World
 {
-    sealed class Item { public Rid Mesh, Inst, Mesh2, Inst2, Multi, Multi2; public int Kind, Tris, Count; public double Ox, Oy; public bool HasOpaque, HasTrans, Near, Seen, Shown; public Vector4 Param = new(-9, 0, 0, 0); }
+    sealed class Item { public Rid Mesh, Inst, Mesh2, Inst2, Multi, Multi2; public int Kind, Tris, Count; public double Ox, Oy; public bool HasOpaque, HasTrans, Near, Seen, Shown; public Vector4 Param = new(-9, 0, 0, 0); public List<(Rid Multi, Rid Inst, int Level)> Wood; public int Shows = -1; }
     sealed class Prim { public Godot.Collections.Array Arrays; public Rid Mesh; public Batch Solid, Far, Clear; }
     sealed class Batch { public Rid Multi, Inst; public float[] Buf = []; public int Kind, N, Cap, Shown = -1; }
 
     readonly Rid scenario; readonly Dictionary<int, Item> items = []; readonly Dictionary<int, ModelData> models = []; readonly List<Prim> prims = [null];
-    readonly ShaderMaterial[] mats = new ShaderMaterial[12]; ShaderMaterial solid, clear, far, lamp, loose, looseClear; readonly Rid[] shapes = new Rid[5]; readonly List<Material> keep = []; ArrayMesh pine, broad; readonly List<Batch> used = [];
+    readonly ShaderMaterial[] mats = new ShaderMaterial[12]; ShaderMaterial solid, clear, far, lamp, loose, looseClear; readonly Rid[] shapes = new Rid[5]; readonly List<Material> keep = []; Trees trees; readonly List<Batch> used = [];
     static readonly StringName Inst = "inst"; double ox, oy;
     public int Applied, Triangles, DrawnParts; public int Count => items.Count;
     public World(Rid scenario) { this.scenario = scenario; }
@@ -29,18 +29,19 @@ public sealed class World
             var code = $"shader_type spatial;\nrender_mode cull_disabled{mode};\n"; foreach (var d in defs) if (d != "") code += $"#define {d}\n";
             code += $"#include \"res://shaders/{file}.gdshaderinc\"\n"; var m = Made(code); m.SetShaderParameter("tex", tex); m.SetShaderParameter("TONES", g.Tones); m.SetShaderParameter("MIXED", g.Mixed); keep.Add(m); return m;
         }
+        // the ground's textures at 1024 (host/ground.mjs): colour, bumps, gloss and crevices of each
+        Texture2DArray fine = null; { var l = new Godot.Collections.Array<Image>(); foreach (var n in new[] { "asphalt", "concrete", "slabs", "tiles", "grass", "gravel" }) foreach (var p in new[] { "color", "bump", "gloss" }) { var im = new Image(); if (im.LoadWebpFromBuffer(System.IO.File.ReadAllBytes(System.IO.Path.Combine(g.Data, "ground", $"{n}-{p}.webp"))) != Error.Ok) throw new Exception("no texture " + n); im.Convert(Image.Format.Rgb8); im.GenerateMipmaps(); l.Add(im); } fine = new Texture2DArray(); fine.CreateFromImages(l); foreach (var im in l) im.Dispose(); }
         for (int i = 0; i < 12; i++)
         {   // ground, buildings, props · far or near · solid or see-through
             string[] kind = (i / 4) switch { 0 => ["", ""], 1 => ["OBJ", ""], _ => ["OBJ", "PROP"] }; bool near = (i & 2) != 0, trans = (i & 1) != 0;
             var m = mats[i] = Make("world", trans ? ", depth_draw_never" : "", kind[0], kind[1], near ? "NEARD" : "", trans ? "TRANS" : "");
             m.SetShaderParameter("mat_tex", mat); m.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); m.SetShaderParameter("grass", g.GrassLayer);
-            m.SetShaderParameter("fac_l", g.FacadeL); m.SetShaderParameter("fac_p", g.FacadeP); m.SetShaderParameter("fac_n", g.FacadeN); m.SetShaderParameter("grain_l", g.GrainL);
+            m.SetShaderParameter("fac_l", g.FacadeL); m.SetShaderParameter("fac_p", g.FacadeP); m.SetShaderParameter("fac_n", g.FacadeN); m.SetShaderParameter("grain_l", g.GrainL); m.SetShaderParameter("gnd_l", g.GroundL); m.SetShaderParameter("gnd_d", g.GroundD); if (fine != null) m.SetShaderParameter("fine_tex", fine);
         }
         far = Make("world", ", skip_vertex_transform", "FAR"); far.SetShaderParameter("mat_tex", mat); far.SetShaderParameter("grass", -1f); far.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); far.SetShaderParameter("origin", Vector2I.Zero);
         lamp = Make("lamp", ", unshaded, skip_vertex_transform"); loose = Make("loose", ", unshaded, skip_vertex_transform"); looseClear = Make("loose", ", unshaded, skip_vertex_transform, depth_draw_never", "TRANS"); g.Shapes[4] = MeshData.Square();
         for (int i = 0; i < 5; i++) { shapes[i] = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(shapes[i], RS.PrimitiveType.Triangles, g.Shapes[i], null, null, (RS.ArrayFormat)(i < 4 ? MeshData.ShapeFormat : 0)); RS.MeshSurfaceSetMaterial(shapes[i], 0, (i < 4 ? far : lamp).GetRid()); }
-        solid = Make("model", ""); clear = Make("model", "", "TRANS"); pine = MeshData.Tree(true); broad = MeshData.Tree(false);
-        var bark = new StandardMaterial3D { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = .95f, MetallicSpecular = .2f }; keep.Add(bark); pine.SurfaceSetMaterial(0, bark); broad.SurfaceSetMaterial(0, bark);
+        solid = Make("model", ""); clear = Make("model", "", "TRANS"); trees = new Trees(g.View);
     }
     static readonly List<(ShaderMaterial, string)> made = [];
     /// A material from its code; remembered, so that Reload can read it again.
@@ -71,10 +72,11 @@ public sealed class World
         var b = o.Work.Result; var it = new Item { Kind = o.Kind, Ox = o.Ox, Oy = o.Oy, Tris = b.Triangles };
         if (o.Kind == 9)
         {
-            for (int k = 0; k < 2; k++)
-            {
-                int n = b.TreeCounts[k]; if (n == 0) continue; var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, n, RS.MultimeshTransformFormat.Transform3D, true); RS.MultimeshSetMesh(mm, (k == 0 ? pine : broad).GetRid());
-                RS.MultimeshSetBuffer(mm, b.Trees.AsSpan(k == 0 ? 0 : b.TreeCounts[0] * 16, n * 16).ToArray()); var i = RS.InstanceCreate2(mm, scenario); if (k == 0) { it.Multi = mm; it.Inst = i; it.HasOpaque = true; } else { it.Multi2 = mm; it.Inst2 = i; it.HasTrans = true; }
+            it.Wood = [];
+            for (int k = 0; k < Trees.Kinds; k++)
+            {   // each kind three times, once for each level of detail; which of them are switched on is told by how far off the tile is (Look)
+                int from = b.TreeCounts[k], n = b.TreeCounts[k + 1] - from; if (n == 0) continue; var rows = b.Trees.AsSpan(from * 16, n * 16).ToArray();
+                for (int l = 0; l < 3; l++) { var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, n, RS.MultimeshTransformFormat.Transform3D, true); RS.MultimeshSetMesh(mm, (l == 0 ? trees.Near : l == 1 ? trees.Mid : trees.Far)[k].GetRid()); RS.MultimeshSetBuffer(mm, rows); var i = RS.InstanceCreate2(mm, scenario); RS.InstanceSetVisible(i, false); it.Wood.Add((mm, i, l)); }
             }
             it.Shown = true;
         }
@@ -92,8 +94,8 @@ public sealed class World
         }
         items[o.Id] = it; Place(it);
     }
-    void Drop(Item it) { if (it.Kind != 9) Triangles -= it.Tris; foreach (var r in new[] { it.Inst, it.Inst2, it.Mesh, it.Mesh2, it.Multi, it.Multi2 }) if (r.IsValid) RS.FreeRid(r); }
-    void Place(Item it) { var t = new Transform3D(Basis.Identity, new Vector3((float)((it.Ox - ox) * MeshData.S), 0, (float)((it.Oy - oy) * MeshData.S))); if (it.HasOpaque) RS.InstanceSetTransform(it.Inst, t); if (it.HasTrans) RS.InstanceSetTransform(it.Inst2, t); }
+    void Drop(Item it) { if (it.Wood != null) foreach (var (m, i, _) in it.Wood) { RS.FreeRid(i); RS.FreeRid(m); } if (it.Kind != 9) Triangles -= it.Tris; foreach (var r in new[] { it.Inst, it.Inst2, it.Mesh, it.Mesh2, it.Multi, it.Multi2 }) if (r.IsValid) RS.FreeRid(r); }
+    void Place(Item it) { var t = new Transform3D(Basis.Identity, new Vector3((float)((it.Ox - ox) * MeshData.S), 0, (float)((it.Oy - oy) * MeshData.S))); if (it.Wood != null) foreach (var (_, i, _) in it.Wood) RS.InstanceSetTransform(i, t); if (it.HasOpaque) RS.InstanceSetTransform(it.Inst, t); if (it.HasTrans) RS.InstanceSetTransform(it.Inst2, t); }
 
     /// The scene is drawn round an origin that comes along (the game works out where, in doubles).
     public bool Origin(double x, double y) { if (x == ox && y == oy) return false; ox = x; oy = y; foreach (var it in items.Values) Place(it); foreach (var m in mats) m.SetShaderParameter("origin", new Vector2I((int)Math.Round(x / 10000), (int)Math.Round(y / 10000))); return true; }
@@ -135,7 +137,17 @@ public sealed class World
             if (n != looseShown[k]) { looseShown[k] = n; RS.MultimeshSetVisibleInstances(looseMulti[k], n); RS.InstanceSetVisible(looseInst[k], n > 0); }
         }
     }
-    public void Look(Vector3 cam, float night, Vector2 hide, float focal, float reach, Vector3 light) { foreach (var m in new[] { far, lamp }) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("focal_px", focal); m.SetShaderParameter("far_reach", reach); } loose.SetShaderParameter("light", light); looseClear.SetShaderParameter("light", light); foreach (var m in mats) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("hide_at", hide); } }
+    /// Each tile of trees (160 m square) with the levels of detail that any of its trees is at.
+    void Woods(Vector3 cam)
+    {
+        trees.Look(cam); const float T = 160;
+        foreach (var it in items.Values)
+        {
+            if (it.Wood == null) continue; float x = (float)((it.Ox - ox) * MeshData.S), z = (float)((it.Oy - oy) * MeshData.S), dx = Math.Max(Math.Max(x - cam.X, 0), cam.X - x - T), dz = Math.Max(Math.Max(z - cam.Z, 0), cam.Z - z - T), near = MathF.Sqrt(dx * dx + dz * dz), fx = Math.Max(Math.Abs(x - cam.X), Math.Abs(x + T - cam.X)), fz = Math.Max(Math.Abs(z - cam.Z), Math.Abs(z + T - cam.Z)), far = MathF.Sqrt(fx * fx + fz * fz);
+            int shows = (near < trees.NearTo ? 1 : 0) | (near < trees.MidTo && far > .8f * trees.NearTo ? 2 : 0) | (near < trees.FarTo && far > .8f * trees.MidTo ? 4 : 0); if (shows == it.Shows) continue; it.Shows = shows; foreach (var (_, i, l) in it.Wood) RS.InstanceSetVisible(i, (shows >> l & 1) != 0);
+        }
+    }
+    public void Look(Vector3 cam, float night, Vector2 hide, float focal, float reach, Vector3 light) { Woods(cam); foreach (var m in new[] { far, lamp }) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("focal_px", focal); m.SetShaderParameter("far_reach", reach); } loose.SetShaderParameter("light", light); looseClear.SetShaderParameter("light", light); foreach (var m in mats) { m.SetShaderParameter("cam", cam); m.SetShaderParameter("night_e", night); m.SetShaderParameter("hide_at", hide); } }
 
     // ---- the vehicles: where each part is between the last two steps
     readonly Dictionary<int, (int from, int n)> before = [];

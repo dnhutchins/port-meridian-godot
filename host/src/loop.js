@@ -14,6 +14,11 @@ const API = {
   // where the pictures are taken from: high up, or in the street of the nearest downtown
   cam(what) {
     if (!what) { __pm.cam(); return; } const m = game.view.me, W = __pm.W;
+    if (what === 'tree' || what === 'pine' || what === 'wood') {   // the nearest single one close up, or into the thickest wood about
+      const T = W.trees.filter(t => Math.hypot(t.x - m.x, t.y - m.y) < 9000 && t.kind !== undefined), n = t => T.reduce((a, q) => a + (Math.abs(q.x - t.x) < 500 && Math.abs(q.y - t.y) < 500), 0);
+      const t = what === 'wood' ? T.filter((_, i) => i % 9 === 0).map(t => [n(t), t]).sort((a, b) => b[0] - a[0])[0][1] : T.filter(t => (what === 'pine') === !!t.kind && !W.hitBuilding(t.x - 130, t.y, 30, 30)).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0];
+      const d = what === 'wood' ? 700 : 130; __pm.cam(t.x - d, t.y, W.terrainHeight(t.x - d, t.y) + (what === 'wood' ? 60 : 20), 0, what === 'wood' ? 0 : .22); return;
+    }
     if (what === 'air') { __pm.cam(m.x, m.y, W.terrainHeight(m.x, m.y) + 700, 3.9, -.24); return; }
     const roof = what === 'roof'; const L = [...W.layouts().values()].filter(L => L.civic?.w > 0).sort((a, b) => Math.hypot(a.civic.x - m.x, a.civic.y - m.y) - Math.hypot(b.civic.x - m.x, b.civic.y - m.y))[0], q = W.nearestRoadSample(L.civic.x, L.civic.y, 1800), p = W.sampleRoad(W.roadPaths[q.ri], q.s), n = W.sampleRoad(W.roadPaths[q.ri], q.s + 40);
     if (roof) { __pm.cam(p.x, p.y, W.terrainHeight(p.x, p.y) + 620, Math.atan2(m.y - p.y, m.x - p.x) + 2, -.06); return; }

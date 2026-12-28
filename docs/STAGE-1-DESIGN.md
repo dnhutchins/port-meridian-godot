@@ -1,6 +1,6 @@
 # Stage 1: the street
 
-Status: **begun 2026-12-27 on the owner's word; steps 1 to 5 are built** (section 8); the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
+Status: **begun 2026-12-27 on the owner's word; steps 1 to 6 are built** (section 8); the owner saw the light on 2026-12-27 and chose to go on, with `screen`. Stage 0's pictures show the city in rough light and materials. This stage finishes one place to the standard the whole game is to have, so that the owner can say whether Godot's city is worth moving for.
 
 ## 1. What decides it
 
@@ -165,3 +165,14 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - **No frame over 24 ms in either.** The 114 ms frame hasn't come back.
 - **The long game steps are the oldest open fault,** and are not the picture's: the longest are all making the world (58 to 83 ms of it in those over 65 ms).
 - **Memory in the dry drive is over the limit.** Why is not known; the game's own part of it is 1 GB.
+
+**Step 6, ground and trees close up** (begun 2026-12-27 on the owner's word):
+
+- **Ground:** asphalt, concrete, paving, tiles, grass and gravel at 1024 by 1024, by the game's own recipes (`host/ground.mjs` and `ground.py` make them, by hand; `godot/ground/*.webp`, under 2 MB, are what the game reads). Close by, the browser's fine grain goes over them.
+- **Trees** (`Trees.cs`, `tree.gdshaderinc`): three broadleaves and two conifers are grown at the start, with a trunk, limbs and sprays of leaves on cards. They stand where the game has its trees, at its sizes and in its leaf colours, but each isn't the very tree the browser grows there.
+- **Three levels of detail,** and which one draws a pixel is a screen door by distance, so that no tree is swapped for another at once. A tile of 160 m switches on only the levels that some tree in it is at.
+- **They sway** with the game's wind.
+- **Tufts, flowers, stones and bushes** in the grass are drawn, out to 62 m.
+- **Layers can go out softly:** the grass, the entrances with what hangs over the shops (180 m at the far view distance), and the signs on roofs (300 m) are made further out than they are seen, and fade in. Until now entrances and signs came all at once, at 140 and 320 m.
+- **`--shots=folder --part=trees`** takes a broadleaf, a conifer and a wood close up.
+- **Not there:** bushes and hedges are still lumps, and litter still comes without a fade.

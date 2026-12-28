@@ -58,7 +58,7 @@ export function layerEnd() {
 }
 
 const draw = (M, near, a, b, c) => { if (!M) return; out.meshes = grow(out.meshes, out.nm + MESH_FLOATS); const o = out.nm; out.meshes[o] = M.id; out.meshes[o + 1] = near ? 1 : 0; out.meshes[o + 2] = a; out.meshes[o + 3] = b; out.meshes[o + 4] = c; out.nm += MESH_FLOATS; };
-export const showLayer = id => draw({ id }, true, 0, 0, 1);
+export const showLayer = (id, reach = 0) => draw({ id }, true, reach, reach ? -1 : 0, 1);   // reach: it goes out softly towards there
 export function createGLBackend(textures) {
   textures.forEach((t, i) => { t.glIndex = i; });
   const ts = textures[0].gl.size, all = k => { const a = new Uint8Array(ts * ts * 4 * textures.length); textures.forEach((t, i) => a.set(t.gl[k], i * ts * ts * 4)); return a; };
@@ -87,7 +87,7 @@ export function createGLBackend(textures) {
     treeFree(I) { if (I && I.sent) host.Free(I.id); },
     modelCreate(m) { const id = ++ids, V = new Uint8Array(m.verts); host.Model(id, V.length / 24, m.idx.length, m.idx.BYTES_PER_ELEMENT === 4, V, bytes(m.idx)); return { id }; },
     setFacadeLayers(...a) { host.Facades(a[0], a[1], a[2], a[3], a[4][0], a[4][1], a[4][2], a[5]); }, setShopLayer(l) { host.Shop(l); }, setWallLayers(a, b, c) { host.Grain(a, b, c); },
-    setGroundLayers(grass) { host.Grass(grass); },
+    setGroundLayers(grass, gravel, anti, detail) { host.Grass(grass); detail.forEach(([l, d], i) => host.Ground(i, l, d)); },
     who(id) { who = id; group = null; },
     model(M, first, count, o, ax, r, g, b, emit, mat, alpha = 1, tex = null) {
       const key = M.id * 1048576 + first; let p = prims.get(key); if (!p) { prims.set(key, p = prims.size + 1); host.Prim(p, M.id, first, count); }

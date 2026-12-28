@@ -63,18 +63,20 @@ public static class MeshData
     }
 
     /// A tile's trees as MultiMesh rows (transform and colour, 16 floats each), conifers first.
+    /// A tile's trees, sorted by which of the five they are (Trees.cs).
     public static Built Trees(byte[] d, int n)
     {
-        var f = new float[n * 16]; int conifers = 0;
+        var at = new int[PortMeridian.Trees.Kinds + 1]; var kind = new byte[n];
+        for (int i = 0; i < n; i++) { var b = d.AsSpan(i * 64, 64); kind[i] = (byte)PortMeridian.Trees.Kind(Hash(F(b, 4), F(b, 0) + 3), ((int)F(b, 16) & 1) != 0); at[kind[i] + 1]++; }
+        for (int k = 0; k < PortMeridian.Trees.Kinds; k++) at[k + 1] += at[k]; var put = (int[])at.Clone(); var f = new float[n * 16];
         for (int i = 0; i < n; i++)
         {
-            var b = d.AsSpan(i * 64, 64); float x = F(b, 0), y = F(b, 4), z = F(b, 8), r = F(b, 12); bool con = ((int)F(b, 16) & 1) != 0; if (con) conifers++;
-            float h = Hash(x, y), w = r * S * (.94f + .12f * h), up = con ? 1f + .1f * (h - .5f) : 1f, turn = h * 40, c = MathF.Cos(turn) * w, s = MathF.Sin(turn) * w; int o = i * 16;
+            var b = d.AsSpan(i * 64, 64); float x = F(b, 0), y = F(b, 4), z = F(b, 8), r = F(b, 12); bool con = kind[i] >= PortMeridian.Trees.Broad; int o = put[kind[i]]++ * 16;
+            float h = Hash(x, y), w = r * S * (.94f + .12f * h), up = con ? .92f + .2f * h : r * S * (.92f + .16f * Hash(y, x)), turn = h * 40, c = MathF.Cos(turn) * w, s = MathF.Sin(turn) * w;
             // (a conifer keeps its height whatever its radius; a broadleaf's crown grows upwards with it: tree-instances.js)
-            f[o] = c; f[o + 2] = s; f[o + 3] = x * S; f[o + 5] = con ? up : r * S; f[o + 7] = z * S; f[o + 8] = -s; f[o + 10] = c; f[o + 11] = y * S;
-            float t = .86f + .28f * Hash(y, x); f[o + 12] = t * (.96f + .1f * h); f[o + 13] = t; f[o + 14] = t * .97f; f[o + 15] = 1;
+            f[o] = c; f[o + 2] = s; f[o + 3] = x * S; f[o + 5] = up; f[o + 7] = z * S; f[o + 8] = -s; f[o + 10] = c; f[o + 11] = y * S; var t = PortMeridian.Trees.Tint(Hash(y, x), Hash(x + 7, y), con); f[o + 12] = t.R; f[o + 13] = t.G; f[o + 14] = t.B; f[o + 15] = 1;
         }
-        return new Built { Trees = f, TreeCounts = [conifers, n - conifers] };
+        return new Built { Trees = f, TreeCounts = at };
     }
     static float Hash(float x, float y) { float v = MathF.Sin(x * 12.9898f + y * 78.233f) * 43758.547f; return v - MathF.Floor(v); }
 
@@ -115,15 +117,4 @@ public static class MeshData
     }
 
     /// The two trees, a simple solid of each: 0 a conifer (radius 1, true height), 1 a broadleaf (all in radii).
-    public static ArrayMesh Tree(bool conifer)
-    {
-        var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); st.SetSmoothGroup(uint.MaxValue);
-        void Tri(Vector3 a, Vector3 b, Vector3 c, Color col) { var m = (b - a).Cross(c - a); if (m.LengthSquared() < 1e-12f) return; m = -m.Normalized(); foreach (var p in new[] { a, b, c }) { st.SetColor(col); st.SetNormal(m); st.AddVertex(p); } }
-        void Ring(float r0, float y0, float r1, float y1, int k, Color col, float turn = 0) { for (int i = 0; i < k; i++) { float a = (i + turn) * Mathf.Tau / k, b = (i + 1 + turn) * Mathf.Tau / k; Vector3 A = new(Mathf.Cos(a), 0, Mathf.Sin(a)), B = new(Mathf.Cos(b), 0, Mathf.Sin(b)), u0 = Vector3.Up * y0, u1 = Vector3.Up * y1; Tri(A * r0 + u0, A * r1 + u1, B * r1 + u1, col); Tri(A * r0 + u0, B * r1 + u1, B * r0 + u0, col); } }
-        void Ball(Vector3 c, float r, float h, Color col, int seed) { const int K = 8, L = 5; Vector3 P(int i, int j) { float a = j * Mathf.Pi / L, b = (i % K + (j & 1) * .5f) * Mathf.Tau / K, k = 1 + .13f * Mathf.Sin(i % K * 2.7f + j * 4.1f + seed); return c + new Vector3(Mathf.Sin(a) * Mathf.Cos(b) * r * k, Mathf.Cos(a) * h, Mathf.Sin(a) * Mathf.Sin(b) * r * k); } for (int j = 0; j < L; j++) for (int i = 0; i < K; i++) { Tri(P(i, j), P(i + 1, j), P(i + 1, j + 1), col); Tri(P(i, j), P(i + 1, j + 1), P(i, j + 1), col); } }
-        Color bark = Color.Color8(0x5f, 0x4a, 0x36), leaf = Color.Color8(0x34, 0x63, 0x4a), light = Color.Color8(0x4d, 0x7d, 0x52), pine = Color.Color8(0x2e, 0x5a, 0x3f), pine2 = Color.Color8(0x3a, 0x6b, 0x4a);
-        if (conifer) { Ring(.17f, 0, .1f, 3.4f, 6, bark); for (int k = 0; k < 5; k++) { float w = 1.5f - k * .27f, y = 1.1f + k * 1.4f; Ring(w, y, .06f, y + 3.1f, 9, k == 3 ? pine2 : pine, k * .37f); Ring(w, y, .1f, y + .35f, 9, pine, k * .37f); } }
-        else { Ring(.17f, 0, .1f, 2.6f, 6, bark); Ball(new(0, 2.9f, 0), 1.3f, 1.1f, leaf, 1); Ball(new(-.45f, 3.35f, .3f), .9f, .75f, light, 2); Ball(new(.55f, 3.05f, -.35f), .85f, .7f, leaf.Lerp(light, .5f), 3); }
-        return st.Commit();
-    }
 }

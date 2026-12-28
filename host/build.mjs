@@ -30,5 +30,6 @@ const n = v => Number.isInteger(+v) ? (+v).toFixed(1) : String(+v), arr = (t, na
 writeFileSync(resolve(here, '../godot/shaders/tables.gdshaderinc'), '// Written by host/build.mjs from the game\'s facades.js and look.js. Not edited by hand.\n' + 'uniform vec3 TONES[12]; uniform float MIXED;   // the windows\' and lamps\' light: the look\'s (World.cs)\n'
   + `const float FLOOR_H = ${n(T.FLOOR)}, LINE_GAP = ${n(T.LINE_GAP)};\nvec2 cut_row(int s) { return ${['brick', 'house', 'shed', 'stucco'].map(k => `s == ${F.STYLE_NO[k]} ? vec2(${T.ROWS[k].map(n)}) : `).join('')}vec2(-1.0); }\n`
   + arr('vec4', 'F_WIN', w => w.win.map(v => v / 64)) + arr('vec4', 'F_FRM', w => w.frame.map(v => v / 64)) + arr('vec3', 'F_GLS', w => w.glass) + arr('vec3', 'F_TRM', w => w.trim) + arr('vec4', 'F_VAL', w => [w.wall, w.lit, w.off / 64, w.part]));
+rmSync(OUT + 'ground', { recursive: true, force: true }); cpSync(resolve(here, '../godot/ground'), OUT + 'ground', { recursive: true });
 rmSync(OUT + 'models', { recursive: true, force: true }); cpSync(R + 'apps/client/public/models', OUT + 'models', { recursive: true });
 console.log('built godot/data/game.js');
