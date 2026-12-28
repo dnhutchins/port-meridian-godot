@@ -9,12 +9,13 @@ namespace PortMeridian;
 public sealed class Trees
 {
     public const int Broad = 3, Pines = 2, Kinds = Broad + Pines; public readonly ArrayMesh[] Near = new ArrayMesh[Kinds], Mid = new ArrayMesh[Kinds], Far = new ArrayMesh[Kinds];
+    public readonly ImageTexture Sprays;   // (bushes and hedges have them too: frame.js, __spray)
     public float NearTo, MidTo; public readonly float FarTo = 680; readonly float near1, mid1; readonly List<(ShaderMaterial m, int level)> mats = [];
     static readonly string[] Leaf = ["3c6843", "4b7b50", "5d8a4e", "477838", "5a8b42", "6c9a4b", "33603f", "40714b", "528159", "76782f", "8e8738", "a8933d"], Pine = ["22503a", "2b5a40", "386a4a"];
 
     public Trees(float view)
     {
-        near1 = view > 1 ? 75 : 45; mid1 = view > 1 ? 280 : 160; var spray = Spray(); var needles = Needles();
+        near1 = view > 1 ? 75 : 45; mid1 = view > 1 ? 280 : 160; var spray = Sprays = Spray(); var needles = Needles();
         ShaderMaterial Mat(string def, Texture2D t, int level)
         {
             var m = World.Made($"shader_type spatial;\nrender_mode cull_disabled, skip_vertex_transform{(def == "LEAF" ? ", alpha_to_coverage" : "")};\n{(def != "" ? $"#define {def}\n" : "")}#include \"res://shaders/tree.gdshaderinc\"\n"); if (t != null) m.SetShaderParameter("leaf_tex", t); mats.Add((m, level)); return m;

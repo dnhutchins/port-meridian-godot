@@ -69,6 +69,15 @@ const PATCHES = [
   ['no masts', 'if(gridK>.05)for(const r of roadPaths)if(r&&r.masts){const S=LL.mast', 'if(false)for(const r of roadPaths)if(r&&r.masts){const S=LL.mast', 1],
   // tufts, flowers and bushes in tiles that are kept (frame.js): all of each, whatever the distance it was made at
   ['the same, a tile of it', 'const d2=(it.x-c.x)**2+(it.y-c.y)**2;if(d2>R*R)continue;\n      const{x,y,z,a,s}=it;', 'const d2=(it.x-c.x)**2+(it.y-c.y)**2;if(__grassR?it.x-c.x>=R||it.x-c.x<-R||it.y-c.y>=R||it.y-c.y<-R:d2>R*R)continue;\n      const{x,y,z,a,s}=it;', 1],
+  // litter and grime in tiles that fade in (frame.js), not in the street's layer
+  ['litter apart from the street', "matLevel=4;groundPoly(pts,.25,'#3b4044',8.8);matLevel=0;\n  }\n  drawLitter(c);", "matLevel=4;groundPoly(pts,.25,'#3b4044',8.8);matLevel=0;\n  }", 1],
+  ['a tile of litter', 'const R=440*SMALL_VIEW,g0', 'const R=__litR||440*SMALL_VIEW,g0', 1],
+  ['the same, only one of the two', 'const gl=grimeGrid.get(W.hkey(gx,gy));if(gl)', 'const gl=__litW!==1&&grimeGrid.get(W.hkey(gx,gy));if(gl)', 1],
+  ['the same, the other', 'const ll=litterGrid.get(W.hkey(gx,gy));if(ll)', 'const ll=__litW!==2&&litterGrid.get(W.hkey(gx,gy));if(ll)', 1],
+  ['the same, all of it', 'if(d2>R*R||(it.w<1.3&&d2>(220*SMALL_VIEW)**2)||', 'if(!__litR&&(d2>R*R||(it.w<1.3&&d2>(220*SMALL_VIEW)**2))||', 1],
+  ['the same, cans', "(it.kind==='can'||it.kind==='bottle')&&d2<140*140", "(it.kind==='can'||it.kind==='bottle')&&(__litR||d2<140*140)", 1],
+  ['the same, crumpled', "it.kind!=='card'&&d2<260*260", "it.kind!=='card'&&(__litR||d2<260*260)", 1],
+  ['bushes with leaves', "const col=it.t<.5?'#3f5f34':'#4c6b3a';ellipsoidW(", "const col=it.t<.5?'#3f5f34':'#4c6b3a';if(__grassR){__bush(it);continue;}ellipsoidW(", 1],
   ['what grows in the grass', 'const R=380*SMALL_VIEW,g0', 'const R=__grassR||380*SMALL_VIEW,g0', 1],
   ['the same, tufts', 'blades=d2<160*160?5:3', 'blades=__grassR||d2<160*160?5:3', 1],
   ['the same, flowers', 'const n=d2<140*140?6:3;for(let f=0', 'const n=__grassR||d2<140*140?6:3;for(let f=0', 1],

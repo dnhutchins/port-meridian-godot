@@ -28,8 +28,8 @@ public partial class Main : Node3D
         foreach (var (k, c) in new[] { (Key.Space, "Space"), (Key.Shift, "ShiftLeft"), (Key.Ctrl, "ControlLeft"), (Key.Up, "ArrowUp"), (Key.Down, "ArrowDown"), (Key.Left, "ArrowLeft"), (Key.Right, "ArrowRight") }) Codes[k] = c;
 
         string data = ProjectSettings.GlobalizePath("res://data"); if (!OS.HasFeature("editor")) data = Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "data");
-        cam = new Camera3D { KeepAspect = Camera3D.KeepAspectEnum.Height, Current = true }; AddChild(cam);
-        sun = new DirectionalLight3D { ShadowEnabled = true, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, DirectionalShadowMaxDistance = 500, DirectionalShadowBlendSplits = true, ShadowBias = .06f, ShadowNormalBias = 1.2f, LightAngularDistance = .4f }; AddChild(sun);
+        cam = new Camera3D { KeepAspect = Camera3D.KeepAspectEnum.Height, Current = true, CullMask = 0xFFFFF & ~Rain.OnlyCover }; AddChild(cam);
+        sun = new DirectionalLight3D { Layers = Rain.NoCover, ShadowEnabled = true, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, DirectionalShadowMaxDistance = 500, DirectionalShadowBlendSplits = true, ShadowBias = .06f, ShadowNormalBias = 1.2f, LightAngularDistance = .4f }; AddChild(sun);
         sky = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sky.gdshader") };
         env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Sky, Sky = new Sky { SkyMaterial = sky, RadianceSize = Sky.RadianceSizeEnum.Size256, ProcessMode = Sky.ProcessModeEnum.Realtime }, AmbientLightSource = Godot.Environment.AmbientSource.Sky, ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
             TonemapMode = Godot.Environment.ToneMapper.Agx, FogEnabled = true, FogMode = Godot.Environment.FogModeEnum.Depth, FogSkyAffect = 0, FogAerialPerspective = 1, FogDepthCurve = .85f, SsaoEnabled = true, SsaoRadius = 1.8f, SsaoIntensity = 2.2f, SsaoLightAffect = .12f, GlowEnabled = true, GlowIntensity = .45f, GlowBloom = 0, GlowHdrThreshold = 1.6f };
@@ -52,7 +52,7 @@ public partial class Main : Node3D
     void Use(Quality q)
     {
         quality = q; bool cpu = RenderingServer.GetVideoAdapterName().Contains("llvmpipe"); if (cpu) q = q with { Msaa = 0, Shadow = 2048, Corners = false };   // drawn by the processor (the cloud)
-        q.Apply(GetViewport(), sun, env); if (cpu) GetViewport().ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled; if (bounced != q.Back) Bounced(q.Back); lamps.Shadows = q.LampShadows; rain.Mirrors = q.Mirror > 0; rain.Streaks(q.Rain); world.TreeReach(q.Trees);
+        q.Apply(GetViewport(), sun, env); if (cpu) GetViewport().ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled; if (bounced != q.Back) Bounced(q.Back); lamps.Shadows = q.LampShadows; rain.Mirrors = q.Mirror > 0; rain.Streaks(q.Rain); rain.Covers = q.Cover; world.TreeReach(q.Trees);
     }
     float CardMs => (float)RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
     Vector2I size;   // of the picture, when it isn't the window's own
@@ -127,7 +127,7 @@ public partial class Main : Node3D
         {
             skyAt = now; lastHor = hor; lastFlash = flash; for (int i = 0; i < 6; i++) { int o = 67 + i * 7; glowAt[i] = new Vector4((float)h[o], (float)h[o + 1], (float)h[o + 2], (float)h[o + 3]); glowC[i] = new Vector3((float)h[o + 4], (float)h[o + 5], (float)h[o + 6]); } sky.SetShaderParameter("glow_at", glowAt); sky.SetShaderParameter("glow_c", glowC); sky.SetShaderParameter("hills", h[65]); void P(string n, Variant v) => sky.SetShaderParameter(n, v); P("hor", hor); P("top", top); P("sun_dir", s); P("sun_col", sunCol); P("town", (game.Neon ? hue * .022f : new Vector3(.034f, .027f, .021f)) * night * (1 + .8f * cloud) * (float)h[66]); P("stars", night); P("day", day); P("dusk", dusk * clear); P("cloud", cloud); P("dark", storm); P("bright", bright); P("flash", flash); P("t", game.FixedStep > 0 ? 40f : (float)(now % 36000));
         }
-        if (game.Statics is { } st) { game.Statics = null; lamps.Take(st.x, st.y, st.a, st.n); }
+        if (game.Statics is { } st) { game.Statics = null; lamps.Take(st.x, st.y, st.a, st.n, st.walls); }
         lamps.Show(b.Ox, b.Oy, night * Mathf.SmoothStep(.12f, .4f, night), Math.Clamp((float)h[56] * .9f + (float)h[55] * .55f, 0, 1), (float)h[58], cam.Position, -cam.Basis.Z, (float)(h[9] * Size.Y));
         rain.Show(env, (float)h[58], (float)h[55], (float)h[62], (float)h[63], cam.Position, cam.Position + new Vector3((float)(b.Ox * .1), 0, (float)(b.Oy * .1)), (float)(h[9] * Size.Y), (float)Size.X / Size.Y, h[61] > .5, (float)Math.Max(0, h[28]) * .1f, (shine * .9f + new Vector3(.02f, .02f, .02f)) * (.5f + .5f * day), game.FixedStep > 0, h[64] > .5);
         int ns = 0, no = 0; const int L = GameThread.LightFloats; float sx = (float)(a.Ox - b.Ox), sy = (float)(a.Oy - b.Oy);

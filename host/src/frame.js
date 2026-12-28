@@ -154,17 +154,30 @@ function __casts(b) {   // what a building throws on the street: [x, y, z, reach
   return out;
 }
 // what the list of lights needs of a town, in spare time when the town comes: at nightfall it would be all of them at once
-function* __warm(u) { let n = 0; for (const l of u.lamps || []) { l._lz ??= terrainHeight(l.x, l.y); if (++n % 40 === 0) yield; } for (const b of u.buildings || []) if (!b.turbine && !b.model && !b.deck && b.kind !== 'pier') { __casts(b); if (++n % 10 === 0) yield; } }
+// how far off the walls round a street lamp are, in 64 directions (Lamps.cs): 510 over the way there, |x| + |y| in game units, which between two
+// directions along a flat wall changes evenly. 0: none near. Only what stands higher than the lamp's light would pass over
+const __DIR = Array.from({ length: 64 }, (_, k) => { const u = k / 16, a = u <= 2 ? 1 - u : u - 3; return [a, (u <= 2 ? 1 : -1) * (1 - Math.abs(a))]; });
+function __walls(l) {
+  if (l._walls) return l._walls; const out = l._walls = new Uint8Array(64), x = l.x + l.dx * 12.75, y = l.y + l.dy * 12.75, z = (l._lz ??= terrainHeight(l.x, l.y)) + 46, near = [];
+  W.buildingsNear(x, y, LL.lamp.reach, b => { if (b.hollow || b.deck || b.turbine || b.kind === 'pier') return; for (const w of b.wings || [b]) if (!w.over && w.top > z && w.x < x + 200 && w.x + w.w > x - 200 && w.y < y + 200 && w.y + w.h > y - 200 && !(x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h)) near.push(w); });
+  if (near.length) for (let k = 0; k < 64; k++) {
+    const [a, b] = __DIR[k]; let best = 1e9;
+    for (const w of near) { const p = a ? [(w.x - x) / a, (w.x + w.w - x) / a] : x > w.x && x < w.x + w.w ? [-1e9, 1e9] : null, q = b ? [(w.y - y) / b, (w.y + w.h - y) / b] : y > w.y && y < w.y + w.h ? [-1e9, 1e9] : null; if (!p || !q) continue; const s0 = Math.max(Math.min(...p), Math.min(...q)), s1 = Math.min(Math.max(...p), Math.max(...q)); if (s0 <= s1 && s0 > 0 && s0 < best) best = s0; }
+    if (best < 400) out[k] = Math.min(255, Math.round(5100 / best));
+  }
+  return out;
+}
+function* __warm(u) { let n = 0; for (const l of u.lamps || []) { __walls(l); if (++n % 15 === 0) yield; } for (const b of u.buildings || []) if (!b.turbine && !b.model && !b.deck && b.kind !== 'pier') { __casts(b); if (++n % 10 === 0) yield; } }
 function __statics(c) {
   const L = __lit, now = performance.now(), knocks = (sim?.knocked.size || 0) + worldVer * 1000 + Math.round(gridK * 50) * .01, far = Math.hypot(c.x - L.x, c.y - L.y); if (far < 500 && knocks === L.k && now < L.t) return; L.t = now + 2000; L.k = knocks;
-  const ox = Math.round(c.x / 100) * 100, oy = Math.round(c.y / 100) * 100, R = 3800 * VIEW, WIDE = 800; let n = 0; const fresh = [];   // houses not looked at yet: in spare time, and then the list again (at nightfall it is all of them)   // the list reaches further than any light in it is seen, by more than you go before the next list: none joins it already lit
+  const ox = Math.round(c.x / 100) * 100, oy = Math.round(c.y / 100) * 100, R = 3800 * VIEW, WIDE = 800; let n = 0; const fresh = [], walls = [];   // houses not looked at yet: in spare time, and then the list again (at nightfall it is all of them)   // the list reaches further than any light in it is seen, by more than you go before the next list: none joins it already lit
   const put = (x, y, z, reach, r, g, b, end, dx, dy, dz, cos, low, kind) => { if (n >= 4096) return; if ((n + 1) * 14 > L.a.length) { const q = new Float32Array(L.a.length * 2); q.set(L.a); L.a = q; } L.a.set([x - ox, y - oy, z, reach, r, g, b, end, dx, dy, dz, cos, low, kind], n++ * 14); };
   const near = (x, y, r) => (x - c.x) ** 2 + (y - c.y) ** 2 < r * r;
   if (gridK > .05) {
     const S = LL.lamp, k = S.k * gridK;
     for (const l of visible('lamps', lamps, R + WIDE, posXY)) {
       if (l.pid !== undefined && knockOf(l.pid)) continue; const x = l.x + l.dx * 12.75, y = l.y + l.dy * 12.75; if (!near(x, y, R + WIDE)) continue;
-      const z = l._lz ??= terrainHeight(l.x, l.y), C = LAMP_LIGHT[lampTypeOf(l)]; put(x, y, z + 61, S.reach, C[0] * k, C[1] * k, C[2] * k, R, l.dx * .26, l.dy * .26, -.966, S.cos, z - 35, 0);
+      const z = l._lz ??= terrainHeight(l.x, l.y), C = LAMP_LIGHT[lampTypeOf(l)]; put(x, y, z + 61, S.reach, C[0] * k, C[1] * k, C[2] * k, R, l.dx * .26, l.dy * .26, -.966, S.cos, z - 35, 0); if (n > walls.length) walls.push(__walls(l));
     }
     const M = LL.mast, m = M.k * gridK; for (const r of roadPaths) if (r && r.masts) for (const q of r.masts) if (near(q.x, q.y, R + WIDE)) for (const sd of q.one ? [1] : [-1, 1]) put(q.x - Math.sin(q.a) * sd * 34, q.y + Math.cos(q.a) * sd * 34, q.z + 74, M.reach, m, .86 * m, .62 * m, R, 0, 0, -1, M.cos, q.z - 12, 1);
     for (const b of buildings) { if (!near(b.x, b.y, 2000 * VIEW + WIDE + 600) || b.turbine || b.model || b.deck || b.kind === 'pier') continue; if (!b._casts) { fresh.push(b); continue; } const a = b._casts;
@@ -173,7 +186,7 @@ function __statics(c) {
   const S = LL.tun, k = S.k * tunnelPower(); for (const r of roadPaths) if (r && r.tunnels) for (const F of r.tunnels) if (near(F.x, F.y, R + WIDE + F.rad)) for (let i = F.ka + 3; i < F.kb; i += 7) { const p = F.pts[i]; if (near(p.x, p.y, 1600 * VIEW + WIDE)) put(p.x, p.y, p.z + W.TUN.clear - 4, S.reach, TUN_LIGHT[0] * k, TUN_LIGHT[1] * k, TUN_LIGHT[2] * k, 1600 * VIEW, 0, 0, -1, S.cos, -1e6, 1); }
   if (fresh.length && !L.busy) { L.busy = true; __later(null, (function* () { for (const b of fresh) { __casts(b); yield; } L.busy = false; L.t = 0; })()); }
   let sum = n; for (let i = 0; i < n * 14; i += 5) sum = (sum * 31 + L.a[i] * 8) % 1e9; if (far < 500 && sum === L.sum) return;   // nothing new
-  L.sum = sum; L.x = c.x; L.y = c.y; L.n = n; host.Statics(ox, oy, n, L.a.slice(0, n * 14));
+  L.sum = sum; L.x = c.x; L.y = c.y; L.n = n; const round = new Uint8Array(walls.length * 64); walls.forEach((w, i) => round.set(w, i * 64)); host.Statics(ox, oy, n, L.a.slice(0, n * 14), round);
 }
 var __grassR = 0;
 // What is only drawn close by and stands still, in tiles that are made once each and kept while they are near. One tile a step for each
@@ -181,12 +194,51 @@ var __grassR = 0;
 const __tiles_ = [
   { name: 'grass', size: GCELL * 2, reach: 620, ready: (x, y) => { const until = performance.now() + 1; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (!clutterCache.has(W.hkey(x * 2 + i, y * 2 + j))) { if (performance.now() > until) return false; clutterCell(x * 2 + i, y * 2 + j); } return true; },   // (what grows in its squares is worked out first, about a millisecond a step)
     draw: (x, y, c) => { __grassR = GCELL - .001; camFree = true; try { drawClutter({ x: (x + 1 / 2) * GCELL * 2, y: (y + 1 / 2) * GCELL * 2, z: c.z, sin: c.sin, cos: c.cos }); } finally { __grassR = 0; camFree = false; } } },   // (a hair less than half, or it would look at the squares next door too)
+  { name: 'litter', size: LCELL * 2, reach: 440 * SMALL_VIEW, ready: (x, y) => __swept(x, y), sig: (x, y) => __litterIn(litterGrid, x, y), draw: (x, y, c) => __litterTile(x, y, c, 1) },
+  { name: 'grime', size: LCELL * 2, reach: 620 * SMALL_VIEW, ready: (x, y) => __swept(x, y), sig: (x, y) => __litterIn(grimeGrid, x, y), draw: (x, y, c) => __litterTile(x, y, c, 2) },
+  { name: 'hedges', size: 250, reach: 500 * VIEW, ver: () => worldVer * 1e4 + (sim?.broken.size || 0), sig: (x, y) => __hedgesIn(x, y), draw: (x, y, c) => __hedges(x, y, c) },
   { name: 'doors', size: 600, reach: 900 * VIEW, dark: true, draw: (x, y, c) => __doors(x, y, 600, c, false) },
   { name: 'roofs', size: 1600, reach: 1500 * VIEW, dark: true, draw: (x, y, c) => __doors(x, y, 1600, c, true) },
   // buildings with a model of their own (sheds, factories, churches, piers, parking decks...): in detail, and from there on plainer
   { name: 'models', size: 500, reach: 1000 * VIEW, dark: true, sig: (x, y) => __modelsIn(x, y, 500), draw: (x, y, c) => __models(x, y, 500, c, true) },
   { name: 'models far', size: 1600, reach: 8800, inner: 1000 * VIEW, dark: true, sig: (x, y) => __modelsIn(x, y, 1600), draw: (x, y, c) => __models(x, y, 1600, c, false) }
 ];
+// ---- litter: a tile waits until its unit's litter has been strewn
+var __litR = 0, __litW = 0;
+function __swept(x, y) { const Z = LCELL * 2; return !LITTER_Q.some(J => { const b = J.u.box; return !b || b.x < (x + 1) * Z && b.x + b.w > x * Z && b.y < (y + 1) * Z && b.y + b.h > y * Z; }); }
+function __litterIn(G, x, y) { let n = 0; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) n += (G.get(W.hkey(x * 2 + i, y * 2 + j))?.n || 0) * (1 + i + 2 * j); return n; }
+function __litterTile(x, y, c, which) { __litR = LCELL - .001; __litW = which; camFree = true; try { drawLitter({ x: (x * 2 + 1) * LCELL, y: (y * 2 + 1) * LCELL, z: c.z, sin: c.sin, cos: c.cos }); } finally { __litR = __litW = 0; camFree = false; } }
+// ---- leaves on bushes and hedges: the trees' sprays (Trees.cs) as cards round a dark core. mat 8: world.gdshaderinc cuts them out
+function __spray(p, n, up, w, h, o, col) {   // p: its stem; n: the way it faces; up: the way it grows; o: which way out of the bush, for the light
+  const c = activeCamera, nl = Math.hypot(...n) || 1, X = [up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0]], xl = Math.hypot(...X); if (xl < 1e-3) return; const ul = Math.hypot(...up), ol = Math.hypot(...o) || 1;
+  const V = (a, b) => ({ x: p[0] + X[0] / xl * (a - .5) * w + up[0] / ul * b * h - c.x, y: p[1] + X[1] / xl * (a - .5) * w + up[1] / ul * b * h - c.y, z: p[2] + X[2] / xl * (a - .5) * w + up[2] / ul * b * h - c.z, sm: 1, nx: o[0] / ol, ny: o[1] / ol, nz: o[2] / ol, deep: a, lv: 1 - b });
+  const A = V(0, 0), B = V(0, 1), C = V(1, 1), D = V(1, 0); GLR.tri(A, B, C, col[0], col[1], col[2], 1, null, 0, 0, 0, 8); GLR.tri(A, C, D, col[0], col[1], col[2], 1, null, 0, 0, 0, 8);
+}
+const __BUSH = ['#4b7b50', '#5a8b42', '#477838', '#6c9a4b', '#76782f'].map(c => rgbaColor(c));
+function __bush(it) {
+  const { x, y, z, s, a, t } = it, col = __BUSH[Math.floor(t * 97) % __BUSH.length], R = k => hash3(Math.round(x * 4), Math.round(y * 4), k), core = shade(t < .5 ? '#3f5f34' : '#4c6b3a', .4);
+  ellipsoidW({ x, y, z: z + 1.7 * s }, [1, 0, 0], [0, 1, 0], 2.3 * s, 2.1 * s, 1.8 * s, 6, 3, core);
+  for (const [cx, cy, cz, r, n, q] of [[x, y, z + 2.6 * s, 3.4 * s, 20, 0], [x + 3 * s, y + 1.5 * s, z + 2 * s, 2.5 * s, 11, 50]]) for (let i = 0; i < n; i++) {
+    const h = 1 - 1.55 * (i + .5) / n, w = Math.sqrt(Math.max(0, 1 - h * h)), g = i * 2.39996 + a + q, d = [Math.cos(g) * w, Math.sin(g) * w, h], j = k => R(q + i * 5 + k) - .5, k = .8 + .4 * R(q + i * 5 + 4), size = (2.7 + 1.2 * R(q + i * 5 + 3)) * s;
+    __spray([cx + d[0] * r * .55, cy + d[1] * r * .55, Math.max(z + .1, cz + d[2] * r * .45)], [d[0] + j(0), d[1] + j(1), d[2] * .6 + .5 + j(2)], [d[0] + j(1) * 1.2, d[1] + j(2) * 1.2, d[2] * .7 + .45], size, size, [d[0], d[1], d[2] + .5], col.map(v => v * k));
+  }
+}
+let __hedgeLots = [], __hedgeVer = -1; const __segs = [];
+function __hedgesIn(x, y) {   // the standing pieces of hedge whose middle is in the tile
+  if (__hedgeVer !== worldVer) { __hedgeVer = worldVer; __hedgeLots = W.LOTS.filter(L => L.fence === 'hedge'); } __segs.length = 0; let h = 7; const Z = 250;
+  for (const L of __hedgeLots) { if (L.x > (x + 1) * Z || L.x + L.w < x * Z || L.y > (y + 1) * Z || L.y + L.h < y * Z) continue; for (const g of W.fenceSegs(L)) { const mx = (g.x0 + g.x1) / 2, my = (g.y0 + g.y1) / 2; if (Math.floor(mx / Z) !== x || Math.floor(my / Z) !== y || fenceBreakOf(g.key)) continue; __segs.push(g); h = (h * 31 + Math.round(mx * 3 + my)) % 1e9; } }
+  return h;
+}
+function __hedges(x, y) {
+  __hedgesIn(x, y); const col = [rgbaColor('#4a7d3c'), rgbaColor('#55853f')];
+  for (const g of __segs) {
+    const l = Math.hypot(g.x1 - g.x0, g.y1 - g.y0); if (l < 1) continue; const ux = (g.x1 - g.x0) / l, uy = (g.y1 - g.y0) / l, vx = uy, vy = -ux, n = Math.max(1, Math.round(l / 3.4)), gz = Math.min(terrainHeight(g.x0, g.y0), terrainHeight(g.x1, g.y1));
+    for (let i = 0; i < n; i++) for (let q = 0; q < 5; q++) {   // two rows up either side, one along the top
+      const H = k => hash3(Math.round(g.x0 * 3) + i, Math.round(g.y0 * 3) + q, k), s = q < 2 ? 1 : q < 4 ? -1 : 0, at = l * (i + .2 + .6 * H(1)) / n, z = gz + (q === 4 ? 10.7 : q % 2 ? 5.6 : 1.4) + H(2) * (q === 4 ? .5 : 1.6), j = k => H(k) - .5, k = (q === 4 ? 1.08 : q % 2 ? .98 : .82) * (.85 + .3 * H(3)), size = q === 4 ? 3.6 + H(4) : 4 + 1.3 * H(4);
+      __spray([g.x0 + ux * at + vx * s * 2.4 + (s ? 0 : vx * j(8) * 4), g.y0 + uy * at + vy * s * 2.4 + (s ? 0 : vy * j(8) * 4), z], s ? [vx * s + ux * j(5) * 1.3, vy * s + uy * j(5) * 1.3, .5 + j(6)] : [j(5) * .7, j(6) * .7, 1], s ? [vx * s * .28 + ux * j(7) * 2.2, vy * s * .28 + uy * j(7) * 2.2, .7] : [ux * (j(7) < 0 ? -1 : 1) + vx * j(9) * 1.4, uy * (j(7) < 0 ? -1 : 1) + vy * j(9) * 1.4, .16], size, size, [vx * s, vy * s, s ? .35 : 1], col[H(9) < .5 ? 0 : 1].map(v => v * k));
+    }
+  }
+}
 let __tileN = 0, __tilesTodo = 0; const __mine = [];
 // the ones whose middle is in the tile; as a number that changes when they do
 function __modelsIn(x, y, size) { let h = 7; __mine.length = 0; W.buildingsNear((x + .5) * size, (y + .5) * size, size * .52, b => { if ((b.model || b.deck || b.kind === 'pier') && !b.turbine && Math.floor((b.x + b.w / 2) / size) === x && Math.floor((b.y + b.h / 2) / size) === y) { __mine.push(b); h = (h * 31 + b.id * 7 + Math.round(b.x)) % 1e9; } }); return h; }
@@ -203,17 +255,18 @@ function __models(x, y, size, c, near) {
 function __tileFrame(c) {
   const night = env.night > .3 && gridK > .5; __tileN++; __tilesTodo = 0;
   for (const K of __tiles_) {
+    const VER = K.ver ? K.ver() : worldVer;
     const Z = K.size, all = K.all ||= new Map(), from = K.reach + 180, n = Math.ceil(from / Z) + 1, gx = Math.floor(c.x / Z), gy = Math.floor(c.y / Z), off = (x, y) => Math.hypot(Math.max(x * Z - c.x, 0, c.x - (x + 1) * Z), Math.max(y * Z - c.y, 0, c.y - (y + 1) * Z)); let pick = null, best = from, looks = 4;   // looks: whether the world's change was in the tile is asked of so many a step
     for (let x = gx - n; x <= gx + n; x++) for (let y = gy - n; y <= gy + n; y++) {
-      const d = off(x, y); if (d >= best) continue; const T = all.get(W.hkey(x, y)); if (T && T.ver !== worldVer && K.sig) { if (looks-- <= 0) { if (!K.dark || T.night === night) continue; } else if (K.sig(x, y) === T.sig) { T.ver = worldVer; if (!K.dark || T.night === night) continue; } }
-      if (!T || K.dark && T.night !== night || T.ver !== worldVer && (K.sig || __tileN % 10 === 0)) { best = d; pick = [x, y]; }   // (the world has changed: looked at again, one every ten steps)
+      const d = off(x, y); if (d >= best) continue; const T = all.get(W.hkey(x, y)); if (T && T.ver !== VER && K.sig) { if (looks-- <= 0) { if (!K.dark || T.night === night) continue; } else if (K.sig(x, y) === T.sig) { T.ver = VER; if (!K.dark || T.night === night) continue; } }
+      if (!T || K.dark && T.night !== night || T.ver !== VER && (K.sig || __tileN % 10 === 0)) { best = d; pick = [x, y]; }   // (the world has changed: looked at again, one every ten steps)
     }
     for (const [k, T] of all) if (off(T.x, T.y) > from + 300) { if (T.mesh) host.Free(T.mesh.id); all.delete(k); }
     K.todo = pick ? 1 : 0; if (pick) __tilesTodo++;
     if (pick && (!K.ready || K.ready(...pick))) {
       const [x, y] = pick, k = W.hkey(x, y), old = all.get(k); let mesh = 0; __host.layerBegin(c, Math.round(c.x / 1000) * 1000, Math.round(c.y / 1000) * 1000); GLR.setLayer(0);
       try { K.draw(x, y, c); } catch (e) { console.warn('[tile] ' + K.name + ': ' + e.stack); } finally { mesh = __host.layerEnd(); doorClose(); polyZ = undefined; matLevel = emitLevel = toneLevel = 0; }
-      all.set(k, { x, y, ver: worldVer, night, mesh, sig: K.sig?.(x, y) }); if (old?.mesh) host.Free(old.mesh.id);
+      all.set(k, { x, y, ver: VER, night, mesh, sig: K.sig?.(x, y) }); if (old?.mesh) host.Free(old.mesh.id);
     }
     for (const T of all.values()) if (T.mesh) __host.showLayer(T.mesh.id, K.reach, K.inner);
   }

@@ -77,3 +77,15 @@ pm_rooms={
 "type": "float",
 "value": 1.0
 }
+pm_lamp_walls={
+"type": "sampler2D",
+"value": ""
+}
+pm_cover={
+"type": "sampler2D",
+"value": ""
+}
+pm_cover_at={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

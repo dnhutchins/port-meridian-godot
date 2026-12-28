@@ -53,7 +53,7 @@ public sealed class GameThread
     public volatile string Status = "starting";
     public (int size, int layers, byte[] color, byte[] mat) Textures;
     public float View = 1, DeepR = 700, NearR = 1500, GrassLayer = -1;
-    public (double x, double y, int n, float[] a)? Statics;   // the lights that stand still, when the list is new (Lamps.cs takes it)
+    public (double x, double y, int n, float[] a, byte[] walls)? Statics;   // the lights that stand still, when the list is new (Lamps.cs takes it)
     public Godot.Vector3[] Tones = []; public float Mixed; public bool Neon;   // the windows' and lamps' colours, as the cartridge's look has them
     public int[] GroundL = [-1, -1, -1, -1, -1, -1, -1], GroundD = new int[7]; public string Data => data;   // the ground's layers (asphalt, concrete, slabs, tiles, rock, grass, gravel), and the fine grain that goes over each
     public Godot.Vector4I FacadeL = new(-1, -1, -1, -1), FacadeP = new(-1, -1, -1, -1), GrainL; public int FacadeN = -99;   // which layers are walls (wall.gdshaderinc)
@@ -162,7 +162,7 @@ public sealed class GameThread
             }) });
         }
         public void Trees(int id, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); d.Dispose(); Add(new Op { Id = id, Kind = 9, Ox = x, Oy = y, Work = Task.Run(() => MeshData.Trees(b, n)) }); }
-        public void Statics(double x, double y, int n, ITypedArray<float> a) { g.Statics = (x, y, n, a.ToArray()); a.Dispose(); }
+        public void Statics(double x, double y, int n, ITypedArray<float> a, ITypedArray<byte> w) { g.Statics = (x, y, n, a.ToArray(), w.ToArray()); a.Dispose(); w.Dispose(); }
         public void Tones(ITypedArray<float> a, double mixed) { var b = a.ToArray(); g.Tones = new Godot.Vector3[b.Length / 3]; for (int i = 0; i < g.Tones.Length; i++) g.Tones[i] = new(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]); g.Mixed = (float)mixed; }
         public bool Neon => g.Neon;
         public void Shape(int k, int nv, ITypedArray<byte> v, int ni, ITypedArray<byte> idx) => g.Shapes[k] = MeshData.Shape(v.ToArray(), nv, Indices(idx, ni, false));

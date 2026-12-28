@@ -11,6 +11,7 @@ vec3 given_back(vec3 n) { return pm_bounce * (0.55 * clamp(0.55 - 0.45 * n.y, 0.
 // what those give is left out here (pm_near), so that one becomes the other without a step.
 global uniform sampler2D pm_lamps : filter_nearest, repeat_disable;   // four texels a light: place and reach · colour and how far off it is seen · direction and its cone's edge · lowest place it reaches, kind
 global uniform sampler2D pm_lamp_grid : filter_nearest, repeat_disable;
+global uniform sampler2D pm_lamp_walls : filter_linear, repeat_enable;   // a row for each street lamp: how far off the walls are, in 64 directions (frame.js, __walls)
 global uniform vec4 pm_lamp_at;   // the grid's corner in the scene (m), how bright the lamps burn, a square's side
 global uniform vec4 pm_near;      // round where, and how far, the lamps are Godot's
 // p, n, v: a place, the way it faces, the way to the eye; dif is for its colour, spec what it mirrors. No n: something small in the air.
@@ -27,6 +28,9 @@ void lamps(vec3 p, vec3 n, vec3 v, float rough, vec3 cam, out vec3 dif, out vec3
       float d = sqrt(d2), nd = d / a.w; nd *= nd; nd = 1.0 - nd * nd; l /= max(d, 1e-3); float f = nd * nd * pow(max(d, 0.3), -1.1) ;   // as Godot's own
       if (q.w > -1.5) f *= 1.0 - pow(clamp((1.0 - dot(-l, q.xyz)) / (1.0 - q.w), 1e-4, 1.0), 0.8);
       f *= 1.0 - smoothstep(0.8 * b.w, b.w, distance(at.xz, cam.xz)); if (z.y < 0.5 && pm_near.w > 0.0) f *= smoothstep(0.75 * pm_near.w, pm_near.w, distance(at, pm_near.xyz));
+      if (z.y < 0.5 && f > 0.0) {   // a wall between: no light behind it. The way there is |x| + |z|, which makes it even along a wall
+        vec2 w = -l.xz * d; float s = abs(w.x) + abs(w.y); if (s > 1.0) { float u = w.y >= 0.0 ? 1.0 - w.x / s : 3.0 + w.x / s, k = texture(pm_lamp_walls, vec2((u * 16.0 + 0.5) / 64.0, (float(id) + 0.5) / 4096.0)).r; if (k > 0.0) f *= 1.0 - smoothstep(0.5, 1.1, s - 2.0 / k); }
+      }
       float nl = faces ? max(dot(n, l), 0.0) : 0.5; if (nl <= 0.0) continue; dif += b.rgb * f * nl;
       if (faces) { vec3 h = normalize(l + v); float nh = max(dot(n, h), 0.0), e = nh * nh * (a2 - 1.0) + 1.0; spec += b.rgb * f * nl * a2 / (e * e) * 0.5 / mix(2.0 * nl * nv, nl + nv, al) * (0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0)); }
     }

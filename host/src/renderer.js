@@ -65,7 +65,7 @@ function tri(A, B, C, r, g, b, alpha, t, bias, emit, nightE, mat = 0, d0 = 0, d1
   let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1, s = nx * A.x + ny * A.y + nz * A.z > 0 ? -1 : 1; nx *= s / l; ny *= s / l; nz *= s / l;
   for (const p of [A, B, C]) {
     const i = nv[k]++, o = i * 10, q = i * STRIDE;
-    F[o] = p.x + L.dx; F[o + 1] = p.y + L.dy; F[o + 2] = p.z + L.dz; F[o + 3] = t ? (p.tu - 8192) / 64 : p.deep ?? 0; F[o + 4] = t ? (p.tv - 8192) / 64 : 0;
+    F[o] = p.x + L.dx; F[o + 1] = p.y + L.dy; F[o + 2] = p.z + L.dz; F[o + 3] = t ? (p.tu - 8192) / 64 : p.deep ?? 0; F[o + 4] = t ? (p.tv - 8192) / 64 : p.lv ?? 0;
     U[q + 20] = c8(r); U[q + 21] = c8(g); U[q + 22] = c8(b); U[q + 23] = k ? c8(alpha * 255) : 255;
     U[q + 24] = t ? t.glIndex : 0; U[q + 25] = t ? (t.proc ? 4 | t.sty >> 3 << 4 : t.cutout ? 2 : t.emit ? 3 : 1) : 0; U[q + 26] = c8(emit); U[q + 27] = c8(nightE * 255);
     U[q + 28] = mat; U[q + 29] = (t && t.proc ? t.sty & 7 : 0) | tone; U[q + 30] = U[q + 31] = 0;

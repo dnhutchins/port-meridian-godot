@@ -17,12 +17,13 @@ public sealed class Lamps
 
     public Lamps(Node3D parent, Rid scenario)
     {
-        this.scenario = scenario; tableTex = ImageTexture.CreateFromImage(table); gridTex = ImageTexture.CreateFromImage(grid); RS.GlobalShaderParameterSet("pm_lamps", tableTex); RS.GlobalShaderParameterSet("pm_lamp_grid", gridTex);
-        for (int i = 0; i < Near; i++) { var l = real[i] = new SpotLight3D { Visible = false, ShadowEnabled = true, ShadowBias = .04f, ShadowNormalBias = 1.5f, SpotAttenuation = 1.1f, SpotAngleAttenuation = .8f, LightSpecular = .5f, LightSize = .15f }; parent.AddChild(l); }
+        this.scenario = scenario; tableTex = ImageTexture.CreateFromImage(table); gridTex = ImageTexture.CreateFromImage(grid); RS.GlobalShaderParameterSet("pm_lamps", tableTex); RS.GlobalShaderParameterSet("pm_lamp_grid", gridTex); wallTex = ImageTexture.CreateFromImage(walls); RS.GlobalShaderParameterSet("pm_lamp_walls", wallTex);
+        for (int i = 0; i < Near; i++) { var l = real[i] = new SpotLight3D { Visible = false, Layers = Rain.NoCover, ShadowEnabled = true, ShadowBias = .04f, ShadowNormalBias = 1.5f, SpotAttenuation = 1.1f, SpotAngleAttenuation = .8f, LightSpecular = .5f, LightSize = .15f }; parent.AddChild(l); }
         ShaderMaterial Make(string d, string file = "halo", string more = "") => World.Made($"shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_disabled, skip_vertex_transform, fog_disabled, shadows_disabled{more};\n{d}#include \"res://shaders/{file}.gdshaderinc\"\n");
         halo = Make(""); beam = Make("#define BEAM\n"); quad = new QuadMesh { Size = Vector2.One }; cone = new CylinderMesh { TopRadius = .03f, BottomRadius = 1, Height = 1, RadialSegments = 20, Rings = 4, CapTop = false, CapBottom = false };
         (haloMulti, haloInst) = Rows(quad.GetRid(), halo); var turned = Lowered(cone); (beamMulti, beamInst) = Rows(turned.GetRid(), beam); keep = turned; streak = Make("", "streak", ", depth_test_disabled"); (streakMulti, streakInst) = Rows(quad.GetRid(), streak);
     }
+    readonly Image walls = Image.CreateEmpty(64, Most, false, Image.Format.R8); readonly ImageTexture wallTex; readonly byte[] wallBytes = new byte[Most * 64];   // how far off the walls round each street lamp are (frame.js, __walls)
     public int Shadows = Near;   // how many of the nearest are Godot's own, with shadows
     readonly Mesh keep;
     static ArrayMesh Lowered(CylinderMesh c)
@@ -31,13 +32,14 @@ public sealed class Lamps
     }
     (Rid, Rid) Rows(Rid mesh, ShaderMaterial m)
     {
-        var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, Most, RS.MultimeshTransformFormat.Transform3D, true, true); RS.MultimeshSetMesh(mm, mesh); RS.MultimeshSetVisibleInstances(mm, 0); var i = RS.InstanceCreate2(mm, scenario); RS.InstanceGeometrySetMaterialOverride(i, m.GetRid());
+        var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, Most, RS.MultimeshTransformFormat.Transform3D, true, true); RS.MultimeshSetMesh(mm, mesh); RS.MultimeshSetVisibleInstances(mm, 0); var i = RS.InstanceCreate2(mm, scenario); RS.InstanceGeometrySetMaterialOverride(i, m.GetRid()); RS.InstanceSetLayerMask(i, Rain.NoCover);
         RS.InstanceGeometrySetCastShadowsSetting(i, RS.ShadowCastingSetting.Off); RS.InstanceSetCustomAabb(i, new Aabb(new Vector3(-1200, -1000, -1200), new Vector3(2400, 4000, 2400))); return (mm, i);
     }
 
     /// A new list from the game (its own units, round ox, oy): what is in each square, and the glow's rows.
-    public void Take(double lx, double ly, float[] a, int n)
+    public void Take(double lx, double ly, float[] a, int n, byte[] round)
     {
+        Array.Clear(wallBytes); Buffer.BlockCopy(round, 0, wallBytes, 0, Math.Min(round.Length, wallBytes.Length)); walls.SetData(64, Most, false, Image.Format.R8, wallBytes); wallTex.Update(walls);   // (the street lamps come first in the list)
         ox = lx; oy = ly; Count = n = Math.Min(n, Most); list = a; order = new (float, int)[n]; gx = ox - N * Cell * 5; gy = oy - N * Cell * 5;   // (10 game units a metre)
         Array.Clear(cells); Array.Fill(best, float.MaxValue); Array.Clear(glow); int g = 0; float half = N * Cell / 2f;
         for (int i = 0; i < n; i++)

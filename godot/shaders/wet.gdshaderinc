@@ -1,5 +1,8 @@
 // Rain on the ground and the walls (stage 1, step 5).
 global uniform vec4 pm_wet;   // how wet it is, how hard it rains, a clock, -
+global uniform sampler2D pm_cover : filter_nearest, repeat_disable; global uniform vec4 pm_cover_at;   // what is overhead (Rain.cs): how high the topmost thing is, seen from above; its corner and side (m; 0: not known), and the height it counts from
+// is there open sky over a place?
+bool open_sky(vec3 p) { if (pm_cover_at.z <= 0.0) return true; vec2 q = (p.xz - pm_cover_at.xy) / pm_cover_at.z; if (q.x <= 0.0 || q.y <= 0.0 || q.x >= 1.0 || q.y >= 1.0) return true; return textureLod(pm_cover, q, 0.0).r * 64.0 + pm_cover_at.w < p.y + 0.35; }
 float w_h(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 // the rings the drops make: how they tilt the water at a place (m)
 vec2 rings(vec2 p, float hard) {

@@ -152,3 +152,21 @@ Four more places (22 to 25), noon and night; the browser on the left of each pai
 **Measured here** as before, the build of steps 1 to 3 and this one in turn, twice each: the middle step 13.2 and 13.8 ms, now 14.0 and 13.9; 99 in 100 36.3 and 37.8, now 37.7 and 39.2; steps over 50 ms 27 and 29, now 27 and 33; memory the same.
 
 **Not looked at:** a thing while it falls, a hydrant's jet, a train as it passes (only a still picture; its way is smoothed like a vehicle's), and a town's signs coming late when you fly fast.
+
+### Step 5: loose ends (2026-12-28)
+
+![A hedge; under a viaduct in the rain; a lamp's light behind a building, before and after](pictures/stage-2-step-5.jpg)
+
+**Litter fades in.** It was in a layer made again every 50 m, so it came all at once. It is in tiles now, like the grass, and so is the dirt along the kerbs. A tile waits until its town's litter has been strewn.
+
+**Bushes and hedges have leaves:** the trees' sprays as cards round a dark core (`__spray`, material 8), a bush's 31 of them, a hedge's five to every 34 cm. A hedge's leaves go when a car goes through it. Past 100 m at the far view distance (50 m at the normal one) a hedge is its textured box.
+
+**Rain stops under what is overhead:** bridges, awnings, roofs. While it rains, a small picture is taken straight down over 60 m, of how high the topmost thing is (`Rain.cs`), after every 7 m of your way or twice a second. So it knows whatever is drawn, without a list of roofs. It is 30 draw calls and makes no shadows of its own. Trees and vehicles aren't in it. The rings on puddles stop there too; the ground under a roof is still wet. Left out at the `low` level.
+
+**A street lamp's light stops at walls.** Each lamp knows how far off the walls round it are in 64 directions (`__walls`), and every surface it would light asks (`light.gdshaderinc`). Counted as seen from above, so a wall lower than about 4.6 m lets light over. The lamps of shops, masts and tunnels don't have it.
+
+**Measured here,** the build of step 4 and this one in turn, twice each, the same drive in Node by day: the tiles take 0.3 ms more a step (1.25 against 0.94 in the mean), the layers 0.14 less, and 99 in 100 of the layers' 4.6 ms against 10.5. The whole step: 14.3 and 13.6 ms before, 14.4 and 13.0 now. The packaged F9 drive said nothing this time: the cloud machine was half as slow again as earlier in the day, with either build.
+
+**Not known:** what the walls' look-up, the leaves and the picture from above cost the graphics card (`--costs` has a line for the last one).
+
+**Not looked at:** rain at an awning's edge while you drive, the hedge's change from leaves to box, and litter as it fades in.

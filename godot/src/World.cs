@@ -41,7 +41,7 @@ public sealed class World
         far = Make("world", ", skip_vertex_transform", "FAR"); far.SetShaderParameter("mat_tex", mat); far.SetShaderParameter("grass", -1f); far.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); far.SetShaderParameter("origin", Vector2I.Zero);
         lamp = Make("lamp", ", unshaded, skip_vertex_transform"); loose = Make("loose", ", unshaded, skip_vertex_transform"); looseClear = Make("loose", ", unshaded, skip_vertex_transform, depth_draw_never", "TRANS"); g.Shapes[4] = MeshData.Square();
         for (int i = 0; i < 5; i++) { shapes[i] = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(shapes[i], RS.PrimitiveType.Triangles, g.Shapes[i], null, null, (RS.ArrayFormat)(i < 4 ? MeshData.ShapeFormat : 0)); RS.MeshSurfaceSetMaterial(shapes[i], 0, (i < 4 ? far : lamp).GetRid()); }
-        solid = Make("model", ""); clear = Make("model", "", "TRANS"); trees = new Trees(g.View);
+        solid = Make("model", ""); clear = Make("model", "", "TRANS"); trees = new Trees(g.View); foreach (var m in mats) m.SetShaderParameter("leaf_tex", trees.Sprays);
     }
     static readonly List<(ShaderMaterial, string)> made = [];
     /// A material from its code; remembered, so that Reload can read it again.
@@ -76,7 +76,7 @@ public sealed class World
             for (int k = 0; k < Trees.Kinds; k++)
             {   // each kind three times, once for each level of detail; which of them are switched on is told by how far off the tile is (Look)
                 int from = b.TreeCounts[k], n = b.TreeCounts[k + 1] - from; if (n == 0) continue; var rows = b.Trees.AsSpan(from * 16, n * 16).ToArray();
-                for (int l = 0; l < 3; l++) { var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, n, RS.MultimeshTransformFormat.Transform3D, true); RS.MultimeshSetMesh(mm, (l == 0 ? trees.Near : l == 1 ? trees.Mid : trees.Far)[k].GetRid()); RS.MultimeshSetBuffer(mm, rows); var i = RS.InstanceCreate2(mm, scenario); RS.InstanceSetVisible(i, false); it.Wood.Add((mm, i, l)); }
+                for (int l = 0; l < 3; l++) { var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, n, RS.MultimeshTransformFormat.Transform3D, true); RS.MultimeshSetMesh(mm, (l == 0 ? trees.Near : l == 1 ? trees.Mid : trees.Far)[k].GetRid()); RS.MultimeshSetBuffer(mm, rows); var i = RS.InstanceCreate2(mm, scenario); RS.InstanceSetLayerMask(i, Rain.NoCover); RS.InstanceSetVisible(i, false); it.Wood.Add((mm, i, l)); }
             }
             it.Shown = true;
         }
@@ -129,7 +129,7 @@ public sealed class World
             if (!looseMulti[k].IsValid)
             {
                 if (!triangle.IsValid) { triangle = RS.MeshCreate(); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = new Vector3[] { new(0, 0, 0), new(1, 0, 0), new(2, 1, 0) }; RS.MeshAddSurfaceFromArrays(triangle, RS.PrimitiveType.Triangles, a); }
-                looseMulti[k] = RS.MultimeshCreate(); RS.MultimeshSetMesh(looseMulti[k], triangle); looseInst[k] = RS.InstanceCreate2(looseMulti[k], scenario); RS.InstanceGeometrySetMaterialOverride(looseInst[k], (k == 0 ? loose : looseClear).GetRid());
+                looseMulti[k] = RS.MultimeshCreate(); RS.MultimeshSetMesh(looseMulti[k], triangle); looseInst[k] = RS.InstanceCreate2(looseMulti[k], scenario); RS.InstanceSetLayerMask(looseInst[k], Rain.NoCover); RS.InstanceGeometrySetMaterialOverride(looseInst[k], (k == 0 ? loose : looseClear).GetRid());
                 RS.InstanceGeometrySetCastShadowsSetting(looseInst[k], RS.ShadowCastingSetting.Off); RS.InstanceSetCustomAabb(looseInst[k], new Aabb(new Vector3(-9000, -2000, -9000), new Vector3(18000, 8000, 18000)));
             }
             if (n > looseCap[k]) { while (looseCap[k] < n) looseCap[k] = Math.Max(256, looseCap[k] * 2); RS.MultimeshAllocateData(looseMulti[k], looseCap[k], RS.MultimeshTransformFormat.Transform3D, true, true); }
@@ -189,7 +189,7 @@ public sealed class World
     {
         NewParts++;
         if (!p.Mesh.IsValid) { p.Mesh = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(p.Mesh, RS.PrimitiveType.Triangles, p.Arrays); p.Arrays = null; }
-        var b = new Batch { Kind = kind, Multi = RS.MultimeshCreate() }; RS.MultimeshSetMesh(b.Multi, p.Mesh); b.Inst = RS.InstanceCreate2(b.Multi, scenario); RS.InstanceGeometrySetMaterialOverride(b.Inst, (kind < 2 ? solid : clear).GetRid());
+        var b = new Batch { Kind = kind, Multi = RS.MultimeshCreate() }; RS.MultimeshSetMesh(b.Multi, p.Mesh); b.Inst = RS.InstanceCreate2(b.Multi, scenario); RS.InstanceSetLayerMask(b.Inst, Rain.NoCover); RS.InstanceGeometrySetMaterialOverride(b.Inst, (kind < 2 ? solid : clear).GetRid());
         RS.InstanceSetCustomAabb(b.Inst, new Aabb(new Vector3(-9000, -2000, -9000), new Vector3(18000, 8000, 18000))); if (kind > 0) RS.InstanceGeometrySetCastShadowsSetting(b.Inst, RS.ShadowCastingSetting.Off); used.Add(b); return b;
     }
     public void Clear()

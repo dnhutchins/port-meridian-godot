@@ -25,7 +25,10 @@ export const PLACES = [
   ['22-wreck', -1810, 440, 45, .09, -.12, { t: 102, wreck: 900 }],
   ['23-fences', 5270, 4287, 70, 0.8, -0.212, { t: 102, wreck: 900 }],
   ['24-train', 2600, 4150, 170, .666, -.05, { t: 102 }],
-  ['25-smoke', 8400, -5000, 380, .5, .1, { t: 102 }]
+  ['25-smoke', 8400, -5000, 380, .5, .1, { t: 102 }],
+  ['26-hedge', -4375, 1855, 25, -2.5, -.12],
+  ['27-under', 5200, 4829, 17, .25, .02],
+  ['28-behind', -7640, 3070, 45, 0, -.3]
 ];
 // The last two are in the Blackout's look (compare.mjs neon; the game with --look=neon).
 export const HOURS = [['noon', 780, 'clear'], ['dusk', 1060, 'clear'], ['night', 1380, 'clear'], ['rain', 1380, 'rain'], ['neon', 1380, 'clear'], ['neonrain', 1380, 'rain']];

@@ -20,11 +20,12 @@ public sealed record Quality
     public bool Rooms = true;       // behind windows; without them a lit window is one colour
     public float Trees = 1;         // how far their finer kinds reach
     public int Rain = 9000;         // streaks
+    public bool Cover = true;       // rain stops at what is overhead
 
     public static readonly string[] Names = ["low", "medium", "high", "best"];
     public static Quality Of(string name) => name switch
     {
-        "low" => new() { Scale = .67f, Msaa = 0, Shadow = 2048, ShadowFar = 160, Splits = 2, Soft = 1, LampShadows = 0, Corners = false, Back = "plain", Mirror = 0, Rooms = false, Trees = .45f, Rain = 3000 },
+        "low" => new() { Scale = .67f, Msaa = 0, Shadow = 2048, ShadowFar = 160, Splits = 2, Soft = 1, LampShadows = 0, Corners = false, Back = "plain", Mirror = 0, Rooms = false, Trees = .45f, Rain = 3000, Cover = false },
         "medium" => new() { Msaa = 2, Shadow = 2048, ShadowFar = 300, Soft = 2, LampShadows = 2, Back = "plain", Mirror = 1, Trees = .7f, Rain = 6000 },
         "high" => new() { Mirror = 1 },
         _ => new()
@@ -44,7 +45,7 @@ public sealed record Quality
         yield return ("drawn at 67% of the size", this with { Scale = .67f }); yield return ("edges: 2 samples, not 4", this with { Msaa = 2 }); yield return ("edges: smoothed afterwards", this with { Msaa = 0 });
         yield return ("sun's shadows: 2048, two rings, 160 m", this with { Shadow = 2048, ShadowFar = 160, Splits = 2, Soft = 1 }); yield return ("no lamp shadows", this with { LampShadows = 0 }); yield return ("no dark corners (SSAO)", this with { Corners = false });
         yield return ("no light back from walls (SSIL)", this with { Back = "plain" }); yield return ("wet street mirrors at half size", this with { Mirror = 1 }); yield return ("wet street mirrors lamps only", this with { Mirror = 0 });
-        yield return ("no rooms behind windows", this with { Rooms = false }); yield return ("finer trees half as far", this with { Trees = .45f }); yield return ("a third of the rain", this with { Rain = 3000 });
+        yield return ("no rooms behind windows", this with { Rooms = false }); yield return ("finer trees half as far", this with { Trees = .45f }); yield return ("a third of the rain", this with { Rain = 3000 }); yield return ("rain falls through roofs", this with { Cover = false });
     }
 
     /// What isn't one of Main's own things.

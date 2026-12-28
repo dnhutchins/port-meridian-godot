@@ -12,6 +12,7 @@ uniform sampler2DArray mat_tex : filter_linear_mipmap_anisotropic, repeat_enable
 uniform vec3 cam;          // where the camera is, whatever is being drawn (in the shadow passes too)
 uniform float night_e;     // how lit the lit windows are
 uniform vec3 reach_r;      // VIEW, DEEP_R, NEAR_R
+uniform sampler2D leaf_tex : filter_linear_mipmap_anisotropic, repeat_disable;   // a spray of leaves (Trees.cs), for bushes and hedges
 uniform vec4 hide_props[32]; uniform int hide_n;   // the middles of props that are down and lots whose fence is: they are drawn elsewhere (frame.js, __broken)
 uniform vec2 hide_at;      // the centre of the building the camera is in or by
 uniform ivec2 origin;      // which kilometre the scene is drawn round
@@ -153,11 +154,14 @@ if (inst.y < 0.0) {   // a layer that goes out softly; one with an inner reach h
       if (pane > 0.0) N = normalize(mix(N, flat_n, pane));
     }
   }
+  if (mat == 8) {   // a spray on a bush or a hedge: cut out, and lit as part of it
+    vec4 t = texture(leaf_tex, UV); vec2 px = fwidth(UV) * 512.0; if (t.a * (1.0 + 0.35 * max(0.0, log2(max(max(px.x, px.y), 1.0)))) < 0.5) discard; c *= t.rgb * vec3(1.80, 1.66, 1.20); gloss = 0.02; N = normalize((VIEW_MATRIX * vec4(v_n, 0.0)).xyz);
+  }
   if (mat == 1) gloss = 0.93; else if (mat == 3) gloss = 0.95; else if (mat == 4) gloss = max(gloss, 0.55);
   NORMAL = N; ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2)) * (1.0 - 0.8 * ev); ROUGHNESS = clamp(1.0 - gloss * 0.92, 0.06, 1.0); METALLIC = mat == 4 ? 0.5 : 0.0; SPECULAR = mix(0.25, 0.7, gloss); AO = cav; AO_LIGHT_AFFECT = 0.3;
   if (mat == 7 || mat == 3) {   // water: open, or a pool (its tiles are painted, and it is never deep)
     float dist = -VERTEX.z, deep = mat == 7 ? UV.x : 0.5, edge = mat == 7 ? deep + 0.10 * (vn(v_w.xz * 0.001, 700) - 0.5) : 1.0; if (edge < 0.012) discard;   // (a bank that isn't drawn with a ruler)
-    vec3 w = water_normal(v_w.xz, dist, mat == 7 ? deep : 0.15); if (pm_wet.y > 0.01 && dist < 26.0) { vec2 r = rings(v_w.xz, pm_wet.y) * (1.0 - smoothstep(10.0, 26.0, dist)); w = normalize(w + vec3(r.x, 0.0, r.y) * 0.22); }
+    vec3 w = water_normal(v_w.xz, dist, mat == 7 ? deep : 0.15); if (pm_wet.y > 0.01 && dist < 26.0) { vec2 r = open_sky(v_w) ? rings(v_w.xz, pm_wet.y) * (1.0 - smoothstep(10.0, 26.0, dist)) : vec2(0.0); w = normalize(w + vec3(r.x, 0.0, r.y) * 0.22); }
     N = normalize((VIEW_MATRIX * vec4(w, 0.0)).xyz); NORMAL = N; if (mat == 7) { vec3 body = pow(clamp(c, 0.0, 1.0), vec3(2.2)); ALBEDO = mix(vec3(0.115, 0.105, 0.062), body * 0.42, smoothstep(0.0, 0.45, deep)); } else ALBEDO *= 0.8;
     ROUGHNESS = 0.05 + 0.13 * smoothstep(30.0, 900.0, dist); SPECULAR = 0.5; METALLIC = 0.0; AO = 1.0;
   }
@@ -166,7 +170,7 @@ if (inst.y < 0.0) {   // a layer that goes out softly; one with an inner reach h
     ALBEDO *= 1.0 - 0.55 * w * (1.0 - gloss * 0.6); ROUGHNESS = mix(ROUGHNESS, min(ROUGHNESS, 0.20), w); SPECULAR = mix(SPECULAR, 0.5, w); vec3 wet_n = normalize(mix(N, flat_v, w * mix(0.8, 1.0, smoothstep(15.0, 70.0, -VERTEX.z))));
     if (up > 0.5 && soft > 0.9) {
       vec2 km = v_w.xz * 0.001; float pn = vn(km, 45) * 0.30 + vn(km, 130) * 0.35 + vn(km, 390) * 0.35, th = 0.59 - 0.14 * pm_wet.x, pool = smoothstep(th, th + 0.06, pn) * up * smoothstep(0.15, 0.5, pm_wet.x), near = 1.0 - smoothstep(10.0, 26.0, -VERTEX.z);
-      vec2 r = near > 0.0 && pm_wet.y > 0.01 ? rings(v_w.xz, pm_wet.y) * near : vec2(0.0); wet_n = normalize(mix(wet_n, flat_v, pool) + (VIEW_MATRIX * vec4(r.x, 0.0, r.y, 0.0)).xyz * mix(0.10, 0.22, pool)); ROUGHNESS = mix(ROUGHNESS, 0.04, pool); ALBEDO *= 1.0 - 0.45 * pool;
+      vec2 r = near > 0.0 && pm_wet.y > 0.01 && open_sky(v_w) ? rings(v_w.xz, pm_wet.y) * near : vec2(0.0); wet_n = normalize(mix(wet_n, flat_v, pool) + (VIEW_MATRIX * vec4(r.x, 0.0, r.y, 0.0)).xyz * mix(0.10, 0.22, pool)); ROUGHNESS = mix(ROUGHNESS, 0.04, pool); ALBEDO *= 1.0 - 0.45 * pool;
     }
     N = wet_n; NORMAL = N;
   }
