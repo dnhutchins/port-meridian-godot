@@ -45,7 +45,7 @@ const API = {
     put(++steps, out.ox, out.oy, c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.focal, V.center);                                          // 0..10
     put(...e.sunDir, e.day, e.night, e.dusk, ...e.hor, ...e.top, V.nightE, V.gridK, e.fogStart, V.fogEnd, e.shadowK ?? 1);            // 11..27
     put(V.v ? Math.abs(V.v.speed || 0) : -1, V.me.x, V.me.y, game.todo, out.held, out.made, game.drive ? game.drive.t / game.drive.T : -1);   // 28..34
-    put(game.part.ground, game.part.props, game.part.buildings, game.part.trees, game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
+    put(game.part.ground, game.part.props, game.part.buildings, game.part.trees + (game.part.grass || 0), game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
     put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
     put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim, V.farReach, game.part.far);                                                                                             // 45..49, 50 51 ms of making the world and of the rules, 52 how far the far layer goes, 53 ms of it
     put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy);                                              // 54..63 the weather, whether you look out of a cabin

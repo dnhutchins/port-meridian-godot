@@ -28,19 +28,16 @@ const __layers = [
   { name: 'surfaces', draw: c => { drawSurfaces(c); drawAirportGround(c); }, move: 1200, s: 30 },
   { name: 'street', draw: c => drawStreetGround(c), move: 500, s: 20 },
   { name: 'things', draw: c => { drawFences(c); drawFenceMesh(c); drawWrecks(c); drawLotItems(c, false); drawStreetProps(c, false); for (const r of RAMPS) if (Math.hypot(r.x - c.x, r.y - c.y) < 5600) drawRamp(r, c); }, move: 400, s: 10 },
-  { name: 'signs', draw: c => drawSigns(c, env.night > .3 && gridK > .5), move: 350, s: 10, dark: true },
-  // (these are made further out than they are seen, by more than you go before they are made again: nothing in them comes at once)
-  { name: 'doors', draw: c => __doors(c, false), move: 300, s: 20, dark: true, reach: 900 * VIEW },
-  { name: 'roofs', draw: c => __doors(c, true), move: 700, s: 40, dark: true, reach: 1500 * VIEW },
-  { name: 'grass', draw: c => { __grassR = 800; camFree = true; try { drawClutter(c); } finally { __grassR = 0; camFree = false; } }, move: 150, s: 60, reach: 620, ready: c => __grassReady(c) }
+  { name: 'signs', draw: c => drawSigns(c, env.night > .3 && gridK > .5), move: 350, s: 10, dark: true }
 ];
 // what the browser draws by hand on a building close by: its doors and porch, graffiti, the signs that hang over the shops and stand on
 // the roof. Each is asked for as if seen from in front of it, so all of it is there whichever way you come.
-function __doors(c, roofs) {
+function __doors(tx, ty, size, c, roofs) {
   const night = env.night > .3 && gridK > .5; camFree = true;
   try {
-    for (const b of buildings) {
-      const x = b.x + b.w / 2, y = b.y + b.h / 2, d = Math.hypot(x - c.x, y - c.y); if (d - Math.max(b.w, b.h) / 2 > (roofs ? 1500 * VIEW + 800 : 900 * VIEW + 400) || b.part || !meshable(b)) continue;
+    const mine = []; W.buildingsNear((tx + .5) * size, (ty + .5) * size, size * .71, b => { if (Math.floor((b.x + b.w / 2) / size) === tx && Math.floor((b.y + b.h / 2) / size) === ty) mine.push(b); });
+    for (const b of mine) {
+      const x = b.x + b.w / 2, y = b.y + b.h / 2; if (b.part || !meshable(b)) continue;
       const st = buildingStyle(b), from = (si, z) => { const [nx, ny] = W.SIDE_N[si ?? 0]; return Object.assign(Object.create(c), { x: x + nx * (b.w + 400), y: y + ny * (b.h + 400), z }); };
       if (roofs) { if (!st.pitched && (b.kind === 'tower' || b.levels >= 5 && !b.house) && W.areaKind(x, y) === 'downtown') drawRoofSign(b, from(b.front, b.top + 60), night, topWing(b)); continue; }
       if (b.kind !== 'garage') drawEntrance(b, from(b.front, b.base), night);
@@ -78,6 +75,8 @@ function __casts(b) {   // what a building throws on the street: [x, y, z, reach
   }
   return out;
 }
+// what the list of lights needs of a town, in spare time when the town comes: at nightfall it would be all of them at once
+function* __warm(u) { let n = 0; for (const l of u.lamps || []) { l._lz ??= terrainHeight(l.x, l.y); if (++n % 40 === 0) yield; } for (const b of u.buildings || []) if (!b.turbine && !b.model && !b.deck && b.kind !== 'pier') { __casts(b); if (++n % 10 === 0) yield; } }
 function __statics(c) {
   const L = __lit, now = performance.now(), knocks = (sim?.knocked.size || 0) + worldVer * 1000 + Math.round(gridK * 50) * .01, far = Math.hypot(c.x - L.x, c.y - L.y); if (far < 500 && knocks === L.k && now < L.t) return; L.t = now + 2000; L.k = knocks;
   const ox = Math.round(c.x / 100) * 100, oy = Math.round(c.y / 100) * 100, R = 3800 * VIEW, WIDE = 800; let n = 0; const fresh = [];   // houses not looked at yet: in spare time, and then the list again (at nightfall it is all of them)   // the list reaches further than any light in it is seen, by more than you go before the next list: none joins it already lit
@@ -99,8 +98,31 @@ function __statics(c) {
   L.sum = sum; L.x = c.x; L.y = c.y; L.n = n; host.Statics(ox, oy, n, L.a.slice(0, n * 14));
 }
 var __grassR = 0;
-// what grows in each square is worked out a millisecond a step, before the layer is made
-function __grassReady(c) { const until = performance.now() + 1, g = v => Math.floor(v / GCELL); for (let x = g(c.x - 800); x <= g(c.x + 800); x++) for (let y = g(c.y - 800); y <= g(c.y + 800); y++) if (!clutterCache.has(W.hkey(x, y))) { if (performance.now() > until) return false; clutterCell(x, y); } return true; }
+// What is only drawn close by and stands still, in tiles that are made once each and kept while they are near. One tile a step for each
+// kind, nearest first, before it is near enough to be seen: it fades in towards you (reach). `dark`: made again when it gets dark or light.
+const __tiles_ = [
+  { name: 'grass', size: GCELL * 2, reach: 620, ready: (x, y) => { for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) if (!clutterCache.has(W.hkey(x * 2 + i, y * 2 + j))) { clutterCell(x * 2 + i, y * 2 + j); return false; } return true; },   // (what grows in a square is worked out first, a square a step)
+    draw: (x, y, c) => { __grassR = GCELL - .001; camFree = true; try { drawClutter({ x: (x + 1 / 2) * GCELL * 2, y: (y + 1 / 2) * GCELL * 2, z: c.z, sin: c.sin, cos: c.cos }); } finally { __grassR = 0; camFree = false; } } },   // (a hair less than half, or it would look at the squares next door too)
+  { name: 'doors', size: 600, reach: 900 * VIEW, dark: true, draw: (x, y, c) => __doors(x, y, 600, c, false) },
+  { name: 'roofs', size: 1600, reach: 1500 * VIEW, dark: true, draw: (x, y, c) => __doors(x, y, 1600, c, true) }
+];
+let __tileN = 0;
+function __tileFrame(c) {
+  const night = env.night > .3 && gridK > .5; __tileN++;
+  for (const K of __tiles_) {
+    const Z = K.size, all = K.all ||= new Map(), from = K.reach + 180, n = Math.ceil(from / Z) + 1, gx = Math.floor(c.x / Z), gy = Math.floor(c.y / Z), off = (x, y) => Math.hypot(Math.max(x * Z - c.x, 0, c.x - (x + 1) * Z), Math.max(y * Z - c.y, 0, c.y - (y + 1) * Z)); let pick = null, best = from;
+    for (let x = gx - n; x <= gx + n; x++) for (let y = gy - n; y <= gy + n; y++) {
+      const d = off(x, y); if (d >= best) continue; const T = all.get(W.hkey(x, y)); if (!T || K.dark && T.night !== night || T.ver !== worldVer && __tileN % 10 === 0) { best = d; pick = [x, y]; }   // (the world has changed: looked at again, one every ten steps)
+    }
+    for (const [k, T] of all) if (off(T.x, T.y) > from + 300) { if (T.mesh) host.Free(T.mesh.id); all.delete(k); }
+    if (pick && (!K.ready || K.ready(...pick))) {
+      const [x, y] = pick, k = W.hkey(x, y), old = all.get(k); let mesh = 0; __host.layerBegin(c, Math.round(c.x / 1000) * 1000, Math.round(c.y / 1000) * 1000); GLR.setLayer(0);
+      try { K.draw(x, y, c); } catch (e) { console.warn('[tile] ' + K.name + ': ' + e.stack); } finally { mesh = __host.layerEnd(); doorClose(); polyZ = undefined; matLevel = emitLevel = toneLevel = 0; }
+      all.set(k, { x, y, ver: worldVer, night, mesh }); if (old?.mesh) host.Free(old.mesh.id);
+    }
+    for (const T of all.values()) if (T.mesh) __host.showLayer(T.mesh.id, K.reach);
+  }
+}
 var __layerMs;
 function __layerFrame(c) {
   const t = performance.now(); let pick = null, most = 1;
@@ -109,7 +131,6 @@ function __layerFrame(c) {
     const due = Y.at === undefined ? 99 : Math.max(Math.hypot(c.x - Y.x, c.y - Y.y) / Y.move, (t - Y.at) / 1000 / Y.s, Y.ver !== worldVer ? 1.01 : 0, Y.dark && Y.night !== (env.night > .3 && gridK > .5) ? 50 : 0);
     if (due > most) { most = due; pick = Y; }
   }
-  if (pick?.ready && !pick.ready(c)) pick = null;
   if (pick) {
     const Y = pick, old = Y.mesh;
     __host.layerBegin(c, Math.round(c.x / 1000) * 1000, Math.round(c.y / 1000) * 1000); GLR.setLayer(0); deferredTrans = [];
@@ -146,6 +167,7 @@ function __render() {
   __timed('buildings', () => drawBuildingChunks(c, env.night > .3 && gridK > .5, performance.now()));
   __timed('trees', () => __trees(c));
   __timed('layers', () => { __laterWork(2); __layerFrame(c); });
+  __timed('grass', () => __tileFrame(c));
   __all = false;
   __timed('vehicles', () => {
     const night = env.night > .3;

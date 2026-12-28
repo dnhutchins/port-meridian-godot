@@ -173,6 +173,7 @@ On the RTX 3080 Ti at 2560 by 1440, the F9 drive stays within stage 0's limits w
 - **Three levels of detail,** and which one draws a pixel is a screen door by distance, so that no tree is swapped for another at once. A tile of 160 m switches on only the levels that some tree in it is at.
 - **They sway** with the game's wind.
 - **Tufts, flowers, stones and bushes** in the grass are drawn, out to 62 m.
-- **Layers can go out softly:** the grass, the entrances with what hangs over the shops (180 m at the far view distance), and the signs on roofs (300 m) are made further out than they are seen, and fade in. Until now entrances and signs came all at once, at 140 and 320 m.
+- **Kept in tiles** (`__tileFrame` in `frame.js`): the grass, the entrances with what hangs over the shops (180 m at the far view distance), and the signs on roofs (300 m). A tile is made once, one a step, before it is near enough to be seen, and fades in. Until now entrances and signs came all at once, at 140 and 320 m.
 - **`--shots=folder --part=trees`** takes a broadleaf, a conifer and a wood close up.
 - **Not there:** bushes and hedges are still lumps, and litter still comes without a fade.
+- **Cost to the game's thread:** the first way, all the grass and doors made again as you go, cost 28 steps over 50 ms in the F9 drive here; with tiles it is 18 (20 before this step), 99 in 100 within 36 ms, the longest 97. No frame but one over 24 ms (24.3). What lamps and shops need of a town is worked out in spare time when it comes, not at nightfall. What the trees cost the graphics card isn't known.

@@ -31,7 +31,7 @@ const PATCHES = [
   ['a town\'s far record, later', '    if(u.S&&!FAR_REC.has(u.key))keepFarRecord(', "    if(u.S&&!FAR_REC.has(u.key)&&!(u.layout?.airport?.w>0))__later(u,(function*(){keepFarRecord(farRecord(yield* farTownDataG(W,u,LOOK),performance.now()));})());else if(u.S&&!FAR_REC.has(u.key))keepFarRecord(", 1],
   ['the same, in pieces', "import { farTownData } from './far-data.js';", "import { farTownData, farTownDataG } from './far-data.js';", 1],
   // a town's things are handed to the drawing one kind at a time, in the steps after it has come (signs before props: they say which way those face)
-  ['a town\'s things, later', "  treeUnit(kind,u);bldUnit(kind,u);propUnit(kind,u);\n  if(kind==='load'){", "  const slow=kind==='load'&&u.S;if(slow)__later(u,(function*(){treeUnit(kind,u);yield;bldUnit(kind,u);yield;addStreetDetail(u);yield;propUnit(kind,u);yield;addAmbientFor(u);})());else{treeUnit(kind,u);bldUnit(kind,u);propUnit(kind,u);}\n  if(kind==='load'){", 1],
+  ['a town\'s things, later', "  treeUnit(kind,u);bldUnit(kind,u);propUnit(kind,u);\n  if(kind==='load'){", "  const slow=kind==='load'&&u.S;if(slow)__later(u,(function*(){treeUnit(kind,u);yield;bldUnit(kind,u);yield;addStreetDetail(u);yield;propUnit(kind,u);yield;addAmbientFor(u);yield;yield* __warm(u);})());else{treeUnit(kind,u);bldUnit(kind,u);propUnit(kind,u);}\n  if(kind==='load'){", 1],
   ['a town\'s ground, later', "  if(u.pieces&&u.pieces.length)GROUND[kind==='load'?'add':'remove'](u.pieces);", "  if(u.pieces&&u.pieces.length){if(kind==='load')__later(u,__groundG('add',u.pieces));else __later(null,__groundG('remove',u.pieces));}", 1],
   ['the same, not twice', 'addStreetDetail(u);addLitterFor(u);addAmbientFor(u);', 'if(!slow)addStreetDetail(u);addLitterFor(u);if(!slow)addAmbientFor(u);', 1],
   ['litter of a town that has gone, later', 'removeStreetDetail(u);removeLitterFor(u);removeAmbientFor(u);', '__laterDrop(u);removeStreetDetail(u);removeAmbientFor(u);__later(null,removeLitterFor(u));', 1],
@@ -45,7 +45,8 @@ const PATCHES = [
   ['no tunnel lights among those of the step', 'if(!over)for(const r of roadPaths)if(r&&r.tunnels)for(const F of r.tunnels){\n    if(d2(', 'if(false)for(const r of roadPaths)if(r&&r.tunnels)for(const F of r.tunnels){\n    if(d2(', 1],
   ['no street lamps', "if(gridK>.05){const vl=visible('lamps',lamps,LL_R+LL.lamp.reach,posXY)", "if(false){const vl=visible('lamps',lamps,LL_R+LL.lamp.reach,posXY)", 1],
   ['no masts', 'if(gridK>.05)for(const r of roadPaths)if(r&&r.masts){const S=LL.mast', 'if(false)for(const r of roadPaths)if(r&&r.masts){const S=LL.mast', 1],
-  // tufts, flowers and bushes as a layer (frame.js): further than it is seen, and all of each, whatever the distance it was made at
+  // tufts, flowers and bushes in tiles that are kept (frame.js): all of each, whatever the distance it was made at
+  ['the same, a tile of it', 'const d2=(it.x-c.x)**2+(it.y-c.y)**2;if(d2>R*R)continue;\n      const{x,y,z,a,s}=it;', 'const d2=(it.x-c.x)**2+(it.y-c.y)**2;if(__grassR?it.x-c.x>=R||it.x-c.x<-R||it.y-c.y>=R||it.y-c.y<-R:d2>R*R)continue;\n      const{x,y,z,a,s}=it;', 1],
   ['what grows in the grass', 'const R=380*SMALL_VIEW,g0', 'const R=__grassR||380*SMALL_VIEW,g0', 1],
   ['the same, tufts', 'blades=d2<160*160?5:3', 'blades=__grassR||d2<160*160?5:3', 1],
   ['the same, flowers', 'const n=d2<140*140?6:3;for(let f=0', 'const n=__grassR||d2<140*140?6:3;for(let f=0', 1],
