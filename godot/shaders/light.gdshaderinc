@@ -23,15 +23,17 @@ void lamps(vec3 p, vec3 n, vec3 v, float rough, vec3 cam, out vec3 dif, out vec3
     vec4 four = texelFetch(pm_lamp_grid, ivec2(c.x, c.y * 2 + k), 0);
     for (int i = 0; i < 4; i++) {
       int id = int(four[i]) - 1; if (id < 0) { done = true; break; } ivec2 t = ivec2((id & 255) * 4, id >> 8);
-      vec4 a = texelFetch(pm_lamps, t, 0); vec3 at = a.xyz + vec3(pm_lamp_at.x, 0.0, pm_lamp_at.y), l = at - p; float d2 = dot(l, l); if (d2 >= a.w * a.w) continue;
-      vec4 b = texelFetch(pm_lamps, t + ivec2(1, 0), 0), q = texelFetch(pm_lamps, t + ivec2(2, 0), 0), z = texelFetch(pm_lamps, t + ivec2(3, 0), 0); if (p.y < z.x) continue;
-      float d = sqrt(d2), nd = d / a.w; nd *= nd; nd = 1.0 - nd * nd; l /= max(d, 1e-3); float f = nd * nd * pow(max(d, 0.3), -1.1) ;   // as Godot's own
-      if (q.w > -1.5) f *= 1.0 - pow(clamp((1.0 - dot(-l, q.xyz)) / (1.0 - q.w), 1e-4, 1.0), 0.8);
-      f *= 1.0 - smoothstep(0.8 * b.w, b.w, distance(at.xz, cam.xz)); if (z.y < 0.5 && pm_near.w > 0.0) f *= smoothstep(0.75 * pm_near.w, pm_near.w, distance(at, pm_near.xyz));
-      if (z.y < 0.5 && f > 0.0) {   // a wall between: no light behind it. The way there is |x| + |z|, which makes it even along a wall
-        vec2 w = -l.xz * d; float s = abs(w.x) + abs(w.y); if (s > 1.0) { float u = w.y >= 0.0 ? 1.0 - w.x / s : 3.0 + w.x / s, k = texture(pm_lamp_walls, vec2((u * 16.0 + 0.5) / 64.0, (float(id) + 0.5) / 4096.0)).r; if (k > 0.0) f *= 1.0 - smoothstep(0.5, 1.1, s - 2.0 / k); }
+      vec4 a = texelFetch(pm_lamps, t, 0); vec3 l = a.xyz + vec3(pm_lamp_at.x, 0.0, pm_lamp_at.y) - p; float d2 = dot(l, l); if (d2 >= a.w * a.w) continue;
+      float d = sqrt(d2); l /= max(d, 1e-3); float nl = faces ? dot(n, l) : 0.5; if (nl <= 0.0) continue;   // (the cheapest to rule out comes first: most lamps of a square don't reach a place)
+      vec4 q = texelFetch(pm_lamps, t + ivec2(2, 0), 0); float f = 1.0; if (q.w > -1.5) { float e = (1.0 - dot(-l, q.xyz)) / (1.0 - q.w); if (e >= 1.0) continue; f -= pow(max(e, 1e-4), 0.8); }
+      vec4 z = texelFetch(pm_lamps, t + ivec2(3, 0), 0); if (p.y < z.x) continue;
+      if (z.y < 0.5) {   // a street lamp. The nearest are Godot's; and a wall between: no light behind it. The way there is |x| + |z|, which makes it even along a wall
+        if (pm_near.w > 0.0) { f *= smoothstep(0.75 * pm_near.w, pm_near.w, distance(a.xyz + vec3(pm_lamp_at.x, 0.0, pm_lamp_at.y), pm_near.xyz)); if (f <= 0.0) continue; }
+        vec2 w = -l.xz * d; float s = abs(w.x) + abs(w.y); if (s > 1.0) { float u = w.y >= 0.0 ? 1.0 - w.x / s : 3.0 + w.x / s, k = textureLod(pm_lamp_walls, vec2((u * 16.0 + 0.5) / 64.0, (float(id) + 0.5) / 4096.0), 0.0).r; if (k > 0.0) f *= 1.0 - smoothstep(0.5, 1.1, s - 2.0 / k); }
+        if (f <= 0.0) continue;
       }
-      float nl = faces ? max(dot(n, l), 0.0) : 0.5; if (nl <= 0.0) continue; dif += b.rgb * f * nl;
+      vec4 b = texelFetch(pm_lamps, t + ivec2(1, 0), 0); float nd = d2 / (a.w * a.w); nd = 1.0 - nd * nd; f *= nd * nd * pow(max(d, 0.3), -1.1) * (1.0 - smoothstep(0.8 * b.w, b.w, distance(l.xz * d + p.xz, cam.xz)));   // as Godot's own
+      dif += b.rgb * f * nl;
       if (faces) { vec3 h = normalize(l + v); float nh = max(dot(n, h), 0.0), e = nh * nh * (a2 - 1.0) + 1.0; spec += b.rgb * f * nl * a2 / (e * e) * 0.5 / mix(2.0 * nl * nv, nl + nv, al) * (0.04 + 0.96 * pow(1.0 - max(dot(v, h), 0.0), 5.0)); }
     }
   }

@@ -33,7 +33,14 @@ public sealed class Op
     public int Model, First, Count, Shape;
 }
 
-public sealed class Built { public Godot.Collections.Array Opaque, Trans; public float[] Trees; public int[] TreeCounts; public ModelData Model; public int Triangles; public float[] Rows; public Aabb Box; }
+/// Three threads that turn the game's bytes into Godot's arrays. Not the pool's: it has one for every core, and each keeps its spare arrays.
+static class Builders
+{
+    static readonly System.Collections.Concurrent.BlockingCollection<Action> work = [];
+    static Builders() { for (int i = 0; i < 3; i++) new Thread(() => { foreach (var a in work.GetConsumingEnumerable()) a(); }) { IsBackground = true, Name = "builder " + i, Priority = ThreadPriority.BelowNormal }.Start(); }
+    public static Task<T> Run<T>(Func<T> f) { var t = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously); work.Add(() => { try { t.SetResult(f()); } catch (Exception e) { t.SetException(e); } }); return t.Task; }
+}
+public sealed class Built { public Godot.Collections.Array Opaque, Lifted, Trans; public float[] Trees; public int[] TreeCounts; public ModelData Model; public int Triangles; public float[] Rows; public Aabb Box; }
 public sealed class ModelData { public byte[] V; public int[] I; }
 
 /// The game itself: the browser version's JavaScript in V8, on a thread of its own, 60 steps a second.
@@ -155,18 +162,18 @@ public sealed class GameThread
         {
             // lent buffers: new ones for each mesh had C# clear up its memory so often that frames waited for it
             var v = System.Buffers.ArrayPool<byte>.Shared.Rent((int)verts.Length); verts.Read(0, verts.Length, v, 0); var raw = System.Buffers.ArrayPool<byte>.Shared.Rent((int)idx.Length); idx.Read(0, idx.Length, raw, 0); verts.Dispose(); idx.Dispose();
-            Add(new Op { Id = id, Kind = kind, Ox = ox, Oy = oy, Work = Task.Run(() =>
+            Add(new Op { Id = id, Kind = kind, Ox = ox, Oy = oy, Work = Builders.Run(() =>
             {
                 var i = System.Buffers.ArrayPool<int>.Shared.Rent(ni); if (wide) Buffer.BlockCopy(raw, 0, i, 0, ni * 4); else { var s = MemoryMarshal.Cast<byte, ushort>(raw); for (int k = 0; k < ni; k++) i[k] = s[k]; }
                 var b = MeshData.World(v, i, ni, nv, opaque, kind is 1 or 2); System.Buffers.ArrayPool<byte>.Shared.Return(v); System.Buffers.ArrayPool<byte>.Shared.Return(raw); System.Buffers.ArrayPool<int>.Shared.Return(i); return b;
             }) });
         }
-        public void Trees(int id, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); d.Dispose(); Add(new Op { Id = id, Kind = 9, Ox = x, Oy = y, Work = Task.Run(() => MeshData.Trees(b, n)) }); }
+        public void Trees(int id, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); d.Dispose(); Add(new Op { Id = id, Kind = 9, Ox = x, Oy = y, Work = Builders.Run(() => MeshData.Trees(b, n)) }); }
         public void Statics(double x, double y, int n, ITypedArray<float> a, ITypedArray<byte> w) { g.Statics = (x, y, n, a.ToArray(), w.ToArray()); a.Dispose(); w.Dispose(); }
         public void Tones(ITypedArray<float> a, double mixed) { var b = a.ToArray(); g.Tones = new Godot.Vector3[b.Length / 3]; for (int i = 0; i < g.Tones.Length; i++) g.Tones[i] = new(b[i * 3], b[i * 3 + 1], b[i * 3 + 2]); g.Mixed = (float)mixed; }
         public bool Neon => g.Neon;
         public void Shape(int k, int nv, ITypedArray<byte> v, int ni, ITypedArray<byte> idx) => g.Shapes[k] = MeshData.Shape(v.ToArray(), nv, Indices(idx, ni, false));
-        public void Far(int id, int shape, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); d.Dispose(); Add(new Op { Id = id, Kind = shape == 4 ? 11 : 10, Shape = shape, Count = n, Ox = x, Oy = y, Work = Task.Run(() => shape == 4 ? MeshData.FarLamps(b, n) : MeshData.FarBlocks(b, n)) }); }
+        public void Far(int id, int shape, double x, double y, int n, ITypedArray<byte> d) { var b = d.ToArray(); d.Dispose(); Add(new Op { Id = id, Kind = shape == 4 ? 11 : 10, Shape = shape, Count = n, Ox = x, Oy = y, Work = Builders.Run(() => shape == 4 ? MeshData.FarLamps(b, n) : MeshData.FarBlocks(b, n)) }); }
         public void Free(int id) => Add(new Op { Id = id, Kind = -1 });
         public void Model(int id, int nv, int ni, bool wide, ITypedArray<byte> v, ITypedArray<byte> idx) => Add(new Op { Id = id, Kind = 100, Work = Task.FromResult(new Built { Model = new ModelData { V = v.ToArray(), I = Indices(idx, ni, wide) } }) });
         public void Prim(int id, int model, int first, int count) => Add(new Op { Id = id, Kind = 101, Model = model, First = first, Count = count });

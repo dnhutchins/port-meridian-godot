@@ -10,7 +10,7 @@ namespace PortMeridian;
 /// rendering server: a thousand meshes that come and go need no nodes.
 public sealed class World
 {
-    sealed class Item { public Rid Mesh, Inst, Mesh2, Inst2, Multi, Multi2; public int Kind, Tris, Count; public double Ox, Oy; public bool HasOpaque, HasTrans, Near, Seen, Shown; public Vector4 Param = new(-9, 0, 0, 0); public List<(Rid Multi, Rid Inst, int Level)> Wood; public int Shows = -1; }
+    sealed class Item { public Rid Mesh, Inst, Mesh2, Inst2, Multi, Multi2; public int Kind, Tris, Count, Lift = -1; public double Ox, Oy; public bool HasOpaque, HasTrans, Near, Seen, Shown; public Vector4 Param = new(-9, 0, 0, 0); public List<(Rid Multi, Rid Inst, int Level)> Wood; public int Shows = -1; }
     sealed class Prim { public Godot.Collections.Array Arrays; public Rid Mesh; public Batch Solid, Far, Clear; }
     sealed class Batch { public Rid Multi, Inst; public float[] Buf = []; public int Kind, N, Cap, Shown = -1; }
 
@@ -89,7 +89,11 @@ public sealed class World
         {
             Triangles += it.Tris; int m = Math.Min(o.Kind == 3 ? 0 : o.Kind, 2) * 4;
             (Rid, Rid) Part(Godot.Collections.Array a, int mat) { var me = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(me, RS.PrimitiveType.Triangles, a, null, null, (RS.ArrayFormat)MeshData.Format); a.Dispose();   /* let go now: C# clears up too seldom to wait for */ RS.MeshSurfaceSetMaterial(me, 0, mats[mat].GetRid()); var i = RS.InstanceCreate2(me, scenario); RS.InstanceSetVisible(i, false); return (me, i); }
-            if (b.Opaque != null) { (it.Mesh, it.Inst) = Part(b.Opaque, m); it.HasOpaque = true; RS.InstanceGeometrySetFlag(it.Inst, RS.InstanceFlags.UseBakedLight, true); if (o.Kind == 0) RS.InstanceGeometrySetCastShadowsSetting(it.Inst, RS.ShadowCastingSetting.Off); }
+            if (b.Opaque != null || b.Lifted != null)
+            {   // what is drawn nearer than it is, is a surface of its own (it.Lift), with a shader of its own close by
+                (it.Mesh, it.Inst) = Part(b.Opaque ?? b.Lifted, m); it.HasOpaque = true; if (b.Lifted != null) it.Lift = 0;
+                if (b.Opaque != null && b.Lifted != null) { it.Lift = 1; RS.MeshAddSurfaceFromArrays(it.Mesh, RS.PrimitiveType.Triangles, b.Lifted, null, null, (RS.ArrayFormat)MeshData.Format); b.Lifted.Dispose(); RS.MeshSurfaceSetMaterial(it.Mesh, 1, mats[m].GetRid()); }
+                RS.InstanceGeometrySetFlag(it.Inst, RS.InstanceFlags.UseBakedLight, true); if (o.Kind == 0) RS.InstanceGeometrySetCastShadowsSetting(it.Inst, RS.ShadowCastingSetting.Off); }
             if (b.Trans != null) { (it.Mesh2, it.Inst2) = Part(b.Trans, m + 1); it.HasTrans = true; RS.InstanceGeometrySetCastShadowsSetting(it.Inst2, RS.ShadowCastingSetting.Off); }
         }
         items[o.Id] = it; Place(it);
@@ -112,7 +116,7 @@ public sealed class World
                 var f = new Vector4(s.Meshes[i + 2], s.Meshes[i + 3], MathF.Round(s.Meshes[i + 4] * 32) / 32, 0); if (f != it.Param) { it.Param = f; RS.InstanceGeometrySetShaderParameter(it.Inst, Inst, f); } continue;
             }
             bool near = s.Meshes[i + 1] > .5f; var p = new Vector4(s.Meshes[i + 2], s.Meshes[i + 3], MathF.Round(s.Meshes[i + 4] * 32) / 32, 0);
-            if (near != it.Near) { it.Near = near; int m = Math.Min(it.Kind == 3 ? 0 : it.Kind, 2) * 4 + (near ? 2 : 0); if (it.HasOpaque) RS.InstanceSetSurfaceOverrideMaterial(it.Inst, 0, mats[m].GetRid()); if (it.HasTrans) RS.InstanceSetSurfaceOverrideMaterial(it.Inst2, 0, mats[m + 1].GetRid()); }
+            if (near != it.Near) { it.Near = near; int m = Math.Min(it.Kind == 3 ? 0 : it.Kind, 2) * 4 + (near ? 2 : 0); if (it.Lift >= 0) RS.InstanceSetSurfaceOverrideMaterial(it.Inst, it.Lift, mats[m].GetRid()); if (it.HasTrans) RS.InstanceSetSurfaceOverrideMaterial(it.Inst2, 0, mats[m + 1].GetRid()); }
             if (p != it.Param) { it.Param = p; if (it.HasOpaque) RS.InstanceGeometrySetShaderParameter(it.Inst, Inst, p); if (it.HasTrans) RS.InstanceGeometrySetShaderParameter(it.Inst2, Inst, p); }
         }
         foreach (var it in items.Values) if (it.Kind != 9 && it.Seen != it.Shown) { it.Shown = it.Seen; if (it.HasOpaque) RS.InstanceSetVisible(it.Inst, it.Seen); if (it.HasTrans) RS.InstanceSetVisible(it.Inst2, it.Seen); }

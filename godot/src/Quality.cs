@@ -27,7 +27,7 @@ public sealed record Quality
     {
         "low" => new() { Scale = .67f, Msaa = 0, Shadow = 2048, ShadowFar = 160, Splits = 2, Soft = 1, LampShadows = 0, Corners = false, Back = "plain", Mirror = 0, Rooms = false, Trees = .45f, Rain = 3000, Cover = false },
         "medium" => new() { Msaa = 2, Shadow = 2048, ShadowFar = 300, Soft = 2, LampShadows = 2, Back = "plain", Mirror = 1, Trees = .7f, Rain = 6000 },
-        "high" => new() { Mirror = 1 },
+        "high" => new() { Msaa = 2, ShadowFar = 300, Soft = 2, LampShadows = 3, Mirror = 1 },   // (from the owner's table, 2026-12-28: at night `high` cost as much as `best`)
         _ => new()
     };
     // By the card's name, as the game chooses its view distance (reach.js). An unknown one gets medium: too plain is put right with a key, too slow is a bad first look.
@@ -49,10 +49,14 @@ public sealed record Quality
     }
 
     /// What isn't one of Main's own things.
-    public void Apply(Viewport v, DirectionalLight3D sun, Godot.Environment env)
+    public void Sun(DirectionalLight3D sun, bool moon)
+    {   // the moon's light is a fiftieth of the sun's: its shadows close by are enough, and four rings of them cost a sixth of a night's picture
+        sun.DirectionalShadowMaxDistance = moon ? Math.Min(ShadowFar, 120) : ShadowFar; sun.DirectionalShadowMode = Splits > 2 && !moon ? DirectionalLight3D.ShadowMode.Parallel4Splits : DirectionalLight3D.ShadowMode.Parallel2Splits;
+    }
+    public void Apply(Viewport v, DirectionalLight3D sun, Godot.Environment env, bool moon)
     {
         v.Scaling3DMode = Scale < 1 ? Viewport.Scaling3DModeEnum.Fsr : Viewport.Scaling3DModeEnum.Bilinear; v.Scaling3DScale = Scale; v.Msaa3D = Msaa >= 4 ? Viewport.Msaa.Msaa4X : Msaa >= 2 ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled; v.ScreenSpaceAA = Msaa > 0 ? Viewport.ScreenSpaceAAEnum.Disabled : Viewport.ScreenSpaceAAEnum.Fxaa;
-        RS.DirectionalShadowAtlasSetSize(Shadow, false); RS.DirectionalSoftShadowFilterSetQuality((RS.ShadowQuality)Soft); RS.PositionalSoftShadowFilterSetQuality((RS.ShadowQuality)Math.Min(Soft, 2)); sun.DirectionalShadowMaxDistance = ShadowFar; sun.DirectionalShadowMode = Splits > 2 ? DirectionalLight3D.ShadowMode.Parallel4Splits : DirectionalLight3D.ShadowMode.Parallel2Splits;
+        RS.DirectionalShadowAtlasSetSize(Shadow, false); RS.DirectionalSoftShadowFilterSetQuality((RS.ShadowQuality)Soft); RS.PositionalSoftShadowFilterSetQuality((RS.ShadowQuality)Math.Min(Soft, 2)); Sun(sun, moon);
         env.SsaoEnabled = Corners; RS.EnvironmentSetSsrHalfSize(Mirror == 1); RS.GlobalShaderParameterSet("pm_rooms", Rooms ? 1f : 0f);
     }
 }

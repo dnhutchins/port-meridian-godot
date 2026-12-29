@@ -170,3 +170,26 @@ Four more places (22 to 25), noon and night; the browser on the left of each pai
 **Not known:** what the walls' look-up, the leaves and the picture from above cost the graphics card (`--costs` has a line for the last one).
 
 **Not looked at:** rain at an awning's edge while you drive, the hedge's change from leaves to box, and litter as it fades in.
+
+### The card's time, from the owner's table (2026-12-28)
+
+RTX 3080 Ti, 3840 by 1528, far, the build of step 5. The card's own time in ms a frame:
+
+| | Noon | Night | Rain | Wood |
+| --- | --- | --- | --- | --- |
+| `best` | 13.4 | **29.9** | 19.4 | 15.1 |
+| `high` | 12.8 | **30.1** | 19.9 | 14.4 |
+| `medium` | 9.2 | 23.2 | 16.2 | 10.2 |
+| `low` | 3.4 | 8.2 | 6.4 | 4.0 |
+
+The rain drive at `high`: 61 frames a second, 99 in 100 within 26.1 ms, held up by the card all the way (its own time 15.8 ms in the middle, the game's step 11.4). Longest step 59 ms, 2 over 50. **Memory 4.6 GB, over the limit of 4.**
+
+What was found and changed:
+
+1. **Hidden surfaces were shaded in full.** Markings and road surfaces are drawn a little nearer than they are, and close by that is worked out per pixel. A shader that sets the depth keeps the card from skipping what is hidden, and it was used for whole meshes. Now each mesh has what needs it apart (`MeshData.World`, `Item.Lift`). Timed here with the software renderer, frame by frame, each build twice: noon 1,271 and 1,119 ms, now 711 and 749; night 1,286 and 1,258, now 941 and 971 (the night with the next point in it). The picture is the same.
+2. **The moon's shadows** were as dear as the sun's (5.2 ms of a night) for a fiftieth of its light. They reach 120 m now, in two rings. It changes over when neither gives any light.
+3. **Lamps:** the same sums in an order that drops first what doesn't reach a place. No gain could be measured here.
+4. **`high`** was hardly cheaper than `best`. It has 2 samples a pixel for edges, not 4, three lamps with shadows, not six, and the sun's shadows to 300 m, not 500.
+5. **Memory:** meshes are made ready by three threads of the game's own, not by .NET's pool, which has one for every core and keeps spare arrays for each. Here, told it had 20 cores: C# 207 MB, 687 before; 2.4 GB in all, 2.8 before.
+
+**To be measured again on the owner's machine:** all of it. The software renderer says which build is faster, not how many milliseconds a card saves.

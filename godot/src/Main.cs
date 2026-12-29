@@ -52,7 +52,7 @@ public partial class Main : Node3D
     void Use(Quality q)
     {
         quality = q; bool cpu = RenderingServer.GetVideoAdapterName().Contains("llvmpipe"); if (cpu) q = q with { Msaa = 0, Shadow = 2048, Corners = false };   // drawn by the processor (the cloud)
-        q.Apply(GetViewport(), sun, env); if (cpu) GetViewport().ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled; if (bounced != q.Back) Bounced(q.Back); lamps.Shadows = q.LampShadows; rain.Mirrors = q.Mirror > 0; rain.Streaks(q.Rain); rain.Covers = q.Cover; world.TreeReach(q.Trees);
+        q.Apply(GetViewport(), sun, env, byMoon); if (cpu) GetViewport().ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Disabled; if (bounced != q.Back) Bounced(q.Back); lamps.Shadows = q.LampShadows; rain.Mirrors = q.Mirror > 0; rain.Streaks(q.Rain); rain.Covers = q.Cover; world.TreeReach(q.Trees);
     }
     float CardMs => (float)RenderingServer.ViewportGetMeasuredRenderTimeGpu(GetViewport().GetViewportRid());
     Vector2I size;   // of the picture, when it isn't the window's own
@@ -106,6 +106,7 @@ public partial class Main : Node3D
     Lamps lamps; Rain rain;
     string bounced = ""; float given = 1;
     void Bounced(string how) { bounced = how; env.SsilEnabled = how == "screen"; env.SsilRadius = 9; env.SsilIntensity = 1.4f; env.SdfgiEnabled = how == "field"; env.SdfgiCascades = 6; env.SdfgiMinCellSize = .4f; env.SdfgiUseOcclusion = true; env.SdfgiEnergy = 1.25f; env.SdfgiReadSkyLight = true; given = how == "field" ? .25f : how == "screen" ? .8f : 1; }
+    bool byMoon;   // whose shadows they are
     double skyAt = -1; Vector3 lastHor; float lastFlash; readonly Vector4[] glowAt = new Vector4[6]; readonly Vector3[] glowC = new Vector3[6];
     void Light(Step b, Step a, float t)
     {
@@ -115,7 +116,7 @@ public partial class Main : Node3D
         float air = 1 / (Math.Max(s.Y, 0) + .06f), sunUp = Mathf.SmoothStep(-.02f, .05f, s.Y); var hor = C(17); var top = C(20);
         var white = new Vector3(MathF.Exp(-.028f * air), MathF.Exp(-.062f * air), MathF.Exp(-.135f * air)) * 3.6f * sunUp * (.6f + .4f * Mathf.SmoothStep(0, .3f, s.Y)); var sunCol = white * Mathf.Lerp(clear, 1, .02f); float bright = Mathf.Lerp(.75f, 1.55f, day);
         bool moon = s.Y < -.03f; var d = moon ? -s : s; if (Math.Abs(d.Y) < .03f) d.Y = .03f; sun.LookAtFromPosition(Vector3.Zero, -d.Normalized(), Math.Abs(d.Y) > .99f ? Vector3.Right : Vector3.Up);
-        var c = moon ? new Vector3(.02f, .026f, .042f) * clear * Mathf.SmoothStep(-.03f, -.12f, s.Y) : sunCol; float peak = Math.Max(1e-4f, Math.Max(c.X, Math.Max(c.Y, c.Z))); sun.LightEnergy = peak; sun.LightColor = new Color(c.X / peak, c.Y / peak, c.Z / peak).LinearToSrgb(); sun.Visible = peak > .002f; sun.LightSpecular = .45f;
+        var c = moon ? new Vector3(.02f, .026f, .042f) * clear * Mathf.SmoothStep(-.03f, -.12f, s.Y) : sunCol; float peak = Math.Max(1e-4f, Math.Max(c.X, Math.Max(c.Y, c.Z))); sun.LightEnergy = peak; sun.LightColor = new Color(c.X / peak, c.Y / peak, c.Z / peak).LinearToSrgb(); sun.Visible = peak > .002f; if (moon != byMoon) { byMoon = moon; quality.Sun(sun, moon); }   // (it has no light at all at that moment) sun.LightSpecular = .45f;
         env.TonemapExposure = Mathf.Lerp(1.3f, .56f, day) * (1 - .12f * dusk * day); env.AmbientLightEnergy = 1; env.AmbientLightSkyContribution = .4f;   // the rest grey, as bright as the sky: a street sees walls as well, and pure sky turned its shade teal
         var mid = new Color((hor.X + top.X) / 2, (hor.Y + top.Y) / 2, (hor.Z + top.Z) / 2).SrgbToLinear(); float grey = (mid.R * .3f + mid.G * .5f + mid.B * .2f) * bright + .016f * night * (1 + .6f * cloud) + .5f * flash; var haze = new Color(hor.X, hor.Y, hor.Z).SrgbToLinear(); float hl = Math.Max(1e-4f, haze.R * .3f + haze.G * .5f + haze.B * .2f); var hue = new Vector3(haze.R / hl, haze.G / hl, haze.B / hl);   // at night the shade has the sky's colour, a city's own light in the air
         var tint = new Vector3(1.05f, 1, .97f).Lerp(new Vector3(Math.Min(hue.X, 2.6f), hue.Y, Math.Min(hue.Z, 2.6f)), night * .6f); env.AmbientLightColor = new Color(grey * tint.X, grey * tint.Y, grey * tint.Z).LinearToSrgb();
@@ -296,8 +297,8 @@ public partial class Main : Node3D
                 string there = Path.Combine(data, "browser", name + ".jpg"); if (File.Exists(there)) { File.Copy(there, Path.Combine(dir, name + "-browser.jpg"), true); Put(Image.LoadFromFile(there), 0); }
                 for (int w = 0; w < ways.Length; w++)
                 {   // light that comes back needs some frames to gather
-                    bool soft = RenderingServer.GetVideoAdapterName().Contains("llvmpipe"); if (bounced != ways[w] || ways[w] == "field") { Bounced("plain"); await Next(); Bounced(ways[w]); } double t0 = GameThread.Now; RenderingServer.RenderLoopEnabled = true; int frames = (soft ? 8 : 60) + (ways[w] == "field" ? soft ? 10 : 120 : 0); for (int f = 0; f < frames; f++) await Next();
-                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); var m = GetViewport().GetTexture().GetImage(); RenderingServer.RenderLoopEnabled = false; m.SaveJpg(Path.Combine(dir, $"{name}-{ways[w]}.jpg"), .9f); Put(m, w + 1); GD.Print($"{name} {ways[w]}: {frames} frames in {GameThread.Now - t0:F1} s");
+                    bool soft = RenderingServer.GetVideoAdapterName().Contains("llvmpipe"); if (bounced != ways[w] || ways[w] == "field") { Bounced("plain"); await Next(); Bounced(ways[w]); } double t0 = GameThread.Now; RenderingServer.RenderLoopEnabled = true; int frames = (opt.TryGetValue("frames", out var many) ? int.Parse(many) : soft ? 8 : 60) + (ways[w] == "field" ? soft ? 10 : 120 : 0); var each = new List<double>(); for (int f = 0; f < frames; f++) { double f0 = GameThread.Now; await Next(); each.Add(GameThread.Now - f0); } each.Sort();
+                    await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); var m = GetViewport().GetTexture().GetImage(); RenderingServer.RenderLoopEnabled = false; m.SaveJpg(Path.Combine(dir, $"{name}-{ways[w]}.jpg"), .9f); Put(m, w + 1); GD.Print($"{name} {ways[w]}: {frames} frames in {GameThread.Now - t0:F1} s, one in the middle {each[each.Count / 2] * 1000:F0} ms, the fastest {each[0] * 1000:F0}");
                 }
             }
         foreach (var (j, m) in sheets) m.SaveJpg(Path.Combine(dir, $"sheet-{new[] { "noon", "dusk", "night", "rain", "neon", "neonrain" }[j]}.jpg"), .88f); if (opt.TryGetValue("watch", out var from))

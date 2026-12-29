@@ -22,7 +22,11 @@ public static class MeshData
     public static Built World(byte[] v, int[] idx, int count, int nv, int opaque, bool obj)
     {
         int q = obj ? 56 : 40; var r = new Built { Triangles = count / 3 };
-        r.Opaque = Part(v, idx, 0, opaque, nv, q, obj); r.Trans = Part(v, idx, opaque, count, nv, q, obj); return r;
+        // what is drawn a little nearer than it is (markings, signs: a bias) apart from the rest: close by its depth is worked out per pixel, and the
+        // card can't skip what is hidden behind something else while a shader may still move it
+        int[] order = idx; int flat = 0; for (int k = 0; k < opaque; k += 3) if (F(v.AsSpan(idx[k] * q, q), 36) == 0) flat += 3;
+        if (flat > 0 && flat < opaque) { order = Rent<int>(count); int a = 0, b = flat; for (int k = 0; k < opaque; k += 3) { bool f = F(v.AsSpan(idx[k] * q, q), 36) == 0; int to = f ? a : b; order[to] = idx[k]; order[to + 1] = idx[k + 1]; order[to + 2] = idx[k + 2]; if (f) a += 3; else b += 3; } }
+        r.Opaque = Part(v, order, 0, flat, nv, q, obj); r.Lifted = Part(v, order, flat, opaque, nv, q, obj); if (order != idx) System.Buffers.ArrayPool<int>.Shared.Return(order); r.Trans = Part(v, idx, opaque, count, nv, q, obj); return r;
     }
     static T[] Rent<T>(int n) => System.Buffers.ArrayPool<T>.Shared.Rent(n);
     static GArray Part(byte[] v, int[] idx, int from, int to, int nv, int q, bool obj)
