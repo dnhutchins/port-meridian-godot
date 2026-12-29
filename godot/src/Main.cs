@@ -13,7 +13,7 @@ namespace PortMeridian;
 ///   --compare[=folder] (stage 1's pictures beside the browser game's)  --light=screen, field or plain (how light comes back from walls: see Bounced)
 ///   --look=neon (the Blackout's colours)
 ///   --quality=low, medium, high or best (Quality.cs; without it what F5 last chose, else by the graphics card)  --costs (what each part of the picture costs this card, then quit)
-///   --shots=folder (pictures, then quit; with --part=start, town, roof or roll only those)  --drive=seconds (the F9 drive once, its numbers, then quit; --rain for rain)  --check (no pictures: does it all add up?)
+///   --shots=folder (pictures, then quit; with --part=start, town, roof or roll only those)  --drive=seconds (the F9 drive once, its numbers, then quit; --rain for rain)  --journey=km (F4: so far along the motorway, round a city, back by air; --speed=km/h, --rounds=times)  --check (no pictures: does it all add up?)
 public partial class Main : Node3D
 {
     GameThread game; World world; Camera3D cam; DirectionalLight3D sun; Godot.Environment env; ShaderMaterial sky; Label text, title; readonly List<SpotLight3D> spots = []; readonly List<OmniLight3D> omnis = [];
@@ -46,7 +46,7 @@ public partial class Main : Node3D
         if (RenderingServer.GetVideoAdapterName().Contains("llvmpipe")) { GetViewport().Msaa3D = Viewport.Msaa.Disabled; RenderingServer.DirectionalShadowAtlasSetSize(2048, false); env.SsaoEnabled = env.GlowEnabled = false; }   // drawn by the processor
         if (opt.ContainsKey("costs")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Resized(); GetWindow().SizeChanged += Resized; game.Start();
-        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.ContainsKey("costs")) Costs(); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
+        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.ContainsKey("costs")) Costs(); else if (opt.TryGetValue("journey", out var far)) AutoJourney(double.TryParse(far, out var km) ? km : 100); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
     }
     string level; Quality quality;
     void Use(Quality q)
@@ -64,7 +64,7 @@ public partial class Main : Node3D
     readonly List<float> frames = []; double lastFrame; double prepMs, takeMs;
     public override void _Process(double delta)
     {
-        double now = GameThread.Now; if (lastFrame > 0) { frames.Add((float)((now - lastFrame) * 1000)); if (frames.Count > 4000) frames.RemoveRange(0, 2000); log?.Frame((float)((now - lastFrame) * 1000), this); } lastFrame = now;
+        double now = GameThread.Now; if (lastFrame > 0) { frames.Add((float)((now - lastFrame) * 1000)); if (frames.Count > 4000) frames.RemoveRange(0, 2000); log?.Frame((float)((now - lastFrame) * 1000), this); journey?.Frame((float)((now - lastFrame) * 1000), this); } lastFrame = now;
         if (!game.Running || game.Failed) { title.Text = game.Failed ? game.Status : "PORT MERIDIAN\n" + game.Status + "..."; if (!game.Running) return; } else title.Text = "";
         if (!world.Ready) { world.Setup(game.Textures, game); game.Textures = default; Use(Quality.Of(level)); if (opt.TryGetValue("light", out var way)) Bounced(way); }
         Input_(); double t0 = GameThread.Now; world.Take(game, busy ? 200 : 2.5); double t1 = GameThread.Now;
@@ -166,6 +166,7 @@ public partial class Main : Node3D
                     case Key.Escape: if (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; else GetTree().Quit(); return;
                     case Key.F3: f3 = !f3; return;
                     case Key.F9: StartDrive(180); return;
+                    case Key.F4: _ = StartJourneyAsync(100, 400, 1); return;
                     case Key.F5: level = Quality.Names[(Array.IndexOf(Quality.Names, level) + 1) % Quality.Names.Length]; Use(Quality.Of(level)); Quality.Save(level); Say("quality: " + level + ((level is "low" or "medium") == game.View > 1 ? " (how far you see changes at the next start)" : "")); return;
                     case Key.F7: rain.Mirrors = !rain.Mirrors; Say("screen-space reflections in the wet: " + (rain.Mirrors ? "on" : "off")); return;
                     case Key.F6: wetBy = !wetBy; game.Asks.Enqueue(a => a.weather(wetBy ? "rain" : "clear")); return;
@@ -188,7 +189,7 @@ public partial class Main : Node3D
     {
         double now = GameThread.Now; if (now < textAt || steps.Count == 0) return; textAt = now + .25; var h = steps[^1].H; var sb = new StringBuilder(); string msg = now < noteUntil ? note + "\n" : "";
         if (h[28] >= 0) sb.Append($"{h[28] / 10 * 3.6:F0} km/h   "); else sb.Append("E: get in   ");
-        sb.Append("F3 numbers · F5 quality: " + level + " · F9 test drive · F6 rain · F10 day or night · F11 full screen · Esc\n").Append(msg); if (h[34] >= 0) sb.Append($"test drive {h[34] * 100:F0}%\n");
+        sb.Append("F3 numbers · F5 quality: " + level + " · F9 test drive · F4 journey (24 min) · F6 rain · F10 day or night · F11 full screen · Esc\n").Append(msg); if (h[34] >= 0) sb.Append($"test drive {h[34] * 100:F0}%\n");
         if (f3)
         {
             var f = frames.TakeLast(240).Order().ToList(); var g = game.Times.TakeLast(240).Order().ToList();
@@ -215,6 +216,35 @@ public partial class Main : Node3D
             string dir = ProjectSettings.GlobalizePath("user://"), name = $"drive-{DateTime.Now:yyyyMMdd-HHmmss}"; File.WriteAllText(Path.Combine(dir, name + ".txt"), s + more); File.WriteAllText(Path.Combine(dir, name + ".csv"), csv.ToString()); return s + "\nwritten to " + Path.Combine(dir, name + ".txt");
         }
     }
+    /// A journey's own report: each leg by itself, and the memory all the way.
+    sealed class Journey
+    {
+        static readonly string[] Legs = ["motorway", "to the city", "city, night", "flight"]; readonly List<float>[] f = [[], [], [], []], c = [[], [], [], []], g = [[], [], [], []]; readonly List<string> mem = []; readonly double[] most = new double[4]; readonly double from = GameThread.Now; double next, wide, first; int round = 1; int leg;
+        public void Step(float ms) => g[leg].Add(ms);
+        public void Frame(float ms, Main m)
+        {
+            var h = m.steps[^1].H; if (h[238] >= 0) { if (h[238] < leg) round++; leg = (int)h[238]; } f[leg].Add(ms); c[leg].Add(m.CardMs); wide = Math.Max(wide, Math.Max(Math.Abs(h[3] - m.steps[^1].Ox), Math.Abs(h[4] - m.steps[^1].Oy)) * .1); double t = GameThread.Now - from; if (t < next) return; next = t + 30;
+            var k = m.game; double all = System.Environment.WorkingSet >> 20; if (first == 0) first = all; most[leg] = Math.Max(most[leg], all); mem.Add($"{t / 60,6:F1} {round,6} {h[239],7:F1}  {Legs[leg],-13}{all,7:F0}{k.HeapBytes >> 20,8}{k.HeapHeld >> 20,8}{k.HeapOutside >> 20,8}{k.WorkerHeld >> 20,8}{GC.GetGCMemoryInfo().TotalCommittedBytes >> 20,8}{(long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) >> 20,8}{m.world.Count,8}"); GD.Print(mem[^1]);
+        }
+        public string End(Main m, string way)
+        {
+            string Row(int l) { if (f[l].Count == 0 || g[l].Count == 0) return $"{Legs[l],-13} -"; var F = f[l].Order().ToList(); var C = c[l].Order().ToList(); var G = g[l].Order().ToList(); return $"{Legs[l],-13}{At(F, .5),7:F1}{At(F, .99),7:F1}{At(F, 1),7:F1}{At(C, .5),9:F1}{At(C, .99),7:F1}{At(G, .5),9:F1}{At(G, .99),7:F1}{At(G, 1),7:F1}{G.Count(v => v > 50),8}{most[l],9:F0}"; }
+            var size = m.GetWindow().Size; var s = $"Port Meridian: the journey\n{DateTime.Now:yyyy-MM-dd HH:mm}   {RenderingServer.GetVideoAdapterName()}   {OS.GetProcessorName()}   {size.X} x {size.Y}   detail {(m.game.View > 1 ? "far" : "normal")}   quality {m.level}\n{way}\n\n             frame ms: middle, 99 in 100, longest   card ms   step ms: middle, 99, longest, over 50   memory at most, MB\n" + string.Join("\n", Enumerable.Range(0, 4).Select(Row)) + $"\n\nThe camera was never further than {wide:F0} m from the middle of the scene (past some kilometres things would shake).\n\nMemory, MB:\n   min  round      km  where            all    game    held  arrays     far      C#    card  meshes\n" + string.Join("\n", mem) + "\n\nsteps over 40 ms, the longest first:\n" + string.Join("\n", m.game.Longs.ToArray().OrderDescending().Take(25)) + "\n";
+            string file = ProjectSettings.GlobalizePath($"user://journey-{DateTime.Now:yyyyMMdd-HHmmss}.txt"); File.WriteAllText(file, s); return s + "\nwritten to " + file;
+        }
+    }
+    async System.Threading.Tasks.Task<string> StartJourneyAsync(double km, double kmh, int rounds)
+    {
+        if (journey != null || log != null || steps.Count == 0) return null; if (steps[^1].H[28] < 0) { game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await Wait(2); }
+        var j = new Journey(); game.Times.Clear(); game.Longs.Clear();
+        for (int n = 0; n < rounds && !game.Failed; n++)
+        {
+            string said = null; game.Asks.Enqueue(a => { try { said = (string)a.journey(km, kmh); } catch (Exception e) { said = e.Message; } }); while (said == null) await Next(); way = said; Say(said); if (!said.Contains("km in")) { GD.Print(said); return null; }
+            await Wait(.5); journey = j; while (steps[^1].H[34] >= 0 && !game.Failed) { while (game.Times.TryDequeue(out var ms)) j.Step(ms); await Next(); } journey = null; await Wait(3);
+        }
+        var s = j.End(this, way + (rounds > 1 ? $", {rounds} times" : "")); GD.Print(s); Say(s); noteUntil = GameThread.Now + 60; return s;
+    }
+    Journey journey; async void AutoJourney(double km) { await Settle(120); busy = false; await Wait(1); var s = await StartJourneyAsync(km, opt.TryGetValue("speed", out var v) ? double.Parse(v) : 400, opt.TryGetValue("rounds", out var n) ? int.Parse(n) : 1); GetTree().Quit(s == null || game.Failed ? 1 : 0); }
     Log log; string way = "";
     async System.Threading.Tasks.Task<string> StartDriveAsync(double seconds)
     {

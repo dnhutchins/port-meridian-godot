@@ -8,8 +8,9 @@ uniform vec3 cam;
 uniform vec2 lod;              // m: where the finer one ends (0: there is none), where this one does
 varying flat vec2 v_door; varying vec3 v_out; varying flat vec3 v_at;
 void vertex() {
+  // (ph: 18 and 27 whole turns a kilometre: the scene's middle moves by kilometres, and no tree may skip a beat)
   vec3 at = MODEL_MATRIX[3].xyz; float d = distance(at.xz, cam.xz); v_at = at; v_door = vec2(lod.x > 0.0 ? 1.0 - smoothstep(0.82 * lod.x, lod.x, d) : 0.0, 1.0 - smoothstep(0.82 * lod.y, lod.y, d));
-  vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float h = max(w.y - at.y, 0.0), ph = at.x * 0.11 + at.z * 0.17, blow = length(pm_wind.xy);
+  vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; float h = max(w.y - at.y, 0.0), ph = at.x * 0.113097 + at.z * 0.169646, blow = length(pm_wind.xy);
   w.xz += pm_wind.xy * h * h * 0.00055 * (0.55 + 0.45 * sin(pm_wind.z * 1.3 + ph));
 #ifdef LEAF
   w += normalize(MODEL_MATRIX[1].xyz + 1e-4) * 0.0 + vec3(sin(pm_wind.z * (3.1 + 2.0 * UV2.x) + UV2.x * 40.0 + ph), 0.6 * sin(pm_wind.z * (4.3 + UV2.x) + UV2.x * 17.0), cos(pm_wind.z * (2.7 + 2.0 * UV2.x) + UV2.x * 23.0)) * 0.012 * min(blow, 14.0) * UV2.y;

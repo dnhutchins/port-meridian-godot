@@ -34,6 +34,7 @@ const __layers = [
   { name: 'things', draw: c => { drawFences(c); drawWrecks(c); drawLotItems(c, false); __props = 2; drawStreetProps(c, false); __props = 0; for (const r of RAMPS) if (Math.hypot(r.x - c.x, r.y - c.y) < 5600) drawRamp(r, c); }, move: 400, s: 10 },
   { name: 'wire', draw: c => drawFenceMesh(c), move: 400, s: 20, sig: () => PROP_FB.size },
   { name: 'signals', draw: c => { __heads = []; __names = []; __props = 1; try { drawStreetProps(c, false); } finally { __props = 0; __lamps = __heads; __blades = __names; __heads = __names = null; } }, move: 400, s: 20, sig: () => __downs.signals },
+  { name: 'names', draw: c => { for (const q of __blades) if (__toMe(q, c, 150)) drawText(...q); }, move: 100, s: 60, reach: 300 * VIEW, sig: () => { let k = 0; __blades.forEach((q, i) => { if (__toMe(q, activeCamera, 100)) k = (k * 31 + i + 1) % 1e9; }); return k; } },   // the names of the streets at the crossing you are at: only the side that faces you, so again as soon as you pass one
   { name: 'broken', draw: c => __broken(c, true), move: 400, s: 60, dark: true, sig: () => __downs.still },
   { name: 'signs', draw: c => drawSigns(c, env.night > .3 && gridK > .5), move: 350, s: 10, dark: true }
 ];
@@ -64,9 +65,9 @@ function __falling(c) {
   if (__downs.falling) { __host.layerBegin(c, Math.round(c.x / 1000) * 1000, Math.round(c.y / 1000) * 1000); GLR.setLayer(0); __broken(c, false); __fallen = __host.layerEnd(); }
   if (old) host.Free(old.id); if (__fallen) __host.showLayer(__fallen.id);
 }
+const __toMe = (q, c, more) => { const x = c.x - q[1], y = c.y - q[2], R = 300 * VIEW + more; return x * x + y * y < R * R && x * -q[4][1] + y * q[4][0] > 0; };
 // ---- the lit lamp of each signal: the heads are in the layer `signals`, all dark
 function __signals(c) {
-  const near = (300 * VIEW) ** 2; for (const q of __blades) { const x = c.x - q[1], y = c.y - q[2]; if (x * x + y * y < near && x * -q[4][1] + y * q[4][0] > 0 && inFrustum(q[1], q[2], 20)) drawText(...q); }   // the names of the streets at the crossing you are at
   if (gridK <= .5) return; const tt = sigTime(), R = (1500 * VIEW) ** 2; emitLevel = 255;
   for (const h of __lamps) {
     const dx = c.x - h.x, dy = c.y - h.y, f0 = Math.cos(h.face), f1 = Math.sin(h.face); if (dx * dx + dy * dy > R || dx * f0 + dy * f1 <= 0 || !inFrustum(h.x, h.y, 10)) continue;
@@ -156,7 +157,7 @@ function __casts(b) {   // what a building throws on the street: [x, y, z, reach
 // what the list of lights needs of a town, in spare time when the town comes: at nightfall it would be all of them at once
 // how far off the walls round a street lamp are, in 64 directions (Lamps.cs): 510 over the way there, |x| + |y| in game units, which between two
 // directions along a flat wall changes evenly. 0: none near. Only what stands higher than the lamp's light would pass over
-const __DIR = Array.from({ length: 64 }, (_, k) => { const u = k / 16, a = u <= 2 ? 1 - u : u - 3; return [a, (u <= 2 ? 1 : -1) * (1 - Math.abs(a))]; });
+const __NONE = new Uint8Array(64), __DIR = Array.from({ length: 64 }, (_, k) => { const u = k / 16, a = u <= 2 ? 1 - u : u - 3; return [a, (u <= 2 ? 1 : -1) * (1 - Math.abs(a))]; });
 function __walls(l) {
   if (l._walls) return l._walls; const out = l._walls = new Uint8Array(64), x = l.x + l.dx * 12.75, y = l.y + l.dy * 12.75, z = (l._lz ??= terrainHeight(l.x, l.y)) + 46, near = [];
   W.buildingsNear(x, y, LL.lamp.reach, b => { if (b.hollow || b.deck || b.turbine || b.kind === 'pier') return; for (const w of b.wings || [b]) if (!w.over && w.top > z && w.x < x + 200 && w.x + w.w > x - 200 && w.y < y + 200 && w.y + w.h > y - 200 && !(x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h)) near.push(w); });
@@ -170,14 +171,14 @@ function __walls(l) {
 function* __warm(u) { let n = 0; for (const l of u.lamps || []) { __walls(l); if (++n % 15 === 0) yield; } for (const b of u.buildings || []) if (!b.turbine && !b.model && !b.deck && b.kind !== 'pier') { __casts(b); if (++n % 10 === 0) yield; } }
 function __statics(c) {
   const L = __lit, now = performance.now(), knocks = (sim?.knocked.size || 0) + worldVer * 1000 + Math.round(gridK * 50) * .01, far = Math.hypot(c.x - L.x, c.y - L.y); if (far < 500 && knocks === L.k && now < L.t) return; L.t = now + 2000; L.k = knocks;
-  const ox = Math.round(c.x / 100) * 100, oy = Math.round(c.y / 100) * 100, R = 3800 * VIEW, WIDE = 800; let n = 0; const fresh = [], walls = [];   // houses not looked at yet: in spare time, and then the list again (at nightfall it is all of them)   // the list reaches further than any light in it is seen, by more than you go before the next list: none joins it already lit
+  const ox = Math.round(c.x / 100) * 100, oy = Math.round(c.y / 100) * 100, R = 3800 * VIEW, WIDE = 800; let n = 0, late = false; const fresh = [], walls = [], until = now + 4;   // houses not looked at yet: in spare time, and then the list again (at nightfall it is all of them)   // the list reaches further than any light in it is seen, by more than you go before the next list: none joins it already lit
   const put = (x, y, z, reach, r, g, b, end, dx, dy, dz, cos, low, kind) => { if (n >= 4096) return; if ((n + 1) * 14 > L.a.length) { const q = new Float32Array(L.a.length * 2); q.set(L.a); L.a = q; } L.a.set([x - ox, y - oy, z, reach, r, g, b, end, dx, dy, dz, cos, low, kind], n++ * 14); };
   const near = (x, y, r) => (x - c.x) ** 2 + (y - c.y) ** 2 < r * r;
   if (gridK > .05) {
     const S = LL.lamp, k = S.k * gridK;
     for (const l of visible('lamps', lamps, R + WIDE, posXY)) {
       if (l.pid !== undefined && knockOf(l.pid)) continue; const x = l.x + l.dx * 12.75, y = l.y + l.dy * 12.75; if (!near(x, y, R + WIDE)) continue;
-      const z = l._lz ??= terrainHeight(l.x, l.y), C = LAMP_LIGHT[lampTypeOf(l)]; put(x, y, z + 61, S.reach, C[0] * k, C[1] * k, C[2] * k, R, l.dx * .26, l.dy * .26, -.966, S.cos, z - 35, 0); if (n > walls.length) walls.push(__walls(l));
+      const z = l._lz ??= terrainHeight(l.x, l.y), C = LAMP_LIGHT[lampTypeOf(l)]; put(x, y, z + 61, S.reach, C[0] * k, C[1] * k, C[2] * k, R, l.dx * .26, l.dy * .26, -.966, S.cos, z - 35, 0); if (n > walls.length) walls.push(l._walls || (performance.now() < until ? __walls(l) : (late = true, __NONE)));
     }
     const M = LL.mast, m = M.k * gridK; for (const r of roadPaths) if (r && r.masts) for (const q of r.masts) if (near(q.x, q.y, R + WIDE)) for (const sd of q.one ? [1] : [-1, 1]) put(q.x - Math.sin(q.a) * sd * 34, q.y + Math.cos(q.a) * sd * 34, q.z + 74, M.reach, m, .86 * m, .62 * m, R, 0, 0, -1, M.cos, q.z - 12, 1);
     for (const b of buildings) { if (!near(b.x, b.y, 2000 * VIEW + WIDE + 600) || b.turbine || b.model || b.deck || b.kind === 'pier') continue; if (!b._casts) { fresh.push(b); continue; } const a = b._casts;
@@ -185,7 +186,8 @@ function __statics(c) {
   }
   const S = LL.tun, k = S.k * tunnelPower(); for (const r of roadPaths) if (r && r.tunnels) for (const F of r.tunnels) if (near(F.x, F.y, R + WIDE + F.rad)) for (let i = F.ka + 3; i < F.kb; i += 7) { const p = F.pts[i]; if (near(p.x, p.y, 1600 * VIEW + WIDE)) put(p.x, p.y, p.z + W.TUN.clear - 4, S.reach, TUN_LIGHT[0] * k, TUN_LIGHT[1] * k, TUN_LIGHT[2] * k, 1600 * VIEW, 0, 0, -1, S.cos, -1e6, 1); }
   if (fresh.length && !L.busy) { L.busy = true; __later(null, (function* () { for (const b of fresh) { __casts(b); yield; } L.busy = false; L.t = 0; })()); }
-  let sum = n; for (let i = 0; i < n * 14; i += 5) sum = (sum * 31 + L.a[i] * 8) % 1e9; if (far < 500 && sum === L.sum) return;   // nothing new
+  if (late) L.t = 0;   // (the rest of the lamps' walls: next step)
+  let sum = n + (late ? walls.length * 7 + now % 1000 : 0); for (let i = 0; i < n * 14; i += 5) sum = (sum * 31 + L.a[i] * 8) % 1e9; if (far < 500 && sum === L.sum) return;   // nothing new
   L.sum = sum; L.x = c.x; L.y = c.y; L.n = n; const round = new Uint8Array(walls.length * 64); walls.forEach((w, i) => round.set(w, i * 64)); host.Statics(ox, oy, n, L.a.slice(0, n * 14), round);
 }
 var __grassR = 0;
@@ -225,7 +227,7 @@ function __bush(it) {
 }
 let __hedgeLots = [], __hedgeVer = -1; const __segs = [];
 function __hedgesIn(x, y) {   // the standing pieces of hedge whose middle is in the tile
-  if (__hedgeVer !== worldVer) { __hedgeVer = worldVer; __hedgeLots = W.LOTS.filter(L => L.fence === 'hedge'); } __segs.length = 0; let h = 7; const Z = 250;
+  if (__hedgeVer !== __units) { __hedgeVer = __units; __hedgeLots = W.LOTS.filter(L => L.fence === 'hedge'); } __segs.length = 0; let h = 7; const Z = 250;
   for (const L of __hedgeLots) { if (L.x > (x + 1) * Z || L.x + L.w < x * Z || L.y > (y + 1) * Z || L.y + L.h < y * Z) continue; for (const g of W.fenceSegs(L)) { const mx = (g.x0 + g.x1) / 2, my = (g.y0 + g.y1) / 2; if (Math.floor(mx / Z) !== x || Math.floor(my / Z) !== y || fenceBreakOf(g.key)) continue; __segs.push(g); h = (h * 31 + Math.round(mx * 3 + my)) % 1e9; } }
   return h;
 }
@@ -252,6 +254,15 @@ function __models(x, y, size, c, near) {
     }
   } finally { camFree = false; }
 }
+// A town, a road or a piece of country has come or gone: what was made there before is to be looked at again. (worldVer only counts new games. By car
+// the world comes long before it is near enough to be drawn; after a jump or in a fast aircraft it may not, and grass stood on roads that came later.)
+var __units = 0;
+function __unitCame(kind, u) {
+  __units++; const b = u.box; if (!b) return; const off = (x, y, w) => Math.hypot(Math.max(b.x - x - w, 0, x - b.x - b.w), Math.max(b.y - y - w, 0, y - b.y - b.h));
+  for (const K of __tiles_) if (K.all) for (const T of K.all.values()) if (off(T.x * K.size, T.y * K.size, K.size) < 60) T.ver = -1;
+  for (const Y of __layers) if (Y.at !== undefined && off(Y.x, Y.y, 0) < (Y.reach || DRAW_FAR)) Y.ver = -1;
+}
+W.onUnits(__unitCame);
 function __tileFrame(c) {
   const night = env.night > .3 && gridK > .5; __tileN++; __tilesTodo = 0;
   for (const K of __tiles_) {
@@ -259,7 +270,7 @@ function __tileFrame(c) {
     const Z = K.size, all = K.all ||= new Map(), from = K.reach + 180, n = Math.ceil(from / Z) + 1, gx = Math.floor(c.x / Z), gy = Math.floor(c.y / Z), off = (x, y) => Math.hypot(Math.max(x * Z - c.x, 0, c.x - (x + 1) * Z), Math.max(y * Z - c.y, 0, c.y - (y + 1) * Z)); let pick = null, best = from, looks = 4;   // looks: whether the world's change was in the tile is asked of so many a step
     for (let x = gx - n; x <= gx + n; x++) for (let y = gy - n; y <= gy + n; y++) {
       const d = off(x, y); if (d >= best) continue; const T = all.get(W.hkey(x, y)); if (T && T.ver !== VER && K.sig) { if (looks-- <= 0) { if (!K.dark || T.night === night) continue; } else if (K.sig(x, y) === T.sig) { T.ver = VER; if (!K.dark || T.night === night) continue; } }
-      if (!T || K.dark && T.night !== night || T.ver !== VER && (K.sig || __tileN % 10 === 0)) { best = d; pick = [x, y]; }   // (the world has changed: looked at again, one every ten steps)
+      if (!T || K.dark && T.night !== night || T.ver !== VER) { best = d; pick = [x, y]; }
     }
     for (const [k, T] of all) if (off(T.x, T.y) > from + 300) { if (T.mesh) host.Free(T.mesh.id); all.delete(k); }
     K.todo = pick ? 1 : 0; if (pick) __tilesTodo++;
@@ -304,6 +315,13 @@ function __coming(c) {
   return __away = n;
 }
 // is there open water near enough to be worth mirroring what is on the screen? Looked at twice a second
+// The far ground's height depends on the railways, lakes and lanes there. One not laid out yet would be laid out all at once in the middle of
+// a step (0.7 s for a railway); so it is done beforehand, a little a step, and the block of ground comes when it is ready.
+var __farLate = 0; const __farDone = new Set(), __farGen = new Map();
+function __farReady(key, x, y, size) {
+  if (FAR_GROUND.has(key) || __farDone.has(key)) return true; __farLate++; if (farGroundSpent >= FAR_GROUND_MS) return false; const t0 = performance.now(); let g = __farGen.get(key); if (!g) { if (__farGen.size > 200) __farGen.clear(); __farGen.set(key, g = W.__lookAhead({ x, y, w: size, h: size })); }
+  let done = false; while (performance.now() - t0 < FAR_GROUND_MS) if (g.next().done) { done = true; break; } farGroundSpent += performance.now() - t0; if (!done) return false; __farGen.delete(key); if (__farDone.size > 5000) __farDone.clear(); __farDone.add(key); return true;
+}
 var __wetN = 0, __shore = 0;
 function __nearWater(c) {
   if (!c || --__wetN > 0) return __shore; __wetN = 30; const r = 3000 * VIEW; let m = 1e9; const box = { x: c.x - r, y: c.y - r, w: 2 * r, h: 2 * r };
@@ -347,7 +365,7 @@ function __render() {
   frameBack = 400; frustumK = (cw * .5 / frameFocal) * 1.6 / Math.max(.3, fPC) + .3;
   setupFrameLighting(); glFrame.shadow = null; STACKS_DRAWN.length = 0; FAR_STACKS.length = 0;
   __all = true;
-  __timed('ground', () => { farGroundFrame(); drawFarTerrain(c); drawTerrain(c); drawFarRoads(c); });
+  __timed('ground', () => { __farLate = 0; farGroundFrame(); drawFarTerrain(c); drawTerrain(c); drawFarRoads(c); });
   __timed('far', () => { __host.looseFrom(env.night > .3 ? c : null); __tiles = 3; __miss = 0; drawFarTowns(c); __lo = false; __host.looseFrom(null); });
   __timed('props', () => propFrame(c));
   __timed('buildings', () => drawBuildingChunks(c, env.night > .3 && gridK > .5, performance.now()));
@@ -391,8 +409,47 @@ function __driveStart(seconds) {
   __drive = { v, pts, run, names, len, t: 0, T: seconds, k: 0, a: v.a, clock: sim.clock, places: [...new Set(names)] };
   return `${(len / 10000).toFixed(1)} km in ${seconds} s, ${Math.round(len / 10 / seconds * 3.6)} km/h: ${__drive.places.join(', ')}`;
 }
+// ---- the journey (F4): along the interstate into the night, round a far city, and back through the air into the morning
+const __LEGS = ['motorway', 'to the city', 'city', 'flight'];
+function __journeyStart(km = 100, kmh = 400) {
+  const v = currentVehicle; if (!v) return 'get in a car first';
+  const H = W.interstatesNear({ x: v.x - 30000, y: v.y - 30000, w: 60000, h: 60000 }).filter(H => H.dir === 1).sort((a, b) => Math.hypot(a.pts[0].x - v.x, a.pts[0].y - v.y) - Math.hypot(b.pts[0].x - v.x, b.pts[0].y - v.y))[0]; if (!H) return 'no interstate near';
+  __drive = { v, journey: true, leg: 0, legs: [km * 1e4], done: 0, s: 0, t: 0, T: 1, share: 0, H, pts: H.pts.slice(), speed: kmh / .36, k: 0, at: 0, a: v.a, clock: sim.clock, home: { x: v.x, y: v.y }, from: 0, hours: 0, city: '' };
+  return `${km} km in the car at ${kmh} km/h, a city, and back by air`;
+}
+function __journeyPut(D, x, y, z, a, speed, air) {
+  const v = D.v; v.damage = 0; v.fire = undefined; v.rb = undefined; v.roll = 0; v.hidden = !!air; if (air) v.pitch = 0;   // (in the air it only goes along)
+  v.x = x; v.y = y; v.z = z; v.vz = 0; v.a = a; v.speed = speed; v.vx = Math.cos(a) * speed; v.vy = Math.sin(a) * speed;
+}
+function __journeyStep(dt) {
+  const D = __drive, step = D.speed * dt, hour = h => { sim.clock = (h * 60) % 1440; };
+  if (D.leg === 0) {   // on the right-hand carriageway, piece after piece of the interstate
+    D.s += step; D.done += step; let a = D.pts[D.k], b = D.pts[D.k + 1], l = Math.hypot(b.x - a.x, b.y - a.y);
+    while (D.s - D.at > l) {
+      D.at += l; D.k++; if (D.k > 200) { D.pts.splice(0, 150); D.k -= 150; }
+      if (D.k > D.pts.length - 40) { const e = D.pts[D.pts.length - 1], N = W.interstatesNear({ x: e.x - 2000, y: e.y - 2000, w: 4000, h: 4000 }).find(q => q.dir === 1 && q.b === D.H.b + 1); if (N) { D.H = N; D.pts.push(...N.pts.slice(1)); } else if (D.k > D.pts.length - 3) { D.done = 1e12; break; } }
+      a = D.pts[D.k]; b = D.pts[D.k + 1]; l = Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    const q = clamp((D.s - D.at) / l, 0, 1), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l, x = a.x + (b.x - a.x) * q - uy * W.IST.off, y = a.y + (b.y - a.y) * q + ux * W.IST.off, z = W.istDeckZ(x, y, 1) ?? groundZ(x, y);
+    D.a = angleWrap(D.a + angleWrap(Math.atan2(uy, ux) - D.a) * (1 - Math.exp(-dt * 5))); __journeyPut(D, x, y, z, D.a, D.speed); hour(13 + 10 * Math.min(1, D.done / D.legs[0])); D.share = .6 * Math.min(1, D.done / D.legs[0]);
+    if (D.done >= D.legs[0]) {
+      const S = W.settlementsNear({ x: x - 45000, y: y - 45000, w: 90000, h: 90000 }, 0).filter(S => S.kind === 'city').sort((p, r) => Math.hypot(p.cx - x, p.cy - y) - Math.hypot(r.cx - x, r.cy - y))[0]; D.leg = 1; D.S = S; D.city = S?.name || ''; D.p = { x, y, z: z + 60 };
+    }
+  } else if (D.leg === 1) {   // over the houses to the middle of it, no higher than its towers
+    const S = D.S, dx = S.cx - D.p.x, dy = S.cy - D.p.y, d = Math.hypot(dx, dy), go = Math.min(d, 1100 * dt); D.p.x += dx / (d || 1) * go; D.p.y += dy / (d || 1) * go; D.done += go; D.p.z += (groundZ(D.p.x, D.p.y) + (d < 2500 ? 500 : 900) - D.p.z) * (1 - Math.exp(-dt)); __pm.cam(D.p.x, D.p.y, D.p.z, Math.atan2(dy, dx), -.2); __journeyPut(D, D.p.x, D.p.y, D.p.z - 40, Math.atan2(dy, dx), 0, true); hour(23); D.share = .62;
+    if (d < 1500) { D.wait = (D.wait || 0) + dt; const r = W.nearestRoadSample(S.cx, S.cy, 3000); if (r && W.unitOf(S.key)?.state === 'ready' || D.wait > 60) { __pm.cam(); if (r) { const p = sampleRoad(roadPaths[r.ri], r.s); __journeyPut(D, p.x, p.y, groundZ(p.x, p.y), Math.atan2(p.ty, p.tx), 0); }
+      const keep = D, said = r ? __driveStart(180) : ''; keep.round = said.includes('km in') ? __drive : null; __drive = keep; keep.leg = keep.round ? 2 : 3; if (!keep.round) console.warn('[journey] no way round ' + keep.city + ': ' + said); } }
+  } else if (D.leg === 2) {   // the round the test drive takes, in this city and at night
+    const R = D.round; __drive = R; __driveStep(dt); const over = !__drive; __drive = D; D.done += R.len / R.T * dt; hour(23.5); D.share = .65 + .1 * Math.min(1, R.t / R.T); if (over) { D.leg = 3; D.p = null; }
+  } else {   // home in a straight line at 1,000 km/h, up to 1,200 m, and through the dawn
+    const F = D.p ||= { x: D.v.x, y: D.v.y, z: D.v.z + 60, all: Math.hypot(D.home.x - D.v.x, D.home.y - D.v.y), gone: 0 }, dx = D.home.x - F.x, dy = D.home.y - F.y, d = Math.hypot(dx, dy), go = Math.min(d, 2778 * dt * smooth01((Math.min(d, F.gone) + 1500) / 8000) + 1), a = Math.atan2(dy, dx); F.x += dx / (d || 1) * go; F.y += dy / (d || 1) * go; F.gone += go; D.done += go;
+    const up = 300 + 11700 * smooth01(Math.min(F.gone, d) / 40000); F.z += (groundZ(F.x, F.y) + up - F.z) * (1 - Math.exp(-dt * .7)); __pm.cam(F.x, F.y, F.z, a, -.12); __journeyPut(D, F.x, F.y, F.z - 40, a, 0, true); hour(24 + 8 * F.gone / Math.max(1, F.all)); D.share = .75 + .25 * F.gone / Math.max(1, F.all);
+    if (d < 40) { __pm.cam(); const r = W.nearestRoadSample(D.home.x, D.home.y, 3000), p = r ? sampleRoad(roadPaths[r.ri], r.s) : D.home; __journeyPut(D, p.x, p.y, groundZ(p.x, p.y), 0, 0); sim.clock = D.clock; __drive = null; return; }
+  }
+  D.t = Math.min(D.share, .9999); D.T = 1;   // (what the readout and the log go by)
+}
 function __driveStep(dt) {
-  const D = __drive; if (!D) return; D.t += dt; const s = D.len * Math.min(1, D.t / D.T);
+  const D = __drive; if (!D) return; if (D.journey) return __journeyStep(dt); D.t += dt; const s = D.len * Math.min(1, D.t / D.T);
   while (D.k < D.pts.length - 2 && D.run[D.k + 1] < s) D.k++;
   const a = D.pts[D.k], b = D.pts[D.k + 1], q = clamp((s - D.run[D.k]) / Math.max(1e-6, D.run[D.k + 1] - D.run[D.k]), 0, 1), v = D.v, far = D.pts[Math.min(D.pts.length - 1, D.k + 3)];
   const x = a.x + (b.x - a.x) * q, y = a.y + (b.y - a.y) * q, want = Math.atan2(far.y - y, far.x - x); if (Math.hypot(far.x - x, far.y - y) > 5) D.a = angleWrap(D.a + angleWrap(want - D.a) * (1 - Math.exp(-dt * 5)));
@@ -403,8 +460,8 @@ function __driveStep(dt) {
   if (D.t >= D.T) { sim.clock = D.clock; __drive = null; }
 }
 globalThis.__game = {
-  tiles: __tiles_, driveStart: __driveStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
+  tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
   get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
-  get todo() { return __tilesTodo + (__laterQ?.length || 0) + (__signs?.length || 0) + __miss + __coming(activeCamera) + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
+  get todo() { return __tilesTodo + (__laterQ?.length || 0) + (__signs?.length || 0) + __miss + __coming(activeCamera) + __farLate + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
 };

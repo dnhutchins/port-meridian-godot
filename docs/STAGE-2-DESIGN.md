@@ -193,3 +193,46 @@ What was found and changed:
 5. **Memory:** meshes are made ready by three threads of the game's own, not by .NET's pool, which has one for every core and keeps spare arrays for each. Here, told it had 20 cores: C# 207 MB, 687 before; 2.4 GB in all, 2.8 before.
 
 **To be measured again on the owner's machine:** all of it. The software renderer says which build is faster, not how many milliseconds a card saves.
+
+### Step 6: the long journeys (2026-12-29)
+
+**F4, or `--journey=100`:** 100 km along the motorway at 400 km/h from afternoon into the night, on to the next city, three minutes round it by night, and back by air through the dawn at 1,000 km/h, as high as 1,200 m. `--speed=` and `--rounds=` change it. The report (`journey-*.txt`) has the times for each part, the memory every 30 s and every step over 40 ms with what it was doing.
+
+**Found by the first one, and cured:**
+
+1. **A stop of 0.66 s** on the motorway: a railway was laid out all at once because a block of far ground asked how high it is there. What lies under a block is laid out beforehand now, a little a step, and the block waits (`__farReady`).
+2. **Runs of steps of 100 to 140 ms** where big roads meet: the planner of junctions did a whole one in a step. It can stop halfway now (`host/patches.mjs`); `check-world` says the world is the same.
+3. **The far towns' engine kept everything it had ever made** (213 to 659 MB in 25 minutes). When it is idle and holds more than 380 MB, it is started afresh.
+4. **Long steps at nightfall and dawn:** the lamps' walls all at once. They have 4 ms a step now.
+
+**Measured in the cloud, without a picture** (so only the game's steps and memory count), the game's step in ms:
+
+| | Middle | 99 in 100 | Longest | Over 50 ms, a journey |
+| --- | --- | --- | --- | --- |
+| Motorway, before | 5.7 | 25.9 | 661 | 45 |
+| Motorway | 6.1 | 24.0 | 151 | 16 |
+| To the city, before | 16.0 | 43.0 | 77 | 4 |
+| To the city | 13.2 | 44.1 | 88 | 3 |
+| City by night, before | 8.7 | 20.9 | 115 | 2 |
+| City by night | 7.8 | 19.0 | 60 | 1 |
+| Flight, before | 10.9 | 41.6 | 164 | 114 |
+| Flight | 10.5 | 34.1 | 313 | 33 |
+
+"Before" is one journey, the rows without it three in a row, 73 minutes and 600 km.
+
+**Memory is level:** 1.6 GB at the start, 2.5 to 3.1 GB from the 25th minute to the 73rd. The far towns' engine began afresh three times.
+
+**Nothing shakes far from the start:** the camera was never more than 512 m from the middle of the scene.
+
+**Two older faults that the pictures showed, both cured:**
+
+- **Grass and bushes on the road** in a town you come to all at once. Tiles and layers were to be made again when the world changes, and asked `worldVer`; but the browser game only counts that up for a new game. Now each unit that comes or goes marks the tiles and layers it touches (`__unitCame`). By car nobody saw it: the world comes long before it is near enough to be drawn.
+- **Street names at crossings were bars, not letters,** since step 4: they went with the triangles made each step, which have no textures. They are a layer now.
+
+![98 km from the start: before and after](pictures/stage-2-step-6.jpg)
+
+**The final build, with these two in it, once more over one journey:** steps over 50 ms 36 on the motorway, 2 to the city, 2 in it, 51 in flight; the longest 158 ms; memory 2.5 GB at most. That is more long steps than in the table (16, 3, 1, 33), so the same 8 km journey was run in Node with `__unitCame` and without: 14, 14 and 17 with, 15 and 17 without. The difference is the cloud machine's, not the change's; the table's numbers are the better end of what it gives.
+
+**Outside the limits here:** the longest step (50 ms). The longest ones left are the game's memory being cleared (one of 298 ms in 73 minutes) and the jump back to the start of each journey; the rest are single steps of up to 110 ms, most of them in flight.
+
+**Not known:** all of it on the owner's machine: frame times on the way, and the memory with the graphics driver's share. **Not looked at:** the flight and the motorway as pictures; only places on the ground.

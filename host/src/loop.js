@@ -3,14 +3,14 @@ import { fire, hearWorkers, pad, runTimers } from './page.js';
 import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, puff, rigBegin, rigEnd, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer, rigBegin, rigEnd, puff };
-const HIDE = 128, HEAD = 109 + 1 + HIDE, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
+const HIDE = 128, HEAD = 109 + 1 + HIDE + 2, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
 const API = {
   start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
   look(dx, dy) { for (const el of [document.pointerLockElement]) if (el) fire('pointerlockchange'); fire('mousemove', { movementX: dx, movementY: dy }); },
   pad(on, buttons, axes) { pad.connected = on; for (let i = 0; i < 17; i++) { const v = buttons[i] || 0; pad.buttons[i].value = v; pad.buttons[i].pressed = v > .5; } for (let i = 0; i < 4; i++) pad.axes[i] = axes[i]; },
   resize(w, h) { innerWidth = w; innerHeight = h; fire('resize'); },
-  drive: s => game.driveStart(s), clock(m) { game.clock = m; }, weather(k) { __pm.weather(k); }, state: () => ({ made: out.made, held: out.held, todo: game.todo, models: game.models(), drive: game.drive, view: game.view, part: game.part, tiles: game.tiles, perf: game.perf, layers: game.layers }),
+  drive: s => game.driveStart(s), journey: (km, kmh) => game.journeyStart(km, kmh), clock(m) { game.clock = m; }, weather(k) { __pm.weather(k); }, state: () => ({ made: out.made, held: out.held, todo: game.todo, models: game.models(), drive: game.drive, view: game.view, part: game.part, tiles: game.tiles, perf: game.perf, layers: game.layers }),
   // where the pictures are taken from: high up, or in the street of the nearest downtown
   cam(what) {
     if (!what) { __pm.cam(); return; } const m = game.view.me, W = __pm.W;
@@ -54,7 +54,7 @@ const API = {
     put(game.part.ground, game.part.props, game.part.buildings, game.part.trees + (game.part.grass || 0), game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
     put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
     put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim, V.farReach, game.part.far);                                                                                             // 45..49, 50 51 ms of making the world and of the rules, 52 how far the far layer goes, 53 ms of it
-    put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy, V.shore, V.hills, ...V.glows); { const l = out.phide, n = Math.min(HIDE, l.length); h[i] = n / 2; for (let k = 0; k < n; k++) h[i + 1 + k] = l[k]; i += 1 + HIDE; }                                              // 54..64 the weather, whether you look out of a cabin, whether water is near, 65 the hills on the horizon, 66..108 the towns' glow (frame.js, __glows), 109 how many props are hidden in their meshes, then the middle of each
+    put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy, V.shore, V.hills, ...V.glows); { const l = out.phide, n = Math.min(HIDE, l.length); h[i] = n / 2; for (let k = 0; k < n; k++) h[i + 1 + k] = l[k]; i += 1 + HIDE; put(game.drive?.journey ? game.drive.leg : -1, game.drive?.journey ? game.drive.done / 1e4 : 0); }                                              // 54..64 the weather, whether you look out of a cabin, whether water is near, 65 the hills on the horizon, 66..108 the towns' glow (frame.js, __glows), 109 how many props are hidden in their meshes, then the middle of each, 238 the leg of a journey, 239 its km
     let n = 0; const near = V.lights.length > MOST ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
     const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
