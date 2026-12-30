@@ -66,6 +66,22 @@ public static class MeshData
         var a = new GArray(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = P; a[(int)Mesh.ArrayType.Normal] = O; a[(int)Mesh.ArrayType.Color] = C; a[(int)Mesh.ArrayType.TexUV] = U; a[(int)Mesh.ArrayType.Index] = I; return a;
     }
 
+    /// A part of a person (a garment, a head): as it stands in the file, in the game's own axes and tenths of a metre, with its bones; the shader bends it.
+    public const long PersonFormat = (long)(RenderingServer.ArrayFormat.FormatVertex | RenderingServer.ArrayFormat.FormatNormal | RenderingServer.ArrayFormat.FormatColor | RenderingServer.ArrayFormat.FormatIndex | RenderingServer.ArrayFormat.FormatCustom0 | RenderingServer.ArrayFormat.FormatCustom1 | RenderingServer.ArrayFormat.FormatCustom2)
+        | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 13 | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 16 | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 19;
+    public static GArray Person(ModelData m, int first, int count)
+    {
+        var map = new System.Collections.Generic.Dictionary<int, int>(); var I = new int[count]; var use = new System.Collections.Generic.List<int>();
+        for (int k = 0; k < count; k++) { int i = m.I[first + k]; if (!map.TryGetValue(i, out int j)) { map[i] = j = use.Count; use.Add(i); } I[k] = j; }
+        int n = use.Count; var P = new Vector3[n]; var O = new Vector3[n]; var C = new Color[n]; var B = new byte[n * 4]; var W = new byte[n * 4]; var X = new byte[n * 4];
+        for (int k = 0; k < n; k++)
+        {
+            var b = m.V.AsSpan(use[k] * 28, 28); P[k] = new(F(b, 0), F(b, 4), F(b, 8)); O[k] = new Vector3(N(b[12]), N(b[13]), N(b[14])).Normalized(); C[k] = Color.Color8(b[16], b[17], b[18]);
+            b.Slice(20, 4).CopyTo(B.AsSpan(k * 4)); b.Slice(24, 4).CopyTo(W.AsSpan(k * 4)); X[k * 4] = b[15]; X[k * 4 + 1] = (byte)(255 - b[19]);   // the colour it takes, and what it is made of
+        }
+        var a = new GArray(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = P; a[(int)Mesh.ArrayType.Normal] = O; a[(int)Mesh.ArrayType.Color] = C; a[(int)Mesh.ArrayType.Custom0] = B; a[(int)Mesh.ArrayType.Custom1] = W; a[(int)Mesh.ArrayType.Custom2] = X; a[(int)Mesh.ArrayType.Index] = I; return a;
+    }
+
     /// A tile's trees as MultiMesh rows (transform and colour, 16 floats each), conifers first.
     /// A tile's trees, sorted by which of the five they are (Trees.cs).
     public static Built Trees(byte[] d, int n)

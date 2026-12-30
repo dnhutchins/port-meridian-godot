@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 const D = new URL('../godot/data/', import.meta.url).pathname, far = process.argv.includes('far'), VIEW = far ? 2 : 1, no = () => {}; let list = null;
 globalThis.__node = true;
 globalThis.host = { View: far ? 'far' : 'normal', Card: '', FarLights: 48, Seed: 'harbor-falcon-42', Neon: false, Log: no, Size: p => existsSync(D + p) ? statSync(D + p).size : -1, Read: (p, u) => u.set(readFileSync(D + p)),
-  Statics(x, y, n, a) { list = { x, y, n, a }; }, WorkerStart: no, WorkerPost: no, WorkerTake: () => null, ...Object.fromEntries(['Textures', 'Reach', 'Grass', 'Facades', 'Shop', 'Ground', 'Grain', 'Tones', 'Model', 'Prim', 'Mesh', 'Trees', 'Free', 'Shape', 'Far', 'Clear', 'Frame'].map(k => [k, no])) };
+  Statics(x, y, n, a) { list = { x, y, n, a }; }, WorkerStart: no, WorkerPost: no, WorkerTake: () => null, ...Object.fromEntries(['Textures', 'Reach', 'Grass', 'Facades', 'Shop', 'Ground', 'Grain', 'Tones', 'Model', 'Prim', 'Person', 'PersonPart', 'Mesh', 'Trees', 'Free', 'Shape', 'Far', 'Clear', 'Frame'].map(k => [k, no])) };
 (0, eval)(readFileSync(D + 'game.js', 'utf8'));
 const A = globalThis.__api, turn = () => new Promise(r => setImmediate(r)), soft = t => (t = Math.max(0, Math.min(1, t)), t * t * (3 - 2 * t)), key = down => A.key('KeyE', down);
 A.start(); for (let i = 0; i < 1500; i++) { A.step(1 / 60); await turn(); if (i > 200 && !A.state().todo && A.state().models > 10) break; }

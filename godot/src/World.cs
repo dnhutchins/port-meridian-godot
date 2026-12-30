@@ -14,6 +14,7 @@ public sealed class World
     sealed class Prim { public Godot.Collections.Array Arrays; public Rid Mesh; public Batch Solid, Far, Clear; }
     sealed class Batch { public Rid Multi, Inst; public float[] Buf = []; public int Kind, N, Cap, Shown = -1; }
 
+    People people; public void Folk(Step a, Step b, float t) => people?.Show(a, b, t);
     readonly Rid scenario; readonly Dictionary<int, Item> items = []; readonly Dictionary<int, ModelData> models = []; readonly List<Prim> prims = [null];
     readonly ShaderMaterial[] mats = new ShaderMaterial[12]; ShaderMaterial solid, clear, far, lamp, loose, looseClear; readonly Rid[] shapes = new Rid[5]; readonly List<Material> keep = []; Trees trees; readonly List<Batch> used = [];
     static readonly StringName Inst = "inst"; double ox, oy;
@@ -41,7 +42,7 @@ public sealed class World
         far = Make("world", ", skip_vertex_transform", "FAR"); far.SetShaderParameter("mat_tex", mat); far.SetShaderParameter("grass", -1f); far.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); far.SetShaderParameter("origin", Vector2I.Zero);
         lamp = Make("lamp", ", unshaded, skip_vertex_transform"); loose = Make("loose", ", unshaded, skip_vertex_transform"); looseClear = Make("loose", ", unshaded, skip_vertex_transform, depth_draw_never", "TRANS"); g.Shapes[4] = MeshData.Square();
         for (int i = 0; i < 5; i++) { shapes[i] = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(shapes[i], RS.PrimitiveType.Triangles, g.Shapes[i], null, null, (RS.ArrayFormat)(i < 4 ? MeshData.ShapeFormat : 0)); RS.MeshSurfaceSetMaterial(shapes[i], 0, (i < 4 ? far : lamp).GetRid()); }
-        solid = Make("model", ""); clear = Make("model", "", "TRANS"); trees = new Trees(g.View); foreach (var m in mats) m.SetShaderParameter("leaf_tex", trees.Sprays);
+        people = new People(scenario); solid = Make("model", ""); clear = Make("model", "", "TRANS"); trees = new Trees(g.View); foreach (var m in mats) m.SetShaderParameter("leaf_tex", trees.Sprays);
     }
     static readonly List<(ShaderMaterial, string)> made = [];
     /// A material from its code; remembered, so that Reload can read it again.
@@ -67,6 +68,7 @@ public sealed class World
         {
             case -1: if (items.Remove(o.Id, out var gone)) Drop(gone); return;
             case 100: models[o.Id] = o.Work.Result.Model; return;
+            case 102: people.Add(o.Id, o.Work.Result.Opaque); return;
             case 101: while (prims.Count <= o.Id) prims.Add(null); prims[o.Id] = new Prim { Arrays = MeshData.Model(models[o.Model], o.First, o.Count) }; return;
         }
         var b = o.Work.Result; var it = new Item { Kind = o.Kind, Ox = o.Ox, Oy = o.Oy, Tris = b.Triangles };
@@ -156,13 +158,13 @@ public sealed class World
     readonly List<(Rid, Rid)> warm = [];
     public void Warm(bool on, Vector3 at)
     {
-        if (!on) { foreach (var (m, i) in warm) { RS.FreeRid(i); RS.FreeRid(m); } warm.Clear(); return; } if (warm.Count > 0) return;
+        if (!on) { foreach (var (m, i) in warm) { RS.FreeRid(i); RS.FreeRid(m); } warm.Clear(); people.Warm(null); return; } if (warm.Count > 0) return;
         void One(Rid mesh, bool custom)
         {
             var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, 1, RS.MultimeshTransformFormat.Transform3D, true, custom); RS.MultimeshSetMesh(mm, mesh); var row = new float[custom ? 20 : 16]; row[0] = row[5] = row[10] = .3f; row[3] = at.X; row[7] = at.Y; row[11] = at.Z; RS.MultimeshSetBuffer(mm, row);
             var i = RS.InstanceCreate2(mm, scenario); RS.InstanceSetLayerMask(i, Rain.NoCover); RS.InstanceSetCustomAabb(i, new Aabb(at - Vector3.One * 9, Vector3.One * 18)); if (custom) RS.InstanceGeometrySetCastShadowsSetting(i, RS.ShadowCastingSetting.Off); warm.Add((mm, i));
         }
-        foreach (var l in new[] { trees.Near, trees.Mid, trees.Far }) foreach (var m in l) One(m.GetRid(), false); foreach (var s in shapes) One(s, true);
+        foreach (var l in new[] { trees.Near, trees.Mid, trees.Far }) foreach (var m in l) One(m.GetRid(), false); foreach (var s in shapes) One(s, true); people.Warm(at);
     }
     readonly Vector4[] hidden = new Vector4[32]; int hiddenN; double hiddenSum;
     /// The props that are down: their standing copies are left out of the props' meshes.
@@ -210,6 +212,7 @@ public sealed class World
     }
     public void Clear()
     {
+        people?.Clear();
         foreach (var it in items.Values) Drop(it); items.Clear(); foreach (var r in looseInst.Concat(looseMulti).Append(triangle).Concat(shapes)) if (r.IsValid) RS.FreeRid(r); foreach (var u in used) { RS.FreeRid(u.Inst); RS.FreeRid(u.Multi); } used.Clear(); foreach (var p in prims) if (p != null && p.Mesh.IsValid) RS.FreeRid(p.Mesh);
     }
 }

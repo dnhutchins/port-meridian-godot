@@ -37,7 +37,7 @@ const PATCHES = [
   ['far ground: what lies there first', 'const M=farBlockMesh(`t${k}:${bx}:${by}`,x,y,', 'const M=!__farReady(`t${k}:${bx}:${by}`,x,y,BS)?undefined:farBlockMesh(`t${k}:${bx}:${by}`,x,y,', 1],
   ['what has a mesh coming is waited for', 'const propKept=it=>!!it._pc&&it._pc.on===frameNo;', 'const propKept=it=>!!it._pc;', 1],
   ['more down than can be hidden: they stay', 'else h[3].on=-1;}', ';}', 1],
-  ['no figure at the wheel yet', /function drawDriver\([^)]*\)\{/, 'return;'],
+  ['whose bones they are', 'GLR.person(M.gpu,parts,[p.x,p.y,base],BONEBUF,PAL);', 'GLR.person(M.gpu,parts,[p.x,p.y,base],BONEBUF,PAL,p.player?-1:p.ri|0);', 1],   // (between two steps each person's are blended: World.cs, People)
   // a chunk that isn't ready is waited for, not drawn by hand
   ['no building by hand', /function drawBuildingAt\([^)]*\) ?\{/, 'return;'],
   ['no ground by hand', /function drawTerrainArea\([^)]*\)\{/, 'return;'],

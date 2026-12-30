@@ -13,7 +13,7 @@ namespace PortMeridian;
 ///   --compare[=folder] (stage 1's pictures beside the browser game's)  --light=screen, field or plain (how light comes back from walls: see Bounced)
 ///   --look=neon (the Blackout's colours)
 ///   --quality=low, medium, high or best (Quality.cs; without it what F5 last chose, else by the graphics card)  --costs (what each part of the picture costs this card, then quit)
-///   --shots=folder (pictures, then quit; with --part=start, town, roof or roll only those)  --drive=seconds (the F9 drive once, its numbers, then quit; --rain for rain)  --journey=km (F4: so far along the motorway, round a city, back by air; --speed=km/h, --rounds=times)  --check (no pictures: does it all add up?)
+///   --shots=folder (pictures, then quit; with --part=start, town, roof, roll or you only those)  --drive=seconds (the F9 drive once, its numbers, then quit; --rain for rain)  --journey=km (F4: so far along the motorway, round a city, back by air; --speed=km/h, --rounds=times)  --check (no pictures: does it all add up?)
 public partial class Main : Node3D
 {
     GameThread game; World world; Camera3D cam; DirectionalLight3D sun; Godot.Environment env; ShaderMaterial sky; Label text, title; readonly List<SpotLight3D> spots = []; readonly List<OmniLight3D> omnis = [];
@@ -90,7 +90,7 @@ public partial class Main : Node3D
         int i = steps.Count - 1; double at = game.FixedStep > 0 ? double.MaxValue : now - delay; while (i > 0 && steps[i].Time > at) i--;
         var a = steps[i]; var b = steps[Math.Min(i + 1, steps.Count - 1)]; float t = b == a ? 1 : (float)Math.Clamp((at - a.Time) / Math.Max(1e-6, b.Time - a.Time), 0, 1);
         for (int q = 0; q < i - 1 && steps.Count > 3 && steps[0] != shown; q++) { game.Spare.Enqueue(steps[0]); steps.RemoveAt(0); }
-        world.Origin(b.Ox, b.Oy); double q0 = GameThread.Now; world.Parts(a, b, t); double q1 = GameThread.Now; world.Loose(b); double q2 = GameThread.Now; Camera(a, b, t); double q3 = GameThread.Now; Light(b, a, t); Warm(b); double q4 = GameThread.Now; void M(int n, double v) { stateNow[n] = v * 1000; stateMs[n] += (v * 1000 - stateMs[n]) * .1; } M(0, q1 - q0); M(1, q2 - q1); M(2, q3 - q2); M(3, q4 - q3);
+        world.Origin(b.Ox, b.Oy); double q0 = GameThread.Now; world.Parts(a, b, t); double q1 = GameThread.Now; world.Folk(a, b, t); world.Loose(b); double q2 = GameThread.Now; Camera(a, b, t); double q3 = GameThread.Now; Light(b, a, t); Warm(b); double q4 = GameThread.Now; void M(int n, double v) { stateNow[n] = v * 1000; stateMs[n] += (v * 1000 - stateMs[n]) * .1; } M(0, q1 - q0); M(1, q2 - q1); M(2, q3 - q2); M(3, q4 - q3);
     }
     // ---- the first time a thing is drawn, the graphics driver makes its shader, and the picture stands still for it: up to 1.7 s on the owner's machine
     // at the start of a drive in the rain (2026-12-29). So one of everything is drawn behind the title while the game loads: rain, wet mirrors, lamps
@@ -303,6 +303,13 @@ public partial class Main : Node3D
             Clock(1140); Cam(""); await Settle(60); game.Asks.Enqueue(a => a.roll()); await Steps(50); await Shot("roll-1"); Tap("KeyV"); await Steps(5); await Shot("roll-2"); Tap("KeyV"); await Steps(5); Tap("KeyE"); await Steps(20); game.Asks.Enqueue(a => a.rolled(true)); await Till(3.2); await Shot("roll-3"); await Till(99); await Steps(5); await Shot("roll-4"); await Steps(40); await Shot("roll-5"); await Steps(400); await Shot("roll-6");
         }
         if (Part("world")) { Clock(840); foreach (var k in new[] { "homes", "factory", "deck", "church", "station", "tunnel", "stack", "airport", "lake" }) { game.Asks.Enqueue(a => GD.Print($"{k}: {a.cam(k)}")); await Settle(150); await Shot("world-" + k); } }
+        if (opt.GetValueOrDefault("part", "") == "you")
+        {   // on foot: standing, walking, running; into the car, at the wheel, out again
+            async System.Threading.Tasks.Task Hold(string c, int n, string name) { game.Asks.Enqueue(a => a.key(c, true)); await Steps(n); await Shot(name); game.Asks.Enqueue(a => a.key(c, false)); }
+            Clock(840); Cam(""); await Settle(150); if (steps[^1].H[28] >= 0) { Tap("KeyE"); await Settle(90); }
+            await Shot("you-1"); await Hold("KeyD", 24, "you-2"); await Hold("KeyD", 5, "you-3"); game.Asks.Enqueue(a => a.key("ShiftLeft", true)); await Hold("KeyA", 40, "you-4"); game.Asks.Enqueue(a => a.key("ShiftLeft", false)); await Steps(30); await Shot("you-5");
+            Tap("KeyE"); await Steps(20); await Shot("you-6"); await Steps(16); await Shot("you-7"); await Steps(60); await Shot("you-8"); Tap("KeyE"); await Steps(30); await Shot("you-9"); await Steps(60); Clock(1320); await Settle(90); await Shot("you-10");
+        }
         if (Part("trees")) { Clock(900); foreach (var k in new[] { "tree", "pine", "wood" }) { Cam(k); await Settle(60); await Shot("trees-" + k); } }
         if (Part("rain"))
         {   // in the rain at night: the car from behind, and through its windscreen

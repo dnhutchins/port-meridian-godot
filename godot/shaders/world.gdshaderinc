@@ -21,6 +21,9 @@ uniform float grass;       // the layer that is grass
 uniform float focal_px;    // how many pixels a thing as big as it is far off takes up
 uniform float far_reach;   // where the far layer ends
 instance uniform vec4 inst; // ground: reach, inner · buildings: lit, near detail there, faded in · props: lit, -, faded in
+// how much nearer than it is something on the ground is drawn. Less and less within 30 m: in full it hid the lowest 10 to 30 cm of whatever stands on the road
+// (shoes, tyres, posts). So it hides about 5 cm at most, however near. The browser lays down the ground's true depth afterwards; Godot can't.
+float lift(float z, float by) { return by * clamp(-z / 30.0, 0.02, 1.0); }
 varying flat vec4 v_ex; varying flat vec4 v_mat; varying flat vec2 v_kb; varying vec3 v_n; varying vec3 v_w;
 #ifdef FAR
 varying flat vec2 v_ab;    // the share of the screen door it has
@@ -67,7 +70,7 @@ void vertex() {
 #endif
 #ifndef NEARD
   if (!IN_SHADOW_PASS && v_kb.y != 0.0) {     // markings lie on the road: the depth of a point a little nearer
-    vec4 p = MODELVIEW_MATRIX * vec4(VERTEX, 1.0), q = PROJECTION_MATRIX * vec4(p.xy, min(p.z + v_kb.y, -0.3), 1.0); POSITION = PROJECTION_MATRIX * p; POSITION.z = q.z / q.w * POSITION.w;
+    vec4 p = MODELVIEW_MATRIX * vec4(VERTEX, 1.0), q = PROJECTION_MATRIX * vec4(p.xy, min(p.z + lift(p.z, v_kb.y), -0.3), 1.0); POSITION = PROJECTION_MATRIX * p; POSITION.z = q.z / q.w * POSITION.w;
   } else POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 #endif
 }
@@ -98,7 +101,7 @@ if (inst.y < 0.0) {   // a layer that goes out softly; one with an inner reach h
     } }
 #endif
 #ifdef NEARD
-  if (IN_SHADOW_PASS) DEPTH = FRAGCOORD.z; else { vec4 q = PROJECTION_MATRIX * vec4(0.0, 0.0, min(VERTEX.z + v_kb.y, -0.3), 1.0); DEPTH = v_kb.y == 0.0 ? FRAGCOORD.z : q.z / q.w; }
+  if (IN_SHADOW_PASS) DEPTH = FRAGCOORD.z; else { vec4 q = PROJECTION_MATRIX * vec4(0.0, 0.0, min(VERTEX.z + lift(VERTEX.z, v_kb.y), -0.3), 1.0); DEPTH = v_kb.y == 0.0 ? FRAGCOORD.z : q.z / q.w; }
 #endif
   vec3 c = COLOR.rgb; int mb = int(v_ex.y), mode = mb & 15, mat = int(v_mat.x), tb = int(v_mat.y); float gloss = 0.04, cav = 1.0, ev = 0.0; vec3 glow = vec3(0.0), inside = vec3(0.0); float pane = 0.0, up = 0.0, sheen = 0.5; ivec2 pid = ivec2(0);   // pane: how much of the pixel is glass
   vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX), N = dot(v_n, v_n) > 0.1 ? normalize((VIEW_MATRIX * vec4(v_n, 0.0)).xyz) : normalize(cross(dx, dy)); if (dot(N, VIEW) < 0.0) N = -N;

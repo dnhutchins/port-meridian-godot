@@ -382,14 +382,25 @@ function __render() {
       if (VIEW > 1 && night && d2 > (1750 * VIEW) ** 2 && !isAir(v.type) && lampsOn(v)) { __lo = true; __host.looseFrom(c); farCarLamps(v, c, smooth01((Math.sqrt(d2) - 1750 * VIEW) / 150) * (1 - smooth01((Math.sqrt(d2) - 6300) / 700))); __lo = false; __host.looseFrom(null); }
     }
   });
+  __timed('people', () => __people(c));
   __timed('trains', () => __trains(c));
   __timed('loose', () => {
     __lo = true; __host.looseFrom(c); emitLevel = matLevel = toneLevel = 0;
-    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); __turbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawWorldEdge(c, env.night > .3); __signals(c); drawDebris(c); drawPropEffects(); __plumes(c); drawParticles(c); blaze.draw(c);
+    drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); __turbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawWorldEdge(c, env.night > .3); __signals(c); drawDebris(c); drawPropEffects(); __plumes(c); drawParticles(c); blaze.draw(c); if (!currentVehicle && me.chute) drawChute(localAvatar.x, localAvatar.y, localAvatar.z ?? me.z ?? groundZ(me.x, me.y), me.a);
     __lo = false; __host.looseFrom(null); emitLevel = matLevel = toneLevel = 0;
   });
   // the standing lights all round: what is behind you is lit when you turn
   __timed('lights', () => { __lights = env.night > .2 ? (gatherLights(c, env.night), LL_LIST) : []; if (env.night > .05) { __all = true; __statics(c); __all = false; } });
+}
+// ---- everyone on foot, at a wheel, getting in or out: as the browser's drawObjects has them, after the vehicles
+function __people(c) {
+  const near = (p, reach) => { if (p.hidden) return; const d2 = (p.x - c.x) ** 2 + (p.y - c.y) ** 2, R = reach * VIEW; if (d2 >= R * R || !inFrustum(p.x, p.y, 20)) return; GLR.personFade(1 - smooth01((Math.sqrt(d2) / R - .85) / .15)); drawPerson(p, d2 < (360 * VIEW) ** 2 ? 2 : d2 < (850 * VIEW) ** 2 ? 1 : 0); GLR.personFade(1); };
+  for (const p of peds) near(p, 3000); for (const p of ambient) near(p, 1200); for (const p of stagePeople) near(p, 3000);
+  if (currentVehicle !== boardPrev.v) { if (currentVehicle && !boardPrev.v) boardAnim(localAvatar, 'in', currentVehicle, boardPrev.foot); else if (!currentVehicle && boardPrev.v) boardAnim(localAvatar, 'out', boardPrev.v); boardPrev.v = currentVehicle; }
+  if (!currentVehicle) boardPrev.foot = { x: localAvatar.x, y: localAvatar.y };
+  for (const f of SEATED) drawPerson(f, 2); SEATED.length = 0;
+  for (const [who, B] of BOARD) { if (who === localAvatar && cameraMode !== 'third') { BOARD.delete(who); continue; } if (inFrustum(B.v.x, B.v.y, 60) && (B.v.x - c.x) ** 2 + (B.v.y - c.y) ** 2 < 900 * 900) drawBoarding(who, B); else if (nowS() - B.t0 > 2) BOARD.delete(who); }
+  if (cameraMode === 'third' && !currentVehicle && !riding && !me.hidden && !me.inside && !boardingOf(localAvatar, 'out') && inFrustum(localAvatar.x, localAvatar.y, 28)) drawPerson(localAvatar, 2);
 }
 var __lights;
 // ---- the drive that drives itself (F9): the same roads at the same speeds every time, whatever the machine

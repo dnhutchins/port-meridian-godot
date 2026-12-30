@@ -28,16 +28,38 @@ export const PLACES = [
   ['25-smoke', 8400, -5000, 380, .5, .1, { t: 102 }],
   ['26-hedge', -4375, 1855, 25, -2.5, -.12],
   ['27-under', 5200, 4829, 17, .25, .02],
-  ['28-behind', -7640, 3070, 45, 0, -.3]
+  ['28-behind', -7640, 3070, 45, 0, -.3],
+  // people (stage 3): `folk` a row of them, or a crowd, stood before the camera; `wheel`: somebody at the wheel of the car nearest to it
+  ['29-you', -1700, -1250, 10.5, 1.5, -.02, { folk: 'you' }],
+  ['30-moving', -1700, -1250, 10.5, 1.5, -.02, { folk: 'moving' }],
+  ['31-clothes', -1700, -1250, 13, 1.5, -.05, { folk: 'clothes' }],
+  ['32-faces', -1700, -1250, 16, 1.5, 0, { folk: 'faces' }],
+  ['33-crowd', -1700, -1250, 17, 1.5, -.02, { folk: 'crowd' }],
+  ['34-wheel', 5806, 5660, 17, -1.27, -.14, { wheel: true }]
 ];
 // The last two are in the Blackout's look (compare.mjs neon; the game with --look=neon).
 export const HOURS = [['noon', 780, 'clear'], ['dusk', 1060, 'clear'], ['night', 1380, 'clear'], ['rain', 1380, 'rain'], ['neon', 1380, 'clear'], ['neonrain', 1380, 'rain']];
 // Puts the camera there. Called again before each step until the picture is taken: whoever moves is kept out of both pictures.
+const SKIN = ['#c99a76', '#8d5f3f', '#e7c28a', '#6b4430', '#d9a982'], HAIR = ['#29231f', '#5a3a22', '#b8bcc6', '#a8742f', '#121112'], SHIRT = ['#e8e4da', '#8fb3d0', '#b23b3b', '#e0c060', '#4f7f5a', '#6c7fa8', '#c47a3a', '#3a3f47', '#9a5a8a'];
+const who = (i, o = {}) => ({ ri: 500 + i * 37, a: 0, phase: 0, speed: 0, panic: 0, down: 0, scale: 1, build: 1, shirt: SHIRT[i % 9], pants: ['#27333d', '#3a3a3f', '#4a4036', '#2e4062'][i % 4], skin: SKIN[i % 5], hair: HAIR[i % 5], shoe: '#24282b', ...o });
+const you = o => who(4, { hero: true, player: true, shirt: '#397d88', skin: '#d9a982', hair: '#29231f', ri: 2718, ...o });
+const FOLK = {   // each: who, how far off, how far apart (m)
+  you: () => [[0, -.8, Math.PI / 2, Math.PI].map(a => you({ a })), 3.4, 1.05],
+  moving: () => [[{ a: -Math.PI / 2, speed: 26, phase: .9 }, { a: -.9, speed: 26, phase: 2.4 }, { a: -Math.PI / 2, speed: 110, phase: 1.1 }, { a: -1, sit: 1, shin: .25, reach: .8 }].map((o, i) => you({ ...o, ri: 2718 + i, player: true })), 4.2, 1.3],
+  clothes: () => [[['b', { up: 'top' }], ['a', { up: 'top', low: 'skirt', hair: 'hair_long' }], ['a', { up: 'top', low: 'dress', hair: 'hair_tied' }], ['b', { up: 'hoodie', hair: 'hair_short' }], ['c', { up: 'coat', hair: 'hair_crop' }], ['d', { up: 'coat', low: 'skirt', hair: 'hair_long' }], ['c', { up: 'top', hair: 'hair_short' }]].map(([b, f], i) => who(i, { fit: { body: 'person-' + b, low: null, ...f } })), 6, .95],
+  faces: () => [[['a', 1], ['b', 1], ['c', 2], ['d', 2]].map(([b, face], i) => who(i, { fit: { body: 'person-' + b, up: 'top', low: null, face } })), 1.6, .55],
+  crowd: () => [Array.from({ length: 16 }, (_, i) => who(i + 9, { a: i * 1.9, speed: i % 4 ? 12 + i % 3 * 3 : 0, phase: i * 1.3, dx: (i * 37 % 16) * 18, dy: (i * 23 % 16 - 7.5) * 5 })), 7, 0]
+};
+function folk(pm, x, y, yaw, kind) {
+  if (pm.folkOf === kind) return; pm.folkOf = kind; if (!kind) { pm.stagePeople = []; return; } const [l, ahead, gap] = FOLK[kind](), c = Math.cos(yaw), s = Math.sin(yaw);
+  pm.stagePeople = l.map((p, i) => { const f = ahead * 10 + (p.dx || 0), q = (i - (l.length - 1) / 2) * gap * 10 + (p.dy || 0), X = x + c * f - s * q, Y = y + s * f + c * q; return { ...p, x: X, y: Y, a: p.a + yaw + Math.PI, z: p.sit ? pm.W.groundZ(X, Y) - 3.9 : undefined }; });
+}
 export function place(pm, i, j) {
   const [, x, y, h, yaw, pitch, more] = PLACES[i], [, minutes, wx] = HOURS[j]; pm.weather(wx); pm.sim.clock = minutes; pm.cam(x, y, pm.W.terrainHeight(x, y) + h, yaw, pitch);
   Object.assign(pm.me, { x: x - 60 * Math.cos(yaw), y: y - 60 * Math.sin(yaw), a: yaw, z: undefined, vx: 0, vy: 0 });   // the rain falls round the player, who stands behind the camera
   if (more?.t) pm.sim.elapsed = more.t; if (more?.wreck || pm.wrecked) wreck(pm, x, y, more?.wreck || 0);
-  for (const v of pm.W.vehicles) if (!v.dormant && Math.hypot(v.x - x, v.y - y) < 6000) v.x += 20000;
+  folk(pm, x, y, yaw, more?.folk); if (more?.wheel) { const v = pm.W.vehicles.filter(v => v.dormant && v.type !== 'plane').sort((a, b) => Math.hypot(a.x - x - 60 * Math.cos(yaw), a.y - y - 60 * Math.sin(yaw)) - Math.hypot(b.x - x - 60 * Math.cos(yaw), b.y - y - 60 * Math.sin(yaw)))[0]; if (v) v.occupied = v.moved = true, v.dormant && (v.dormant = false, v.wheeled = true); }
+  for (const v of pm.W.vehicles) if (!v.dormant && !v.wheeled && Math.hypot(v.x - x, v.y - y) < 6000) v.x += 20000;
   for (const p of pm.W.peds) if (Math.hypot(p.x - x, p.y - y) < 6000) p.x += 20000;
 }
 // Everything within r knocked over ten seconds ago, each its own way (as makeKnock and makeFenceBreak in props.js write it down); 0: all stands again

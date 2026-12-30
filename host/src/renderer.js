@@ -4,11 +4,11 @@ import { DEEP_R, NEAR_R } from '#client/mesh';
 import { VIEW } from '#client/reach';
 import { SHAPE_DATA } from '#client/far-instances';
 export const MESH = { GROUND: 0, BUILDING: 1, PROP: 2, LAYER: 3 };
-export const DRAW_FLOATS = 22, MESH_FLOATS = 5, LIGHT_FLOATS = 14, LOOSE_FLOATS = 20, STRIDE = 40;
+export const DRAW_FLOATS = 22, MESH_FLOATS = 5, LIGHT_FLOATS = 14, LOOSE_FLOATS = 20, PERSON_FLOATS = 284, STRIDE = 40;
 const grow = (a, n) => { if (n <= a.length) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 let ids = 0;
-export const out = { draws: new Float32Array(65536), nd: 0, groups: new Int32Array(1024), ng: 0, meshes: new Float32Array(8192), nm: 0, ox: 0, oy: 0, made: 0, held: 0, hide: [], phide: [] };
-export function beginStep(x, y) { out.nd = out.ng = out.nm = 0; out.ox = Math.round(x / 10000) * 10000; out.oy = Math.round(y / 10000) * 10000; out.hide = []; out.phide = []; loose[0].n = loose[1].n = 0; }
+export const out = { draws: new Float32Array(65536), nd: 0, groups: new Int32Array(1024), ng: 0, meshes: new Float32Array(8192), nm: 0, people: new Float32Array(PERSON_FLOATS * 64), np: 0, wear: new Int32Array(1024), nw: 0, ox: 0, oy: 0, made: 0, held: 0, hide: [], phide: [] };
+export function beginStep(x, y) { out.nd = out.ng = out.nm = out.np = out.nw = 0; out.ox = Math.round(x / 10000) * 10000; out.oy = Math.round(y / 10000) * 10000; out.hide = []; out.phide = []; loose[0].n = loose[1].n = 0; }
 // what is new every step (fire, smoke, points of light far off, a car's underside): single triangles, solid and see-through. Each
 // goes as a row of a MultiMesh: its corners as the columns of the transform (metres, height second), its colour, whether it shines, its bias
 export const loose = [{ v: new Float32Array(1 << 12), n: 0 }, { v: new Float32Array(1 << 14), n: 0 }], MOST_LOOSE = 30000;
@@ -89,7 +89,7 @@ export function createGLBackend(textures) {
   host.Reach(VIEW, DEEP_R, NEAR_R);
   SHAPE_DATA.forEach((S, i) => host.Shape(i, S.verts.length / 8, bytes(S.verts), S.idx.length, bytes(S.idx)));
   const show = (id, n, a, b, c) => { out.meshes = grow(out.meshes, out.nm + MESH_FLOATS); out.meshes.set([id, n, a, b, c], out.nm); out.nm += MESH_FLOATS; };
-  let group = null, who = 0; const prims = new Map();
+  let group = null, who = 0, fade = 1; const worn = new Map(); const prims = new Map();
   const R = {
     canvas: { width: 1, height: 1, addEventListener() {} }, renderer: 'Godot', shadowsOK: false, shadowInfo: {}, triangles: 0, postInfo: 'Godot',
     meshes: { drawn: 0, n: 0, bytes: 0 }, instances: { blocks: 0, drawn: 0, bytes: 0 }, treeInfo: { trees: 0, drawn: 0, bytes: 0 }, modelInfo: { drawn: 0, n: 0, bytes: 0 }, personInfo: { drawn: 0, n: 0, bytes: 0 }, propInfo: {},
@@ -120,6 +120,14 @@ export function createGLBackend(textures) {
       D[i] = p; D[i + 1] = o[0] - out.ox; D[i + 2] = o[1] - out.oy; D[i + 3] = o[2]; for (let k = 0; k < 9; k++) D[i + 4 + k] = ax[k];
       D[i + 13] = r; D[i + 14] = g; D[i + 15] = b; D[i + 16] = emit; D[i + 17] = mat; D[i + 18] = alpha; D[i + 19] = tex ? tex.glIndex : 0; D[i + 20] = tex ? (tex.cutout ? 2 : 1) : 0; D[i + 21] = 0;
     },
+    // a person: who, where, how much of the screen door they have, 21 bones of three rows, 9 colours; and what they wear, a row for each garment
+    personCreate(m) { const id = ++ids; host.Person(id, m.verts.byteLength / 28, m.idx.length, m.idx.BYTES_PER_ELEMENT === 4, new Uint8Array(m.verts), bytes(m.idx)); return { id }; },
+    person(M, parts, o, bones, pal, key = 0) {
+      const P = out.people = grow(out.people, out.np + PERSON_FLOATS), i = out.np, row = i / PERSON_FLOATS; out.np += PERSON_FLOATS;
+      P[i] = key; P[i + 1] = o[0] - out.ox; P[i + 2] = o[1] - out.oy; P[i + 3] = o[2]; P[i + 4] = fade; P.set(bones, i + 5); P.set(pal, i + 257);
+      for (let k = 0; k < parts.length; k += 2) { const id = M.id * 1048576 + parts[k]; let p = worn.get(id); if (!p) { worn.set(id, p = worn.size + 1); host.PersonPart(p, M.id, parts[k], parts[k + 1]); } out.wear = grow(out.wear, out.nw + 2); out.wear[out.nw++] = row; out.wear[out.nw++] = p; }
+    },
+    personFade(k) { fade = k; },
     tri
   };
   return new Proxy(R, { get: (t, k) => k in t ? t[k] : (t[k] = () => {}) });

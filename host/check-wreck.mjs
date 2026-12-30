@@ -5,7 +5,7 @@ const D = new URL('../godot/data/', import.meta.url).pathname, far = process.arg
 globalThis.__node = true;
 globalThis.host = { View: far ? 'far' : 'normal', Card: '', FarLights: 48, Seed: 'harbor-falcon-42', Neon: false, Log: no, Size: p => existsSync(D + p) ? statSync(D + p).size : -1, Read: (p, u) => u.set(readFileSync(D + p)),
   Mesh(id, kind, nv, ni) { live.set(id, { kind, tris: ni / 3 }); made++; }, Free(id) { live.delete(id); },
-  Frame(h, nh, m, nm) { last = { h: Array.from(h.slice(0, nh)), shown: [] }; for (let i = 0; i < nm; i += 5) { last.shown.push(m[i]); } }, Statics: no, WorkerStart: no, WorkerPost: no, WorkerTake: () => null, ...Object.fromEntries(['Textures', 'Reach', 'Grass', 'Facades', 'Shop', 'Ground', 'Grain', 'Tones', 'Model', 'Prim', 'Trees', 'Shape', 'Far', 'Clear'].map(k => [k, no])) };
+  Frame(h, nh, m, nm) { last = { h: Array.from(h.slice(0, nh)), shown: [] }; for (let i = 0; i < nm; i += 5) { last.shown.push(m[i]); } }, Statics: no, WorkerStart: no, WorkerPost: no, WorkerTake: () => null, ...Object.fromEntries(['Textures', 'Reach', 'Grass', 'Facades', 'Shop', 'Ground', 'Grain', 'Tones', 'Model', 'Prim', 'Person', 'PersonPart', 'Trees', 'Shape', 'Far', 'Clear'].map(k => [k, no])) };
 (0, eval)(readFileSync(D + 'game.js', 'utf8'));
 const A = globalThis.__api, turn = () => new Promise(r => setImmediate(r)), fail = m => { bad++; if (bad < 9) console.log('WRONG:', m); };
 A.start(); for (let i = 0; i < 1500; i++) { A.step(1 / 60); await turn(); if (i > 200 && !A.state().todo && A.state().models > 10) break; }

@@ -1,6 +1,6 @@
 # Stage 3: everything that moves
 
-Written 2026-12-30, against v25.18 of the browser game. Status: **proposed, waiting for the owner's decisions (section 6).** Work starts when stage 2 is accepted.
+Written 2026-12-30, against v25.18 of the browser game. Status: **agreed by the owner on 2026-12-30, with all four recommendations; under way.** Stage 2 still waits for the long journey on the owner's machine, which is wanted before step 3.
 
 ## 1. In short
 
@@ -89,7 +89,9 @@ The limits stay as they are. On the owner's machine:
 - **The steps have some room:** 7 ms to the limit for 99 in 100, against about 1 ms for the people.
 - **The card has room:** at most 15.2 ms, 9.2 in the middle, of 16.7.
 
-## 6. For the owner to decide
+## 6. Decided by the owner
+
+All four on 2026-12-30, as recommended: insides as the browser has them, the same people and walk, as many people as now, riding trains in stage 4. The questions as they were put:
 
 1. **Insides as the browser has them?** The camera looks down from outside the room, and walls in front of you are cut away. *Recommended: yes.* The story's lessons and fights in rooms are laid out for it. The other way is a camera behind your shoulder: closer to a modern game, but the rooms have no ceilings and are small, so a wall would often be in the way. It could still be added later.
 2. **The same people as in the browser?** The models you approved in v25.8 to v25.11, in better light. *Recommended: yes.* New models would be work of their own, better judged once these stand in Godot's light.
@@ -106,3 +108,23 @@ The limits stay as they are. On the owner's machine:
 - **Going through a door** changes everything drawn at once. The town has to stay loaded, or leaving would be a long wait.
 - **Rooms are built from hundreds of boxes.** They are made once when you go in, not every step; only the cut walls follow you.
 - **A person on a small screen hides faults** that a big one shows. Pictures from here are small and slow; the feel of the walk can only be judged on the owner's machine.
+
+## 8. As built
+
+### Steps 1 and 2: the comparison, and you (2026-12-30)
+
+![The browser on the left, Godot on the right: you by day and by night, clothes, faces; at the bottom the game itself, running and at night](pictures/stage-3-step-2.jpg)
+
+**Six places more to compare** (29 to 34 in `places.js`): you from four sides, you moving, seven outfits, four faces, a crowd, somebody at the wheel. Places in rooms come with step 4.
+
+**How it works.** `people.js` and `gait.js` run unchanged. Each step the game hands over, for everybody in view, 21 bones and 9 colours, and which garments they wear (`personCreate` and `person` in `renderer.js`). `People.cs` blends the bones between two steps and puts them into a small texture, a line for each person; `people.gdshaderinc` bends the figure and gives cloth, skin, hair, denim and leather their finish. Everybody who wears the same garment is drawn in one go.
+
+**Everybody else came along with it.** The way to draw you is the way to draw them, so passers-by, drivers, umbrellas and the parachute are drawn already. Step 3 is left with looking at them: how they come and go, and the change from one level of detail to the next, which is still at once, as in the browser.
+
+**A fault since stage 0, found by the shoes.** Road surfaces are drawn up to 0.9 m nearer than they are, so that they win over the ground under them. The browser puts the ground's true depth back afterwards; Godot doesn't, so the road hid the lowest 10 to 30 cm of all that stood on it, tyres and posts too. The amount shrinks towards the camera now, within 30 m, and hides about 5 cm at most.
+
+**Cost** in the cloud, F9's route in Node at the far view distance: 0.8 ms a step on average, 0.5 in the middle, 99 in 100 within 5.5. Giving those far off a new pose only every other step saved nothing and was taken out again.
+
+**Checked:** nothing drawn twice or missing (`check-wreck`), no lamp jumps, the same world, the packaged game's own check at the far distance; pictures of walking, running, getting in, the open door, getting out, day and night.
+
+**Not checked:** how the walk looks in motion; frame times and memory on a graphics card; the parachute and getting into an aircraft; more than one place for ground that might come through the road on a slope.

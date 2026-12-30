@@ -51,14 +51,14 @@ const API = {
     put(++steps, out.ox, out.oy, c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.focal, V.center);                                          // 0..10
     put(...e.sunDir, e.day, e.night, e.dusk, ...e.hor, ...e.top, V.nightE, V.gridK, e.fogStart, V.fogEnd, e.shadowK ?? 1);            // 11..27
     put(V.v ? Math.abs(V.v.speed || 0) : -1, V.me.x, V.me.y, game.todo, out.held, out.made, game.drive ? game.drive.t / game.drive.T : -1);   // 28..34
-    put(game.part.ground, game.part.props, game.part.buildings, game.part.trees + (game.part.grass || 0), game.part.layers, game.part.vehicles, game.part.lights, performance.now() - t0);   // 35..42
+    put(game.part.ground, game.part.props, game.part.buildings, game.part.trees + (game.part.grass || 0), game.part.layers, game.part.vehicles + game.part.people, game.part.lights, performance.now() - t0);   // 35..42
     put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
     put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim, V.farReach, game.part.far);                                                                                             // 45..49, 50 51 ms of making the world and of the rules, 52 how far the far layer goes, 53 ms of it
     put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy, V.shore, V.hills, ...V.glows); { const l = out.phide, n = Math.min(HIDE, l.length); h[i] = n / 2; for (let k = 0; k < n; k++) h[i + 1 + k] = l[k]; i += 1 + HIDE; put(game.drive?.journey ? game.drive.leg : -1, game.drive?.journey ? game.drive.done / 1e4 : 0); }                                              // 54..64 the weather, whether you look out of a cabin, whether water is near, 65 the hills on the horizon, 66..108 the towns' glow (frame.js, __glows), 109 how many props are hidden in their meshes, then the middle of each, 238 the leg of a journey, 239 its km
     let n = 0; const near = V.lights.length > MOST ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
     const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
-    host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS, loose[0].v, loose[0].n * LOOSE_FLOATS, loose[1].v, loose[1].n * LOOSE_FLOATS);
+    host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS, loose[0].v, loose[0].n * LOOSE_FLOATS, loose[1].v, loose[1].n * LOOSE_FLOATS, out.people, out.np, out.wear, out.nw);
   }
 };
 globalThis.__api = API;

@@ -122,7 +122,7 @@ Sizes are in releases of the size this project usually makes, and are a judgemen
 
 **Stage 2: the whole world (2 to 4).** Overpasses, tunnels, expressway, rail, airports, water, countryside, far horizon, trees, props and breakable fences, weather, insides. Designed in `STAGE-2-DESIGN.md`: most of it is there already; insides moved to stage 3 (agreed 2026-12-28).
 
-**Stage 3: everything that moves (3 to 4).** All vehicles and bodies, cabins, aircraft with cockpits, people and the walk, traffic, trains, towing, cameras, gamepad. Designed in `STAGE-3-DESIGN.md` (proposed 2026-12-30): vehicles and cockpits are there already; people and insides are what is missing.
+**Stage 3: everything that moves (3 to 4).** All vehicles and bodies, cabins, aircraft with cockpits, people and the walk, traffic, trains, towing, cameras, gamepad. Designed in `STAGE-3-DESIGN.md` (agreed 2026-12-30): vehicles and cockpits are there already; people and insides are what is missing.
 
 **Stage 4: Free Roam, released (3 to 4).** Title, HUD, map and GPS, journal, garage, sound, radio, settings, saves, Windows and Linux builds. The first version for anyone else, and the point where Godot becomes the real one.
 

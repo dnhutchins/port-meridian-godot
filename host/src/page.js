@@ -70,9 +70,9 @@ export function runTimers() { if (!timers.length) return; const now = performanc
 
 if (!g.TextDecoder) g.TextDecoder = class { decode(u) { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return decodeURIComponent(escape(s)); } };
 
-// the vehicles' models come from files; people aren't drawn yet, and there is nothing else to fetch
+// the vehicles' and the people's models come from files; there is nothing else to fetch
 const file = path => { const n = host.Size(path); if (n < 0) return null; const u = new Uint8Array(n); host.Read(path, u); return u; };
 g.fetch = async url => {
-  const path = String(url).replace(/^\//, ''), u = path.startsWith('models/') && !path.includes('people') ? file(path) : null;
+  const path = String(url).replace(/^\//, ''), u = path.startsWith('models/') ? file(path) : null;
   return u ? { ok: true, status: 200, arrayBuffer: async () => u.buffer, json: async () => JSON.parse(new TextDecoder().decode(u)) } : { ok: false, status: 404, json: async () => null, arrayBuffer: async () => new ArrayBuffer(0) };
 };

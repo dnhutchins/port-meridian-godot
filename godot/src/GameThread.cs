@@ -17,8 +17,8 @@ public sealed class Step
 {
     public double[] H = new double[240];
     public float[] Meshes = [], Draws = [], Lights = [], Solid = [], Clear = [];     // the last two: triangles that are new every step
-    public int[] Groups = [];
-    public int Nm, Nd, Ng, Nl, Ns, Nc, Ops;
+    public float[] People = []; public int[] Wear = [], Groups = [];
+    public int Nm, Nd, Ng, Nl, Ns, Nc, Np, Nw, Ops;
     public double Time;     // when the step began, on Clock
     public double Ox => H[1];
     public double Oy => H[2];
@@ -27,7 +27,7 @@ public sealed class Step
 /// A mesh to be made or taken away. They are done in the order the game asked for them.
 public sealed class Op
 {
-    public int Id, Kind;            // Kind: 0 ground, 1 buildings, 2 props, 3 a layer, 9 trees, 10 a far town's blocks, 11 its lamps, -1 take away, 100 a model, 101 a part of one
+    public int Id, Kind;            // Kind: 0 ground, 1 buildings, 2 props, 3 a layer, 9 trees, 10 a far town's blocks, 11 its lamps, -1 take away, 100 a model, 101 a part of one, 102 a part of a person
     public double Ox, Oy;
     public Task<Built> Work;
     public int Model, First, Count, Shape;
@@ -46,7 +46,7 @@ public sealed class ModelData { public byte[] V; public int[] I; }
 /// The game itself: the browser version's JavaScript in V8, on a thread of its own, 60 steps a second.
 public sealed class GameThread
 {
-    public const int DrawFloats = 22, MeshFloats = 5, LightFloats = 14, LooseFloats = 20;
+    public const int PersonFloats = 284, DrawFloats = 22, MeshFloats = 5, LightFloats = 14, LooseFloats = 20;
     public static readonly Stopwatch Clock = Stopwatch.StartNew();
     public static double Now => Clock.Elapsed.TotalSeconds;
 
@@ -117,7 +117,7 @@ public sealed class GameThread
                 double ms = (Now - now) * 1000; var h = at?.H;
                 if (ms > 40 && h != null)
                 {
-                    var why = new (string, double)[] { ("making the world", h[50]), ("the rules", h[51]), ("ground", h[35]), ("props", h[36]), ("buildings", h[37]), ("trees", h[38]), ("layers", h[39]), ("vehicles", h[40]), ("lights", h[41]), ("far towns", h[53]) };
+                    var why = new (string, double)[] { ("making the world", h[50]), ("the rules", h[51]), ("ground", h[35]), ("props", h[36]), ("buildings", h[37]), ("trees", h[38]), ("layers", h[39]), ("vehicles and people", h[40]), ("lights", h[41]), ("far towns", h[53]) };
                     Array.Sort(why, (p, q) => q.Item2.CompareTo(p.Item2)); bool cleared = used > use + (100u << 20);
                     Longs.Enqueue($"{ms,5:F0} ms at {h[34]:F3}: {(cleared ? $"cleared {(used - use) >> 20} MB of memory ({V8Tasks.Took:F0} ms; the step before it {(t1 - now) * 1000:F0}), " : "")}{why[0].Item1} {why[0].Item2:F0}, {why[1].Item1} {why[1].Item2:F0}"); while (Longs.Count > 2000) Longs.TryDequeue(out _);
                 }
@@ -177,8 +177,11 @@ public sealed class GameThread
         public void Free(int id) => Add(new Op { Id = id, Kind = -1 });
         public void Model(int id, int nv, int ni, bool wide, ITypedArray<byte> v, ITypedArray<byte> idx) => Add(new Op { Id = id, Kind = 100, Work = Task.FromResult(new Built { Model = new ModelData { V = v.ToArray(), I = Indices(idx, ni, wide) } }) });
         public void Prim(int id, int model, int first, int count) => Add(new Op { Id = id, Kind = 101, Model = model, First = first, Count = count });
+        readonly System.Collections.Generic.Dictionary<int, ModelData> people = [];
+        public void Person(int id, int nv, int ni, bool wide, ITypedArray<byte> v, ITypedArray<byte> idx) => people[id] = new ModelData { V = v.ToArray(), I = Indices(idx, ni, wide) };
+        public void PersonPart(int id, int model, int first, int count) { var m = people[model]; Add(new Op { Id = id, Kind = 102, Work = Builders.Run(() => new Built { Opaque = MeshData.Person(m, first, count) }) }); }
         static T[] Fit<T>(T[] a, int n) => a.Length >= n ? a : new T[Math.Max(n, a.Length * 2)];
-        public void Frame(ITypedArray<double> h, int nh, ITypedArray<float> m, int nm, ITypedArray<float> d, int nd, ITypedArray<int> gr, int ng, ITypedArray<float> l, int nl, ITypedArray<float> so, int ns, ITypedArray<float> cl, int nc)
+        public void Frame(ITypedArray<double> h, int nh, ITypedArray<float> m, int nm, ITypedArray<float> d, int nd, ITypedArray<int> gr, int ng, ITypedArray<float> l, int nl, ITypedArray<float> so, int ns, ITypedArray<float> cl, int nc, ITypedArray<float> pe, int np, ITypedArray<int> we, int nw)
         {
             if (!g.Spare.TryDequeue(out var s)) s = new Step();
             h.Read(0, (ulong)nh, s.H, 0);
@@ -187,7 +190,8 @@ public sealed class GameThread
             s.Groups = Fit(s.Groups, ng); if (ng > 0) gr.Read(0, (ulong)ng, s.Groups, 0); s.Ng = ng;
             s.Lights = Fit(s.Lights, nl); if (nl > 0) l.Read(0, (ulong)nl, s.Lights, 0); s.Nl = nl;
             s.Solid = Fit(s.Solid, ns); if (ns > 0) so.Read(0, (ulong)ns, s.Solid, 0); s.Ns = ns; s.Clear = Fit(s.Clear, nc); if (nc > 0) cl.Read(0, (ulong)nc, s.Clear, 0); s.Nc = nc;
-            h.Dispose(); m.Dispose(); d.Dispose(); gr.Dispose(); l.Dispose(); so.Dispose(); cl.Dispose();   // the handles to the game's arrays: V8 keeps what they point to until they go
+            s.People = Fit(s.People, np); if (np > 0) pe.Read(0, (ulong)np, s.People, 0); s.Np = np; s.Wear = Fit(s.Wear, nw); if (nw > 0) we.Read(0, (ulong)nw, s.Wear, 0); s.Nw = nw;
+            h.Dispose(); m.Dispose(); d.Dispose(); gr.Dispose(); l.Dispose(); so.Dispose(); cl.Dispose(); pe.Dispose(); we.Dispose();   // the handles to the game's arrays: V8 keeps what they point to until they go
             s.Ops = g.OpCount; s.Time = g.stamp; g.at = s; g.Steps.Enqueue(s);
         }
     }
