@@ -177,3 +177,29 @@ All four on 2026-12-30, as recommended: insides as the browser has them, the sam
 **The camera on foot looking steeply down at a door** (section 2) is the browser's: the same code gives way before the wall and goes up. Left as it is.
 
 **Not checked:** a gamepad in the hand (only its signals were fed in), how the aircraft feel to fly, the smoke under lamps as a picture, and the hook on the car close up.
+
+### Step 6: the whole of it together (2026-12-30)
+
+**The walk: F2, or `--walk=600`.** Ten minutes on foot through the middle of town by itself, the first half at midday, the second in the rain at 11 pm, running now and then, five times into a building for 20 seconds. It presses the keys, so it meets real walls, posts and traffic; when it is stuck for 2.5 seconds it is put back on its way. The report (`walk-*.txt`) is like the journey's.
+
+**Measured in the cloud, without a picture** (only steps and memory count), far, `high`; the game's step in ms:
+
+| | Middle | 99 in 100 | Longest | Over 50 ms | Memory at most |
+| --- | --- | --- | --- | --- | --- |
+| Walk: street, midday | 8.5 | 22.2 | 121 * | 4 | 2.0 GB |
+| Walk: inside, day | 4.2 | 13.2 | 37 | 0 | |
+| Walk: street, rain, night | 10.5 | 26.4 | 224 * | 6 | 2.1 GB |
+| Walk: inside, night | 4.6 | 12.2 | 31 | 0 | 1.9 GB |
+| F9 in the rain | 18.3 | 49.6 | 130 | not noted | 2.3 GB |
+| F4, motorway | 5.6 | 25.2 | 103 | 20 | 2.3 GB |
+| F4, to the city | 14.2 | 51.4 | 88 | 7 | 2.0 GB |
+| F4, city by night | 10.4 | 23.8 | 77 | 2 | 2.2 GB |
+| F4, flight | 10.7 | 37.0 | 108 | 53 | 2.1 GB |
+
+\* The walk's own search for a building to go into, all in one step. It is spread out now: in a walk of 5 minutes after that the longest was 72 ms, 4 over 50.
+
+3.8 km were walked, 5 buildings entered, 7 times put back on the way, never run over. Nothing failed in the 45 minutes.
+
+**F9 was slower than before stage 3 (18.3 against 13 to 14 in the middle): the machine's doing.** The build from before stage 3 and this one, in turn, twice each, the same drive in Node: 18.0 and 17.3 ms before, 17.9 and 18.1 now. People take 0.5 ms of a step; nothing else has become dearer.
+
+**So stage 3 is built.** Open until the owner has measured: frames, the card's time and memory with people, rooms and their lamps. On the owner's machine the last drive before stage 3 took 3.8 of 4 GB.

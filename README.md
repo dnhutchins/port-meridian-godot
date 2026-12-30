@@ -22,8 +22,9 @@ GODOT=/path/to/godot ./run.sh
 
 | Key | |
 | --- | --- |
-| W A S D, mouse, E, Space | as in the browser game; a gamepad works too |
+| W A S D, mouse, E, Space | as in the browser game; E also opens doors, and held in the air it bails out; V changes the view; a gamepad works too |
 | F3 | frame and step times |
+| F2 | the walk: 10 minutes on foot by itself through the middle of town, by day and in rain at night, in and out of five buildings, then the numbers, also written to a file |
 | F4 | the long journey: 100 km of motorway, a city by night, back by air (25 minutes), then the numbers, also written to a file |
 | F9 | the test drive: 3 minutes by itself, then the numbers, also written to a file |
 | F10, F11, Esc | day or night, full screen, let the mouse go (again: quit) |

@@ -524,8 +524,42 @@ function __journeyStep(dt) {
   }
   D.t = Math.min(D.share, .9999); D.T = 1;   // (what the readout and the log go by)
 }
+// ---- the walk (F2): on foot through the middle of town, by the keys, along the pavements and past whatever is in the way; the first half at midday, the
+// second in the rain at night; five times into a building on the way. Whoever gets stuck is put back on the way.
+function __walkStart(seconds) {
+  if (currentVehicle) return 'get out first'; const S = [...W.layouts().values()].filter(L => L.civic?.w > 0).sort((a, b) => Math.hypot(a.civic.x - me.x, a.civic.y - me.y) - Math.hypot(b.civic.x - me.x, b.civic.y - me.y))[0]; if (!S) return 'no town here';
+  const o = { x: S.civic.x + S.civic.w / 2, y: S.civic.y + S.civic.h / 2 }, need = seconds * 64, pts = []; let at = W.nearestRoadSample(o.x, o.y, 2500), len = 0; if (!at) return 'no road here'; const first = at;
+  for (let i = 0; i < 60 && len < need; i++) {
+    const a = i * 2.39996, to = W.nearestRoadSample(o.x + Math.cos(a) * (1200 + i % 3 * 900), o.y + Math.sin(a) * (1200 + i % 3 * 900), 900), r = to && to.ri !== at.ri && !roadPaths[to.ri].raised && !roadPaths[to.ri].ist && W.findRoute(at.ri, at.s, to.ri, to.s); if (!r) continue;
+    for (const p of W.routePoints(r, 30)) { const q = pts[pts.length - 1]; if (q) { const l = Math.hypot(p.x - q.x, p.y - q.y); if (l < 1) continue; len += l; } pts.push({ x: p.x, y: p.y }); } at = to;
+  }
+  if (pts.length < 20) return 'no way round found';
+  const n = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, w = W.nearestRoadSample(p.x, p.y, 120), h = w ? W.halfAt(roadPaths[w.ri], w.s) + 14 : 40; return { x: p.x - (b.y - a.y) / l * h, y: p.y + (b.x - a.x) / l * h }; });
+  me.x = n[0].x; me.y = n[0].y; me.z = undefined; me.vx = me.vy = 0; __drive = { journey: true, walk: true, leg: 0, done: 0, t: 0, T: seconds, pts: n, k: 1, still: 0, put: 0, hits: 0, stops: [.08, .2, .36, .62, .84], into: 0, inFor: 0, clock: sim.clock, been: [], tried: new Set() };
+  return `${(len / 10000).toFixed(1)} km of pavement in the middle of ${S.name}, ${Math.round(seconds / 60)} minutes on foot`;
+}
+function __walkKeys(o) { for (const k of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft']) keys[k] = !!o[k]; }
+function __walkStep(dt) {
+  const D = __drive; D.t += dt; const s = D.t / D.T, night = s > .5; if (D.night !== night) { D.night = night; __pm.weather(night ? 'rain' : 'clear'); } sim.clock = night ? 23 * 60 : 13 * 60; if (me.dead) { me.dead = 0; me.hidden = false; D.hits++; }
+  if (D.t >= D.T && !me.inside) { __walkKeys({}); __pm.weather(null); sim.clock = D.clock; D.over = `${(D.done / 10000).toFixed(1)} km walked, in ${D.been.length} buildings (${D.been.join(', ')}), ${D.put} times put back on the way, ${D.hits} times run over`; __walkSaid = D.over; __drive = null; return; }
+  if (me.inside?.I) {   // about the room, another way every second and a half, and out again after a while
+    D.leg = night ? 3 : 1; D.inFor += dt; const w = Math.floor(D.inFor / 1.5) % 4; __walkKeys({ KeyW: w === 0 || w === 1, KeyD: w === 1 || w === 2, KeyS: w === 2 || w === 3, KeyA: w === 3 });
+    if (D.inFor > 20 || s >= 1) { const e = me.inside.I.exits[0]; me.ix = e.x; me.iy = e.y; __walkKeys({}); sendAction({ t: 'e' }); } return;
+  }
+  if (D.inFor > 0) { D.inFor = 0; D.k = D.back; me.x = D.pts[D.k].x; me.y = D.pts[D.k].y; me.z = undefined; me.vx = me.vy = 0; }
+  D.leg = night ? 2 : 0;
+  if (D.into < D.stops.length && s >= D.stops[D.into] - .02) {   // the nearest building there is a way into, another kind each time if there is one near: one looked at in a step, some seconds ahead
+    if (!D.look) { D.look = []; D.go = null; W.buildingsNear(me.x, me.y, 1500, b => { if (!b.deck && !b.turbine && !D.tried.has(b.id)) D.look.push(b); }); D.look.sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)); D.look.length = Math.min(D.look.length, 40); }
+    const b = D.look.shift(); if (b) { try { const d = W.doorsOf(b)[0], I = d && W.interiorFor(b, d); if (I) { D.go ||= [b, d, I]; if (!D.been.includes(I.label)) { D.go = [b, d, I]; D.look.length = 0; } } } catch { } }
+    if (s >= D.stops[D.into]) { const go = D.go; D.look = null; D.into++; if (go) { const p = W.doorPost(go[0], go[1]); D.tried.add(go[0].id); D.been.push(go[2].label); D.back = D.k; me.x = p.x; me.y = p.y; me.z = undefined; me.vx = me.vy = 0; __walkKeys({}); sendAction({ t: 'e' }); D.inFor = .001; return; } }
+  }
+  const p = D.pts[D.k], d = Math.hypot(p.x - me.x, p.y - me.y), was = D.at || me; D.done += Math.hypot(me.x - was.x, me.y - was.y) < 40 ? Math.hypot(me.x - was.x, me.y - was.y) : 0; D.at = { x: me.x, y: me.y }; if (d < 26) { D.k = D.k + 1 < D.pts.length ? D.k + 1 : 1; D.best = 1e9; D.still = 0; return; }
+  if (d < (D.best ?? 1e9) - 2) { D.best = d; D.still = 0; } else D.still += dt; if (D.still > 2.5 || d > 400) { me.x = p.x; me.y = p.y; me.z = undefined; me.vx = me.vy = 0; D.put++; D.still = 0; D.best = 1e9; return; }
+  footLookYaw = angleWrap(footLookYaw + angleWrap(Math.atan2(p.y - me.y, p.x - me.x) - footLookYaw) * (1 - Math.exp(-dt * 6))); __walkKeys({ KeyW: true, ShiftLeft: Math.floor(D.t / 12) % 4 === 3 });   // (a run now and then)
+}
+var __walkSaid = '';
 function __driveStep(dt) {
-  const D = __drive; if (!D) return; if (D.journey) return __journeyStep(dt); D.t += dt; const s = D.len * Math.min(1, D.t / D.T);
+  const D = __drive; if (!D) return; if (D.walk) return __walkStep(dt); if (D.journey) return __journeyStep(dt); D.t += dt; const s = D.len * Math.min(1, D.t / D.T);
   while (D.k < D.pts.length - 2 && D.run[D.k + 1] < s) D.k++;
   const a = D.pts[D.k], b = D.pts[D.k + 1], q = clamp((s - D.run[D.k]) / Math.max(1e-6, D.run[D.k + 1] - D.run[D.k]), 0, 1), v = D.v, far = D.pts[Math.min(D.pts.length - 1, D.k + 3)];
   const x = a.x + (b.x - a.x) * q, y = a.y + (b.y - a.y) * q, want = Math.atan2(far.y - y, far.x - x); if (Math.hypot(far.x - x, far.y - y) > 5) D.a = angleWrap(D.a + angleWrap(want - D.a) * (1 - Math.exp(-dt * 5)));
@@ -536,7 +570,7 @@ function __driveStep(dt) {
   if (D.t >= D.T) { sim.clock = D.clock; __drive = null; }
 }
 globalThis.__game = {
-  tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
+  tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, walkStart: __walkStart, get walkSaid() { return __walkSaid; }, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
   get view() { return { room: [...__roomAt, ISO.fade, cameraMode === 'third' && !me?.inside ? 1 : 0], c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
   get todo() { return __tilesTodo + (__laterQ?.length || 0) + (__signs?.length || 0) + __miss + __coming(activeCamera) + __farLate + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
