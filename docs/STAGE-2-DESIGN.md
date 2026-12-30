@@ -256,3 +256,19 @@ The rain drive at `high`: 59 frames a second (the screen's rate held), the card 
 2. **Memory 4.9 GB, over the limit of 4.** The game's engines and C# hold 1.85 of it (C# 376 MB, 711 before). The other 3.1 are the C library's, Godot's and the driver's, and that part was 2.5 GB the day before. The C library is now told to hand large blocks back at once and to keep four stores of small ones, not up to eight for each core (`Mem.cs`; `PM_MALLOC=0` leaves it out): here, without a picture, 1.9 GB and 2.1 without it. **Whether that is what grew on the owner's machine isn't known.** The report now says what of it is mapped from the card, what the C library has in use, and what it only keeps.
 
 The report also judges by the agreed limits now: steps by 33 ms, and with the screen's rate held only frames that came late.
+
+**After both changes** (the owner's machine, the same drive in the rain at `high`, 2026-12-29 20:52, one run):
+
+| | Before | After | Limit |
+| --- | --- | --- | --- |
+| Frames that came late for the screen | the first at least | **0 of 10,768** | 1 in 100 |
+| Longest frame | 1,697 ms | **22.0** | 33 |
+| 99 game steps in 100 | 25.7 | 26.2 | 33 |
+| Longest step | 59.6, 2 over 50 | **53.1**, 1 over 50 and 1 at 50 | 50 |
+| Memory | 4.9 GB | **3.8** | 4 |
+
+Memory: C# 199 MB (376 before); at the end 185 MB are mapped from the card and the C library has 1.4 GB in use and keeps 0.16. One run each: how much of the gain is the change and how much chance isn't known.
+
+Seven shaders were still made on the way, in frames of 16 to 18 ms, so nobody saw them; which things they belong to isn't known.
+
+**The one limit still missed** is the longest step, by 3 ms: the last part of clearing memory (17 ms) on top of a step that was long already (36). No frame was late for it.
