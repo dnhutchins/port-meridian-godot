@@ -155,4 +155,4 @@ All four on 2026-12-30, as recommended: insides as the browser has them, the sam
 
 **Not checked:** how the cut looks while you walk, and what 20 lamps with shadows cost a graphics card (the city isn't drawn then, so there should be room). The story's own rooms come with stage 6.
 
-**Still missing in rooms:** the line of text that says how to leave (step 5). Until then: walk to the green arrow and press E.
+**Still missing in rooms:** the line of text that says how to leave (step 5). Until then: walk out over the green arrow.
