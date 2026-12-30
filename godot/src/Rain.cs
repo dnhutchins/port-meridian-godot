@@ -44,5 +44,9 @@ public sealed class Rain
         if (on) { fall.SetShaderParameter("cam", cam); fall.SetShaderParameter("wind", new Vector3(windX, 0, windY) * .1f); fall.SetShaderParameter("going", going); fall.SetShaderParameter("air", air); fall.SetShaderParameter("focal_px", focal); fall.SetShaderParameter("cab", cab ? 1 : 0); glass.SetShaderParameter("aspect", aspect); glass.SetShaderParameter("speed", speed); }
         Cover(on && Covers, cam, at, now); bool mirror = Mirrors && (wet > .04f || shore); if (env.SsrEnabled != mirror) { env.SsrEnabled = mirror; env.SsrMaxSteps = 72; env.SsrFadeIn = .12f; env.SsrFadeOut = 2; env.SsrDepthTolerance = .6f; }
     }
+    public void Warm(bool on, Godot.Environment env, bool mirror, Vector3 cam, Vector3 at)
+    {
+        RS.InstanceSetVisible(inst, on || falls); if (!on) return; pane.Visible = true; if (Covers) { Cover(true, cam, at, GameThread.Now); over.RenderTargetUpdateMode = SubViewport.UpdateMode.Once; } env.SsrEnabled = mirror && Mirrors;
+    }
     public void Clear() { RS.FreeRid(inst); RS.FreeRid(multi); }
 }

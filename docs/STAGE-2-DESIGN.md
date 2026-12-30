@@ -236,3 +236,23 @@ What was found and changed:
 **Outside the limits here:** the longest step (50 ms). The longest ones left are the game's memory being cleared (one of 298 ms in 73 minutes) and the jump back to the start of each journey; the rest are single steps of up to 110 ms, most of them in flight.
 
 **Not known:** all of it on the owner's machine: frame times on the way, and the memory with the graphics driver's share. **Not looked at:** the flight and the motorway as pictures; only places on the ground.
+
+### The owner's table and rain drive again (2026-12-29)
+
+RTX 3080 Ti, 3840 by 1600, far. The card's own time in ms a frame, in brackets before the work was cut (at 3840 by 1528):
+
+| | Noon | Night | Rain | Wood |
+| --- | --- | --- | --- | --- |
+| `best` | 8.6 (13.4) | 11.0 (29.9) | 11.6 (19.4) | 10.6 (15.1) |
+| `high` | 7.9 (12.8) | 10.2 (30.1) | 10.3 (19.9) | 9.6 (14.4) |
+| `medium` | 6.1 (9.2) | 8.0 (23.2) | 8.4 (16.2) | 7.8 (10.2) |
+| `low` | 3.1 (3.4) | 3.4 (8.2) | 3.8 (6.4) | 4.1 (4.0) |
+
+**Every level is inside 16.7 ms, everywhere measured.** The levels need no more cutting.
+
+The rain drive at `high`: 59 frames a second (the screen's rate held), the card 9.2 ms in the middle and 15.0 at most; steps 99 in 100 within 25.7 ms (limit 33), the longest 59.6 and 2 over 50 (limit 50). Two things were wrong:
+
+1. **A stop of 1.7 s at the start of the drive,** and two frames of about 0.1 s after it. With empty shader caches the same happens in the cloud, and there it is trees at a level of detail not seen before: Godot has the driver make their shaders in the middle of drawing. Now one of everything is drawn behind the title while the game loads (`Main.Warm`). A drive in the rain, with empty caches, at `low` and at `high`, made 4 shaders on the way before and none now. That the stop on the owner's machine was this is likely, not proven; the report now names the first frame too, and each shader made on the way.
+2. **Memory 4.9 GB, over the limit of 4.** The game's engines and C# hold 1.85 of it (C# 376 MB, 711 before). The other 3.1 are the C library's, Godot's and the driver's, and that part was 2.5 GB the day before. The C library is now told to hand large blocks back at once and to keep four stores of small ones, not up to eight for each core (`Mem.cs`; `PM_MALLOC=0` leaves it out): here, without a picture, 1.9 GB and 2.1 without it. **Whether that is what grew on the owner's machine isn't known.** The report now says what of it is mapped from the card, what the C library has in use, and what it only keeps.
+
+The report also judges by the agreed limits now: steps by 33 ms, and with the screen's rate held only frames that came late.

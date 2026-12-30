@@ -58,7 +58,14 @@ public sealed class Lamps
         }
         Buffer.BlockCopy(rows, 0, rowBytes, 0, rowBytes.Length); Buffer.BlockCopy(cells, 0, cellBytes, 0, cellBytes.Length);
         table.SetData(1024, Most / 256, false, Image.Format.Rgbaf, rowBytes); tableTex.Update(table); grid.SetData(N, N * 2, false, Image.Format.Rgbaf, cellBytes); gridTex.Update(grid);
-        foreach (var m in new[] { haloMulti, beamMulti, streakMulti }) { RS.MultimeshSetBuffer(m, glow); RS.MultimeshSetVisibleInstances(m, g); }
+        foreach (var m in new[] { haloMulti, beamMulti, streakMulti }) { RS.MultimeshSetBuffer(m, glow); RS.MultimeshSetVisibleInstances(m, g); } glows = g;
+    }
+    int glows;
+    /// While the game loads (Main.Warm): one of everything is drawn, by day as well, so that its shaders are made then.
+    public void Warm(bool on, Vector3 at)
+    {
+        foreach (var m in new[] { haloMulti, beamMulti, streakMulti }) RS.MultimeshSetVisibleInstances(m, on ? Math.Max(1, glows) : glows); RS.InstanceSetVisible(beamInst, on || beamOn > 0); RS.InstanceSetVisible(streakInst, on || wetOn > 0);
+        if (on && Shadows > 0) { var l = real[0]; l.Position = at + Vector3.Up * 6; l.Basis = Basis.LookingAt(Vector3.Down, Vector3.Right); l.SpotRange = 20; l.SpotAngle = 60; l.LightEnergy = .01f; l.Visible = true; }
     }
     /// Each frame: where the list stands in the scene, how bright the lamps burn, and which of them are Godot's own.
     public void Show(double sx, double sy, float burn, float air, float wet, Vector3 cam, Vector3 ahead, float focal)

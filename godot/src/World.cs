@@ -152,6 +152,18 @@ public sealed class World
             int shows = (near < trees.NearTo ? 1 : 0) | (near < trees.MidTo && far > .8f * trees.NearTo ? 2 : 0) | (near < trees.FarTo && far > .8f * trees.MidTo ? 4 : 0); if (shows == it.Shows) continue; it.Shows = shows; foreach (var (_, i, l) in it.Wood) RS.InstanceSetVisible(i, (shows >> l & 1) != 0);
         }
     }
+    /// While the game loads (Main.Warm): a tree of each kind at each level of detail, and a far town's shapes, so that their shaders are made then.
+    readonly List<(Rid, Rid)> warm = [];
+    public void Warm(bool on, Vector3 at)
+    {
+        if (!on) { foreach (var (m, i) in warm) { RS.FreeRid(i); RS.FreeRid(m); } warm.Clear(); return; } if (warm.Count > 0) return;
+        void One(Rid mesh, bool custom)
+        {
+            var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, 1, RS.MultimeshTransformFormat.Transform3D, true, custom); RS.MultimeshSetMesh(mm, mesh); var row = new float[custom ? 20 : 16]; row[0] = row[5] = row[10] = .3f; row[3] = at.X; row[7] = at.Y; row[11] = at.Z; RS.MultimeshSetBuffer(mm, row);
+            var i = RS.InstanceCreate2(mm, scenario); RS.InstanceSetLayerMask(i, Rain.NoCover); RS.InstanceSetCustomAabb(i, new Aabb(at - Vector3.One * 9, Vector3.One * 18)); if (custom) RS.InstanceGeometrySetCastShadowsSetting(i, RS.ShadowCastingSetting.Off); warm.Add((mm, i));
+        }
+        foreach (var l in new[] { trees.Near, trees.Mid, trees.Far }) foreach (var m in l) One(m.GetRid(), false); foreach (var s in shapes) One(s, true);
+    }
     readonly Vector4[] hidden = new Vector4[32]; int hiddenN; double hiddenSum;
     /// The props that are down: their standing copies are left out of the props' meshes.
     public void Hide(double[] h, long ox, long oy)
