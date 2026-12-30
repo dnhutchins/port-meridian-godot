@@ -1,0 +1,104 @@
+# Stage 4: Free Roam, released
+
+Written 2026-12-31, against v25.18 of the browser game. Status: **proposed, waiting for the owner's decisions (section 6).** Work starts when agreed; the release at its end waits for stages 2 and 3 to be accepted on the owner's machine.
+
+## 1. In short
+
+- **At the end of this stage Godot becomes the real game.** Until now it was a city to look at and drive in. What is missing is everything round it: title, HUD, map, journal, garage, sound, radio, settings, saves, and a package somebody else can start.
+- **The browser's own code goes on running the screens.** HUD, journal, map and pause run in the Godot version today; they write into stand-ins that throw it away. Godot gets to show what they write.
+- **The same for sound.** All effects are made live from tones and noise, 211 lines. Godot plays the part of the browser's sound machine.
+- **Trains** can be ridden once the departures board is there (moved here from stage 3).
+- **Windows** is the least certain part and comes last, apart from the rest.
+
+## 2. What there is now
+
+The browser's screens, which are the model: title, HUD, map; journal, garage, pause.
+
+![The browser's six screens](pictures/stage-4-browser.jpg)
+
+| | In the Godot version now | How it was found |
+| --- | --- | --- |
+| Title, choosing a city | none: it starts at once, always in the same city; another only with `--seed=` | seen |
+| HUD: place, clock, weather, cash, speed, what E does | worked out every step, not shown | read in the code |
+| Radar | not drawn | read in the code |
+| Map, GPS, pins | shut off in stage 3 (opened unseen, it held the game); Q sets a pin nobody sees | read in the code |
+| Journal, garage, quick page, departures, pause | shut off likewise | read in the code |
+| The game's messages | shown since stage 3 | seen |
+| Marks in the picture: the GPS's ribbon on the road, target marker, workshop signs, speed lines, countdown | missing | read in the code |
+| Sound and radio | **none at all** | read in the code |
+| Saves | **nothing is kept**: they go into memory and end with the game | read in the code |
+| Settings | F5 for quality is kept; view distance follows it; weather only F6 | seen |
+| Package | Linux, a folder of about 0.3 GB unpacked, for testers | built on every push |
+
+**Measured for the design** (cloud machine, in Node):
+
+| | Drawing calls | Time to work them out |
+| --- | --- | --- |
+| The radar, each time | 1,850 | 0.2 ms |
+| The radar where it is new | 16,000 | 12.6 ms |
+| The big map, each time | 24,800 | 2.2 ms |
+| The big map the first time | 26,200 | 55 ms |
+
+So handing the calls over to Godot is cheap, except for the first time in a new place, which has to be spread out.
+
+## 3. What is made
+
+1. **HUD:** the panel with place, clock, weather and cash; the radar; speed, vehicle and radio; the objective line; the GPS bar; messages. The same arrangement as in the browser, without the phone's parts. It grows with the size of the screen, and can be turned off. The lines for testers (F3 and the row of keys) go behind F3.
+2. **Marks in the picture:** the GPS's ribbon on the road, the target marker, workshop signs, speed lines, countdown, and what the aircraft show in first person.
+3. **The map:** drag, zoom, the list of places and their kinds, routes, pins; by mouse and by gamepad.
+4. **Journal:** garage (deliver, buy, respray, wheels), quick page, departures board. **Riding a train** with its camera.
+5. **Title and pause:** play, continue, city seed, a random city, the city of the day, back to the title, quit. Only Free Roam to choose until stage 5.
+6. **Settings:** quality, view distance, full screen, held to the screen's rate or not, volumes (all, effects, radio), mouse speed, weather, how built-up the city is, HUD off. All kept.
+7. **Saves as files,** one for each city as in the browser, written so that a crash leaves the last good one. **Bringing a browser save over:** see question 3.
+8. **Sound:** engines, tyres, crashes, horn, sirens, rain, wind, thunder, rotor, fire, the echo in tunnels. `sfx.js` runs unchanged; Godot does its six kinds of building block (tones, noise, filters, loudness, left and right, echo).
+9. **Radio:** three stations, 18 pieces, crossfades, preset keys.
+10. **The release:** an icon, a version number of its own (`GODOT 0.1`, beside the rules' v25.18), the licences of everything inside, a first start that chooses the quality, a page on how to play.
+
+**Not in it:** The Blackout, Cops & Robbers, the phone and touch, share links (a city's seed is its link).
+
+## 4. Order of work
+
+| Step | Done when |
+| --- | --- |
+| 1. HUD, radar, marks in the picture | beside the browser at six moments: on foot, driving, flying, inside, with a GPS route, at a workshop; **the owner's look** |
+| 2. Map | every place reached, route and pin set by mouse and by gamepad; no step over 50 ms when it opens |
+| 3. Journal, departures, trains | a car bought, painted, delivered; a ride from one station to the next |
+| 4. Title, pause, settings, saves | a game left and gone on with; the game killed in the middle of saving, and the last good save still there; three cities one after another without memory growing |
+| 5. Sound and radio | each sound beside the browser's, by its numbers and **by the owner's ear**; an hour without a gap |
+| 6. The release on Linux | somebody who has never seen it starts it from the package and plays; two hours at a stretch; **the owner accepts it** |
+| 7. Windows | the same on Windows, or a clear answer why not yet |
+
+The HUD comes first because it is always in view, and because the way it is done carries the map and the menus.
+
+Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
+
+## 5. How it is measured
+
+The limits stay. New ones:
+
+| | Limit |
+| --- | --- |
+| HUD and radar | 1 ms of a game step, 1 ms of a frame |
+| Opening the map or a menu | no step over 50 ms, no frame over 33 |
+| Sound | no gap in an hour; heard within 0.1 s of what it belongs to |
+| From start to the title | 5 s; from PLAY to the city 15 s |
+| Memory | 4 GB, **after two hours and three cities** |
+
+**Memory is the tightest once more.** The last drive on the owner's machine took 3.8 GB, before people came in. The walk, the rain drive and the long journey are still wanted (`STAGE-3-DESIGN.md`, step 6). If they are over 4 GB, that comes before step 1.
+
+## 6. For the owner to decide
+
+1. **HUD and menus as the browser has them?** The same arrangement, colours and words, drawn sharply at your screen's size. *Recommended: yes.* It is known to work, and a new design can come later without touching anything else.
+2. **Windows in this stage?** *Recommended: as step 7, after Linux is accepted, and it doesn't hold up the release.* The cure for the half-second pauses (`V8Tasks.cs`) knows only the Linux library, so Windows may stutter until it is done again there. I can build and start it on GitHub's Windows machines, but not see it: somebody with Windows has to play it.
+3. **How do browser saves come over?** The plan wanted an EXPORT button in the browser game, but that repository is only for reading here. *Recommended: a line of text you paste into the browser's console,* which copies your saves into a file the new game reads. The button is nicer if others have saves too; then you would add it there.
+4. **Where does the music come from?** The 18 pieces are CC0 and aren't in the repository; the browser fetches them from OpenGameArt, which this cloud machine may not reach. *Recommended: GitHub fetches them when it builds the release,* and checks that each is what it was, so the package has them and nothing is fetched while you play. The other ways: put them into the repository, or release without a radio.
+5. **What may others do with it?** A release needs a licence, or a line saying there is none. *No recommendation: it is yours.* The game itself starts either way.
+
+## 7. What could go wrong
+
+- **Sound gaps.** The game's thread has steps of 50 ms and more. The sound is therefore made on its own thread, from orders that come with a time; a late step delays a change of tone, but leaves no hole.
+- **The same sound, but not quite.** A browser's filters and tones have exact formulas, which are written down in its standard. Each block is compared with what the browser gives, number by number; only the ear judges the whole.
+- **Text from the browser's code contains HTML,** little and known: keys, bold, small, colour swatches. Anything unknown is shown as plain text and noted by a check.
+- **Another city without starting anew** has never been tried here. The browser does it in place; if memory stays behind, the game's engine is started afresh, as the far towns' is.
+- **Menus that hold the game** without being seen were a fault of stage 3. A check opens and closes every one, by keys and by gamepad.
+- **It is the first version for others.** What only the owner's machine has shown may be wrong elsewhere: other cards, two screens, no card at all. The game says at the start what it can't run on, and its report file can be sent.

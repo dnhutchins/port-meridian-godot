@@ -124,7 +124,7 @@ Sizes are in releases of the size this project usually makes, and are a judgemen
 
 **Stage 3: everything that moves (3 to 4).** All vehicles and bodies, cabins, aircraft with cockpits, people and the walk, traffic, trains, towing, cameras, gamepad. Designed in `STAGE-3-DESIGN.md` (agreed 2026-12-30): vehicles and cockpits are there already; people and insides are what is missing.
 
-**Stage 4: Free Roam, released (3 to 4).** Title, HUD, map and GPS, journal, garage, sound, radio, settings, saves, Windows and Linux builds. The first version for anyone else, and the point where Godot becomes the real one.
+**Stage 4: Free Roam, released (3 to 4).** Title, HUD, map and GPS, journal, garage, sound, radio, settings, saves, Windows and Linux builds. The first version for anyone else, and the point where Godot becomes the real one. Designed in `STAGE-4-DESIGN.md` (proposed 2026-12-31).
 
 **Stage 5: Cops & Robbers (1 to 2).** Police, roadblocks, helicopter, jobs.
 
