@@ -62,6 +62,9 @@ jobs:
       - name: Every vehicle and aircraft goes, a tow, the gamepad
         run: npm run check-vehicles
         working-directory: host
+      - name: The HUD comes over whole
+        run: npm run check-hud
+        working-directory: host
       - name: The built game, played a little without a picture
         run: |
           set -o pipefail

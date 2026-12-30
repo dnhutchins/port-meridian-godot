@@ -408,7 +408,7 @@ function __room(dt) {
   for (const e of I.exits) { const Q = (a, o) => [e.x + e.ny * a + e.nx * o, e.y - e.nx * a + e.ny * o], q = Math.sin(elapsed * 3) * .8 - 8; emitLevel = 220; for (const s of [-5, 5]) isoFlatPoly([Q(s, q - 2), Q(0, q + 3), Q(0, q + 6), Q(s, q + 1)], '#40be78', .5, 1); emitLevel = 0; }
   if (I.till) { const z = 30 + Math.sin(elapsed * 4) * 1.2, x = I.till.x, y = I.till.y - 16, r = 2 * Math.SQRT1_2; emitLevel = 255; fp([{ x: x - r, y: y + r, z }, { x, y, z: z - 3 }, { x: x + r, y: y - r, z }, { x, y, z: z + 3 }], '#ffd24a', 1, 1); emitLevel = 0; }   // the counter where you pay
   __lo = false; __host.looseFrom(null); const S = LL.room; __lights = I.lights.map(l => ({ x: l.x + B.x, y: l.y + B.y, z: IN_H - 2 + __ROOM_Z, reach: l.r * 1.7, fall: l.r * .5, r: ROOM_LIGHT[0] * S.k, g: ROOM_LIGHT[1] * S.k, b: ROOM_LIGHT[2] * S.k, cone: { dx: 0, dy: 0, dz: -1, cos: S.cos } }));
-  activeCamera = cw_; __roomAt = [1, px + B.x, py + B.y, e0.day];
+  gpsTick(); if (++__hudN & 1) { mctx.reset(); drawMinimap(); } __marks.a.length = __marks.words.length = 0; activeCamera = cw_; __roomAt = [1, px + B.x, py + B.y, e0.day];
 }
 var __roomAt = [0, 0, 0, 0];
 function __render(dt) {
@@ -444,9 +444,10 @@ function __render(dt) {
     const last = deferredTrans; deferredTrans = [];
     __lo = true; __host.looseFrom(c); emitLevel = matLevel = toneLevel = 0;
     drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); __turbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawWorldEdge(c, env.night > .3); __signals(c); drawDebris(c); drawPropEffects(); __plumes(c); drawParticles(c); blaze.draw(c); if (!currentVehicle && me.chute) drawChute(localAvatar.x, localAvatar.y, localAvatar.z ?? me.z ?? groundZ(me.x, me.y), me.a);
-    for (const f of last) f();
+    for (const f of last) f(); drawGpsRibbon(c); { const T = objectiveTarget(); if (T && !T.noBeam && Math.hypot(T.x - c.x, T.y - c.y) < DRAW_FAR) beam(T.x, T.y, T.beam, 420); }
     __lo = false; __host.looseFrom(null); emitLevel = matLevel = toneLevel = 0;
   });
+  __timed('hud', () => __hud(c, dt));
   // the standing lights all round: what is behind you is lit when you turn
   __timed('lights', () => { __lights = env.night > .2 ? (gatherLights(c, env.night), LL_LIST) : []; if (env.night > .05) { __all = true; __statics(c); __all = false; } });
 }
@@ -468,6 +469,14 @@ function __people(c) {
   if (cameraMode === 'third' && !currentVehicle && !riding && !me.hidden && !me.inside && !boardingOf(localAvatar, 'out') && inFrustum(localAvatar.x, localAvatar.y, 28)) drawPerson(localAvatar, 2);
 }
 var __lights;
+// ---- lines over the picture, the radar, and the marks that belong to a place in the world (those go over as places: Hud.cs puts them on the picture)
+var __hudN = 0; const __marks = { a: [], words: [] };
+function __hud(c, dt) {
+  gpsTick(); if (++__hudN & 1) { mctx.reset(); drawMinimap(); } if (cameraMode !== 'third') drawFirstPersonOverlay(c); drawSpeedFx(); drawCountdown(dt); const M = __marks; M.a.length = M.words.length = 0; if (cart.labels?.()) return;
+  const put = (x, y, z, kind, k, col, text) => { const v = parseInt(col.slice(1), 16); M.a.push(x, y, z, kind, k, v >> 16, v & 65535); M.words.push(text); };
+  const T = objectiveTarget(); if (T) put(T.x, T.y, terrainHeight(T.x, T.y) + 70, 0, 1, T.color, `${T.label ? T.label + ' · ' : ''}${Math.round(Math.hypot(T.x - c.x, T.y - c.y) * WORLD_TO_METERS)} m`);
+  for (const m of MECHANICS) { const d = Math.hypot(m.cx - c.x, m.cy - c.y); if (d < 700) put(m.cx, m.cy, m.building.base + 48, 1, clamp((700 - d) / 200, 0, 1), '#e9f7ee', '🔧 ' + m.name); }
+}
 // ---- the drive that drives itself (F9): the same roads at the same speeds every time, whatever the machine
 var __drive;
 function __driveStart(seconds) {
@@ -570,6 +579,7 @@ function __driveStep(dt) {
   if (D.t >= D.T) { sim.clock = D.clock; __drive = null; }
 }
 globalThis.__game = {
+  marks: __marks, over: ctx, radar: mctx, get pads() { return padPrompts(); },
   tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, walkStart: __walkStart, get walkSaid() { return __walkSaid; }, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
   get view() { return { room: [...__roomAt, ISO.fade, cameraMode === 'third' && !me?.inside ? 1 : 0], c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },

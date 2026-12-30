@@ -42,8 +42,6 @@ const PATCHES = [
   ['no menus yet', "function pressKey(code, repeat = false, raw = code) {", "if(code==='KeyJ'||code==='KeyN'||code==='Tab'||code==='Escape')return;"],
   ['the same, a station', "openMenu('rail'); else sendAction({ t: 'e' }); break;", "toast('No trains to board yet.'); else sendAction({ t: 'e' }); break;", 1],
   ['no pause yet', /function setPaused\([^)]*\) ?\{/, 'return;'],
-  ['the message line', /function toast\(msg\) \{/, 'globalThis.host.Say?.(padPrompts() ? padText(msg) : msg, 2.8);'],
-  ['big words', /function bigText\([^)]*\) \{/, 'globalThis.host.Say?.(text, seconds + 1);'],
   ['soft smoke of tyres and engines', `    const pts = []; for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2, h = Math.cos(ang) * s, vz = Math.sin(ang) * s; pts.push({ x: p.x + rx * h, y: p.y + ry * h, z: p.z + vz }); }
     worldPolyT(pts, [p.rgb[0], p.rgb[1], p.rgb[2], a], 1, null, 0);`, '    __host.puff(p.x, p.y, p.z, s * 1.25, rx, ry, p.rgb, a);', 1],
   ['no painted pools under the floodlights', 'if(on)for(const M of ap.masts){', 'if(false)for(const M of ap.masts){', 1],   // (they are real lights: __statics)
@@ -101,7 +99,7 @@ const PATCHES = [
   ['an elevator\'s', "    if(night)farLight(C.x,C.y,top+3,3,'#ff2a1c',c,1.2,255);", "    if(night&&!camFree)farLight(C.x,C.y,top+3,3,'#ff2a1c',c,1.2,255);", 1],
   ['the railway\'s piers are buildings, near and far', /function railFarPiers\([^)]*\)\{/, 'return;'],
   // the frame itself
-  ['the frame', 'function render(dt) {', '__render(dt);drawFade(dt);return;']
+  ['the frame', 'function render(dt) {', '__render(dt);{const n=ctx.n;drawFade(dt);ctx.n=n;}return;']
 ];
 // The generator: more places to pause in (it only pauses there; what it makes is the same however it is cut up: host/check-world.mjs)
 const WORLD = [

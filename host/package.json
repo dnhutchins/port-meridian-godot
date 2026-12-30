@@ -2,5 +2,6 @@
   "scripts": { "build": "node build.mjs", "check": "node --stack-size=4000 --max-semi-space-size=64 --no-incremental-marking-task check.mjs", "check-world": "node check-world.mjs", "check-lamps": "node --stack-size=4000 check-lamps.mjs far", "check-wreck": "node --stack-size=4000 --max-semi-space-size=64 check-wreck.mjs",
  "check-people": "node --stack-size=4000 --max-semi-space-size=64 check-people.mjs",
  "check-rooms": "node --stack-size=4000 --max-semi-space-size=64 check-rooms.mjs",
- "check-vehicles": "node --stack-size=4000 --max-semi-space-size=64 check-vehicles.mjs" },
+ "check-vehicles": "node --stack-size=4000 --max-semi-space-size=64 check-vehicles.mjs",
+ "check-hud": "node --stack-size=4000 --max-semi-space-size=64 check-hud.mjs" },
   "devDependencies": { "esbuild": "^0.28.0" } }

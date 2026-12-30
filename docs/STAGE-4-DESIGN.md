@@ -1,6 +1,6 @@
 # Stage 4: Free Roam, released
 
-Written 2026-12-31, against v25.18 of the browser game. Status: **proposed, waiting for the owner's decisions (section 6).** Work starts when agreed; the release at its end waits for stages 2 and 3 to be accepted on the owner's machine.
+Written 2026-12-31, against v25.18 of the browser game. Status: **agreed by the owner on 2026-12-31 with the recommendations; under way.** The licence (question 5) is still open, until step 6. The release at its end waits for stages 2 and 3 to be accepted on the owner's machine.
 
 ## 1. In short
 
@@ -72,6 +72,16 @@ The HUD comes first because it is always in view, and because the way it is done
 
 Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 
+### As built: step 1 (HUD, radar, marks)
+
+- The game's own code still writes the HUD. Its texts go to Godot by the name each has in the page (`page.js`), its 2D drawing as a list of calls (`canvas.js`), played back by `Canvas.cs`. The map's tiles are drawn once each into a picture. Step 2's map will use the same way.
+- The radar is drawn every second step. Marks (the objective, the workshops' names) go over as places in the world, so they stay put between steps.
+- The HUD grows with the window (1280 by 720 is its own size). F1 hides it; the testers' lines are behind F3 now. Type: Inter, with Noto for signs, all under the Open Font Licence (`godot/fonts/LICENSES.txt`).
+- Not there yet: the radio's rows (step 5), and what J, N, Tab and Esc open (steps 2 to 4), though the hints already name them.
+- **Cost** (cloud machine): a step 0.25 ms in the middle. A new map tile, one each 2 km or so, makes a single step 8 to 16 ms longer; it isn't spread out. A frame: 0.01 ms, and 0.2 to 0.9 ms in the frames that draw the radar anew. The graphics card's share hasn't been measured.
+- `check-hud` plays through the moments and reads every text and call. Pictures: `docs/pictures/stage-4-step-1.jpg`. Set beside the browser at two of the six moments (on foot, at a workshop); the other four were only looked at by themselves.
+- Pictures taken in the cloud no longer draw the frames in between, which Godot did whenever something new waited for the card.
+
 ## 5. How it is measured
 
 The limits stay. New ones:
@@ -86,7 +96,9 @@ The limits stay. New ones:
 
 **Memory is the tightest once more.** The last drive on the owner's machine took 3.8 GB, before people came in. The walk, the rain drive and the long journey are still wanted (`STAGE-3-DESIGN.md`, step 6). If they are over 4 GB, that comes before step 1.
 
-## 6. For the owner to decide
+## 6. Decided by the owner
+
+On 2026-12-31, as recommended: HUD and menus as in the browser, Windows last, saves by a line in the browser's console, music fetched by GitHub at the build. The licence is still to be said. The questions as they were put:
 
 1. **HUD and menus as the browser has them?** The same arrangement, colours and words, drawn sharply at your screen's size. *Recommended: yes.* It is known to work, and a new design can come later without touching anything else.
 2. **Windows in this stage?** *Recommended: as step 7, after Linux is accepted, and it doesn't hold up the release.* The cure for the half-second pauses (`V8Tasks.cs`) knows only the Linux library, so Windows may stutter until it is done again there. I can build and start it on GitHub's Windows machines, but not see it: somebody with Windows has to play it.

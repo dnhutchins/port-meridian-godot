@@ -1,9 +1,10 @@
 // One step of the game, called by the host: input in, state out.
-import { fire, hearWorkers, pad, runTimers } from './page.js';
+import { padWords, fire, hearWorkers, pad, runTimers } from './page.js';
+import { tidy } from './canvas.js';
 import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, puff, rigBegin, rigEnd, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer, rigBegin, rigEnd, puff };
-const HIDE = 128, HEAD = 109 + 1 + HIDE + 2 + 6, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
+const HIDE = 128, HEAD = 109 + 1 + HIDE + 2 + 6, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let radarAt = -1, marked = false; let game = null, steps = 0, held = null;
 const API = {
   start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
@@ -46,6 +47,7 @@ const API = {
     const W = __pm.W, R = W.layoutAt(0, 0).RUNWAYS[0], me = game.view.me, x = R.x + R.w * .2, y = R.y + R.h / 2; for (const o of W.vehicles) if (o !== game.view.v && Math.abs(o.y - R.y) < 1500) o.y += 9000;
     const v = W.addVehicle(type, x, y, 0); globalThis.__placed = v; me.x = x; me.y = y - W.TYPES[type].width / 2 - 8; me.z = undefined; me.vx = me.vy = 0; return type;
   },
+  workshop() { const W = __pm.W, m = game.view.me, v = game.view.v, q = [...W.MECHANICS].sort((a, b) => Math.hypot(a.cx - m.x, a.cy - m.y) - Math.hypot(b.cx - m.x, b.cy - m.y))[0]; for (const o of [m, v]) if (o) { o.x = q.cx; o.y = q.cy; o.z = undefined; o.vx = o.vy = o.speed = 0; } return q.name; },
   damage(k) { const v = game.view.v; if (v) v.damage = k; }, fly(alt, speed) { const v = game.view.v; v.alt = alt; v.speed = speed; v.vx = Math.cos(v.a) * speed; v.vy = Math.sin(v.a) * speed; v.throttle = v.thr = .8; },
   // to the nearest door that leads into a kind of inside; and out again by the one you came in by
   door(kind) {
@@ -58,7 +60,7 @@ const API = {
   toRoad() { const W = __pm.W, me = game.view.me, v = game.view.v, q = W.nearestRoadSample(me.x, me.y, 4000); if (!q) return 'no road'; const p = W.sampleRoad(W.roadPaths[q.ri], q.s), n = W.sampleRoad(W.roadPaths[q.ri], q.s + 30); me.x = p.x; me.y = p.y; if (v) { v.x = p.x; v.y = p.y; v.z = undefined; v.a = Math.atan2(n.y - p.y, n.x - p.x); } return 'on ' + W.roadPaths[q.ri].kind; },
   step(dt) {
     const t0 = performance.now(); runTimers(); hearWorkers(1.5); const q = game.view.c || game.view.me; beginStep(q.x, q.y);
-    if (held) place(__pm, ...held); game.driveStep(dt); __pm.step(dt);
+    game.over.reset(); if (held) place(__pm, ...held); game.driveStep(dt); __pm.step(dt);
     const V = game.view, c = V.c, e = V.env, h = head; let i = 0;
     const put = (...a) => { for (const v of a) h[i++] = v; };
     put(++steps, out.ox, out.oy, c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.focal, V.center);                                          // 0..10
@@ -72,6 +74,7 @@ const API = {
     const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
     host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS, loose[0].v, loose[0].n * LOOSE_FLOATS, loose[1].v, loose[1].n * LOOSE_FLOATS, out.people, out.np, out.wear, out.nw);
+    if (host.Draw2D) { tidy(); padWords(game.pads); host.Draw2D(0, game.over.a, game.over.n, game.over.words.join('\n')); if (game.radar.n && game.radar.version !== radarAt) { radarAt = game.radar.version; host.Draw2D(1, game.radar.a, game.radar.n, game.radar.words.join('\n')); } const M = game.marks; if (M.a.length || marked) { marked = M.a.length > 0; host.Marks(new Float64Array(M.a), M.words.join('\n')); } }
   }
 };
 globalThis.__api = API;

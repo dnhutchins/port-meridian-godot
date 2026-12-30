@@ -1,5 +1,6 @@
 // Just enough of a browser for the game to run in a bare V8: elements, storage and a canvas that do nothing, timers and files
 // that the host works. `host` is the C# side (or check.mjs's stand-in for it).
+import { Recorder } from './canvas.js';
 const g = globalThis, bus = new Map();
 export const listen = (t, f) => { if (!bus.has(t)) bus.set(t, []); bus.get(t).push(f); };
 export const fire = (t, e = {}) => { for (const f of bus.get(t) || []) f({ preventDefault() {}, stopPropagation() {}, target: null, ...e }); };
@@ -8,12 +9,12 @@ if (!g.console) g.console = {};
 if (!g.__node) for (const k of ['log', 'info', 'warn', 'error', 'debug']) g.console[k] = (...a) => host.Log(a.map(x => x instanceof Error ? x.stack : String(x)).join(' '));
 
 const nothing = () => {};
-const canvas2d = () => new Proxy({}, {
-  get: (t, k) => k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 })
-    : k === 'createImageData' || k === 'getImageData' ? (...a) => { const w = a.length > 2 ? a[2] : a[0], h = a.length > 2 ? a[3] : a[1]; return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }
-      : /^create/.test(String(k)) ? () => ({ addColorStop: nothing }) : nothing,
-  set: (t, k, v) => { t[k] = v; return true; }
-});
+// what a cartridge's or the game's page writes into its elements goes to Godot's HUD by the element's id: 0 a text, 1 whether it is seen, 2 a width
+const say = (id, how, what) => host.Write?.(id, how, String(what)); let pads = false;
+export function padWords(on) { if (pads === on) return; pads = on; for (const [id, el] of byId) if (el.__html) say(id, 0, words(el.__html)); say('keys', 0, on ? 'Y ENTER / USE · ▲ PHONE · RB PIN\n◀ ▶ RADIO · VIEW CAMERA\nMENU PAUSE AND MAP' : 'E ENTER · J JOURNAL · C TOW\nQ PIN · T CLOCK\nV CAMERA · R RADIO · ESC MENU'); }
+// the little HTML the game's texts have, in Godot's own marks; what isn't known goes
+const words = h => String(h).replace(/\[/g, '[lb]').replace(/<span class="(\w+)only">([\s\S]*?)<\/span>/g, (m, k, t) => k === (pads ? 'pad' : 'kb') ? t : '').replace(/<i class="sw[^"]*" style="background:([^"]+)"><\/i>/g, '[color=$1]■[/color]').replace(/<b>/g, '[color=#f5c56b][b]').replace(/<\/b>/g, '[/b][/color]').replace(/<small>/g, '[font_size=9][color=#94a6b8] ').replace(/<\/small>/g, '[/color][/font_size]')
+  .replace(/<span class="warn">([\s\S]*?)<\/span>/g, '[color=#ff8a6b]$1[/color]').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 function element(id = '', tag = '') {
   const names = new Set(), kids = [], on = {}; let ctx = null;
   const el = {
@@ -23,9 +24,14 @@ function element(id = '', tag = '') {
     addEventListener(t, f) { (on[t] ||= []).push(f); }, appendChild: c => (kids.push(c), c), append: (...c) => { kids.push(...c); }, insertBefore: c => c,
     getAttribute: () => null, hasAttribute: () => false, querySelector: () => element(), querySelectorAll: () => [], contains: () => false, closest: () => null,
     click() { for (const f of on.click || []) f({ preventDefault: nothing, stopPropagation: nothing, target: el }); },
-    getContext: t => t === 'webgl2' ? card : ctx ||= canvas2d(), getBoundingClientRect: () => ({ left: 0, top: 0, width: g.innerWidth, height: g.innerHeight, right: g.innerWidth, bottom: g.innerHeight }), toDataURL: () => ''
+    getContext: t => t === 'webgl2' ? card : ctx ||= new Recorder(el), getBoundingClientRect: () => ({ left: 0, top: 0, width: g.innerWidth, height: g.innerHeight, right: g.innerWidth, bottom: g.innerHeight }), toDataURL: () => ''
   };
   for (const k of ['removeEventListener', 'prepend', 'before', 'after', 'insertAdjacentHTML', 'insertAdjacentElement', 'remove', 'replaceChildren', 'setAttribute', 'removeAttribute', 'focus', 'blur', 'scrollIntoView', 'play', 'pause', 'load']) el[k] = nothing;
+  if (id) {
+    let text = '', html = '', width = ''; const show = () => say(id, 1, names.has('show') || names.has('hidden') === false && !names.has('show') && id !== 'toast' && id !== 'bigText' ? 1 : 0), C = el.classList;
+    Object.defineProperties(el, { textContent: { get: () => text, set(v) { v = String(v); if (v !== text) { text = v; say(id, 0, v); } } }, innerHTML: { get: () => html, set(v) { v = String(v); if (v !== html) { html = el.__html = v; say(id, 0, words(v)); } } }, className: { get: () => [...names].join(' '), set(v) { names.clear(); for (const n of String(v).split(/\s+/)) if (n) names.add(n); show(); } } });
+    Object.defineProperty(el.style, 'width', { get: () => width, set(v) { if (v !== width) { width = v; say(id, 2, v); } } }); for (const k of ['add', 'remove', 'toggle']) { const f = C[k]; C[k] = (...a) => { const r = f(...a); show(); return r; }; }
+  }
   return el;
 }
 const byId = new Map(), $ = id => { if (!byId.has(id)) byId.set(id, element(id)); return byId.get(id); };
