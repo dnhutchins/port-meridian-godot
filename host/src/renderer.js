@@ -3,7 +3,7 @@
 import { DEEP_R, NEAR_R } from '#client/mesh';
 import { VIEW } from '#client/reach';
 import { SHAPE_DATA } from '#client/far-instances';
-export const MESH = { GROUND: 0, BUILDING: 1, PROP: 2, LAYER: 3 };
+export const MESH = { GROUND: 0, BUILDING: 1, PROP: 2, LAYER: 3, ROOM: 4 };
 export const DRAW_FLOATS = 22, MESH_FLOATS = 5, LIGHT_FLOATS = 14, LOOSE_FLOATS = 20, PERSON_FLOATS = 284, STRIDE = 40;
 const grow = (a, n) => { if (n <= a.length) return a; const b = new a.constructor(Math.max(n, a.length * 2)); b.set(a); return b; };
 let ids = 0;
@@ -45,7 +45,7 @@ function looseTri(A, B, C, r, g, b, alpha, bias, emit) {
 
 const bytes = a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
 function send(kind, m) {
-  const id = ++ids, stride = kind === MESH.GROUND || kind === MESH.LAYER ? STRIDE : 56;
+  const id = ++ids, stride = kind === MESH.GROUND || kind >= MESH.LAYER ? STRIDE : 56;
   out.made++; out.held++;
   host.Mesh(id, kind, m.verts.byteLength / stride, m.idx.length, m.opaque, m.idx.BYTES_PER_ELEMENT === 4, m.ox, m.oy, m.verts, bytes(m.idx));
   return id;
@@ -73,11 +73,11 @@ function tri(A, B, C, r, g, b, alpha, t, bias, emit, nightE, mat = 0, d0 = 0, d1
   }
 }
 export function layerBegin(c, ox, oy) { L = { ox, oy, dx: c.x - ox, dy: c.y - oy, dz: c.z }; nv[0] = nv[1] = 0; }
-export function layerEnd() {
+export function layerEnd(kind = MESH.LAYER) {
   const n = nv[0] + nv[1], { ox, oy } = L; L = null; if (!n) return 0;
   const verts = new Uint8Array(n * STRIDE); verts.set(u8[0].subarray(0, nv[0] * STRIDE)); verts.set(u8[1].subarray(0, nv[1] * STRIDE), nv[0] * STRIDE);
   const idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i;
-  return { id: send(MESH.LAYER, { verts, idx, opaque: nv[0], ox, oy }), n };
+  return { id: send(kind, { verts, idx, opaque: nv[0], ox, oy }), n };
 }
 
 const draw = (M, near, a, b, c) => { if (!M) return; out.meshes = grow(out.meshes, out.nm + MESH_FLOATS); const o = out.nm; out.meshes[o] = M.id; out.meshes[o + 1] = near ? 1 : 0; out.meshes[o + 2] = a; out.meshes[o + 3] = b; out.meshes[o + 4] = c; out.nm += MESH_FLOATS; };
@@ -89,7 +89,7 @@ export function createGLBackend(textures) {
   host.Reach(VIEW, DEEP_R, NEAR_R);
   SHAPE_DATA.forEach((S, i) => host.Shape(i, S.verts.length / 8, bytes(S.verts), S.idx.length, bytes(S.idx)));
   const show = (id, n, a, b, c) => { out.meshes = grow(out.meshes, out.nm + MESH_FLOATS); out.meshes.set([id, n, a, b, c], out.nm); out.nm += MESH_FLOATS; };
-  let group = null, who = 0, fade = 1; const worn = new Map(); const prims = new Map();
+  let group = null, who = 0, fade = 1, shift = [0, 0, 0]; const worn = new Map(); const prims = new Map();
   const R = {
     canvas: { width: 1, height: 1, addEventListener() {} }, renderer: 'Godot', shadowsOK: false, shadowInfo: {}, triangles: 0, postInfo: 'Godot',
     meshes: { drawn: 0, n: 0, bytes: 0 }, instances: { blocks: 0, drawn: 0, bytes: 0 }, treeInfo: { trees: 0, drawn: 0, bytes: 0 }, modelInfo: { drawn: 0, n: 0, bytes: 0 }, personInfo: { drawn: 0, n: 0, bytes: 0 }, propInfo: {},
@@ -124,10 +124,10 @@ export function createGLBackend(textures) {
     personCreate(m) { const id = ++ids; host.Person(id, m.verts.byteLength / 28, m.idx.length, m.idx.BYTES_PER_ELEMENT === 4, new Uint8Array(m.verts), bytes(m.idx)); return { id }; },
     person(M, parts, o, bones, pal, key = 0) {
       const P = out.people = grow(out.people, out.np + PERSON_FLOATS), i = out.np, row = i / PERSON_FLOATS; out.np += PERSON_FLOATS;
-      P[i] = key; P[i + 1] = o[0] - out.ox; P[i + 2] = o[1] - out.oy; P[i + 3] = o[2]; P[i + 4] = fade; P.set(bones, i + 5); P.set(pal, i + 257);
+      P[i] = key; P[i + 1] = o[0] + shift[0] - out.ox; P[i + 2] = o[1] + shift[1] - out.oy; P[i + 3] = o[2] + shift[2]; P[i + 4] = fade; P.set(bones, i + 5); P.set(pal, i + 257);
       for (let k = 0; k < parts.length; k += 2) { const id = M.id * 1048576 + parts[k]; let p = worn.get(id); if (!p) { worn.set(id, p = worn.size + 1); host.PersonPart(p, M.id, parts[k], parts[k + 1]); } out.wear = grow(out.wear, out.nw + 2); out.wear[out.nw++] = row; out.wear[out.nw++] = p; }
     },
-    personFade(k) { fade = k; },
+    personFade(k) { fade = k; }, personShift(x, y, z) { shift = [x, y, z]; },
     tri
   };
   return new Proxy(R, { get: (t, k) => k in t ? t[k] : (t[k] = () => {}) });

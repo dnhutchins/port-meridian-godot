@@ -3,7 +3,7 @@ import { fire, hearWorkers, pad, runTimers } from './page.js';
 import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, puff, rigBegin, rigEnd, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer, rigBegin, rigEnd, puff };
-const HIDE = 128, HEAD = 109 + 1 + HIDE + 2, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
+const HIDE = 128, HEAD = 109 + 1 + HIDE + 2 + 5, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
 const API = {
   start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
@@ -41,6 +41,13 @@ const API = {
     const W = __pm.W, R = 60000, S = W.settlementsNear({ x: x - R, y: y - R, w: 2 * R, h: 2 * R }, 0).sort((a, b) => Math.hypot(a.cx - x, a.cy - y) - Math.hypot(b.cx - x, b.cy - y))[0], me = game.view.me, v = game.view.v;
     const [X, Y] = S ? [S.cx, S.cy] : [x, y]; me.x = X; me.y = Y; me.z = undefined; if (v) { v.x = X; v.y = Y; v.z = undefined; v.speed = v.vx = v.vy = 0; } return `${S?.name} at ${Math.round(X)}, ${Math.round(Y)}`;
   },
+  // to the nearest door that leads into a kind of inside; and out again by the one you came in by
+  door(kind) {
+    const W = __pm.W, me = game.view.me, L = W.buildings.filter(b => !b.deck && !b.turbine).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)); let n = 0;
+    for (const b of L) { let d, I; try { d = W.doorsOf(b)[0]; I = d && W.interiorFor(b, d); } catch { continue; } if (!I) continue; if (I.kind !== kind) { if (++n > 6000) break; continue; } const p = W.doorPost(b, d); me.x = p.x; me.y = p.y; me.z = undefined; me.vx = me.vy = 0; return `${I.label} at ${Math.round(p.x)}, ${Math.round(p.y)}, ${I.items.length} things`; }
+    return 'none';
+  },
+  leave() { const m = game.view.me, I = m.inside?.I; if (!I) return 'not inside'; m.ix = I.exits[0].x; m.iy = I.exits[0].y; fire('keydown', { code: 'KeyE', key: 'KeyE' }); fire('keyup', { code: 'KeyE', key: 'KeyE' }); return 'leaving'; },
   // onto the nearest road, along it
   toRoad() { const W = __pm.W, me = game.view.me, v = game.view.v, q = W.nearestRoadSample(me.x, me.y, 4000); if (!q) return 'no road'; const p = W.sampleRoad(W.roadPaths[q.ri], q.s), n = W.sampleRoad(W.roadPaths[q.ri], q.s + 30); me.x = p.x; me.y = p.y; if (v) { v.x = p.x; v.y = p.y; v.z = undefined; v.a = Math.atan2(n.y - p.y, n.x - p.x); } return 'on ' + W.roadPaths[q.ri].kind; },
   step(dt) {
@@ -54,7 +61,7 @@ const API = {
     put(game.part.ground, game.part.props, game.part.buildings, game.part.trees + (game.part.grass || 0), game.part.layers, game.part.vehicles + game.part.people, game.part.lights, performance.now() - t0);   // 35..42
     put(out.hide.length ? out.hide[0] : 1e12, out.hide.length ? out.hide[1] : 1e12);                                                  // 43, 44
     put(...e.light, V.sun.amb, V.sun.dif); put(game.perf.stream, game.perf.sim, V.farReach, game.part.far);                                                                                             // 45..49, 50 51 ms of making the world and of the rules, 52 how far the far layer goes, 53 ms of it
-    put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy, V.shore, V.hills, ...V.glows); { const l = out.phide, n = Math.min(HIDE, l.length); h[i] = n / 2; for (let k = 0; k < n; k++) h[i + 1 + k] = l[k]; i += 1 + HIDE; put(game.drive?.journey ? game.drive.leg : -1, game.drive?.journey ? game.drive.done / 1e4 : 0); }                                              // 54..64 the weather, whether you look out of a cabin, whether water is near, 65 the hills on the horizon, 66..108 the towns' glow (frame.js, __glows), 109 how many props are hidden in their meshes, then the middle of each, 238 the leg of a journey, 239 its km
+    put(V.wx.cloud, V.wx.rain * (1 - V.dry), V.wx.fog, V.wx.storm, e.wet ?? 0, V.flash, e.sunVis ?? 1, V.cab ? 1 : 0, V.wind.vx, V.wind.vy, V.shore, V.hills, ...V.glows); { const l = out.phide, n = Math.min(HIDE, l.length); h[i] = n / 2; for (let k = 0; k < n; k++) h[i + 1 + k] = l[k]; i += 1 + HIDE; put(game.drive?.journey ? game.drive.leg : -1, game.drive?.journey ? game.drive.done / 1e4 : 0, ...V.room); }                                              // 54..64 the weather, whether you look out of a cabin, whether water is near, 65 the hills on the horizon, 66..108 the towns' glow (frame.js, __glows), 109 how many props are hidden in their meshes, then the middle of each, 238 the leg of a journey, 239 its km
     let n = 0; const near = V.lights.length > MOST ? V.lights.slice().sort((a, b) => (a.x - c.x) ** 2 + (a.y - c.y) ** 2 - (b.x - c.x) ** 2 - (b.y - c.y) ** 2) : V.lights;
     const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }

@@ -66,6 +66,8 @@ public static class MeshData
         var a = new GArray(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = P; a[(int)Mesh.ArrayType.Normal] = O; a[(int)Mesh.ArrayType.Color] = C; a[(int)Mesh.ArrayType.TexUV] = U; a[(int)Mesh.ArrayType.Index] = I; return a;
     }
 
+    /// One triangle without any size, in the world's format: to have a shader made before it is wanted.
+    public static GArray Point() { var a = new GArray(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = new Vector3[3]; a[(int)Mesh.ArrayType.Normal] = new[] { Vector3.Up, Vector3.Up, Vector3.Up }; a[(int)Mesh.ArrayType.Color] = new Color[3]; a[(int)Mesh.ArrayType.TexUV] = new Vector2[3]; a[(int)Mesh.ArrayType.Custom0] = new byte[12]; a[(int)Mesh.ArrayType.Custom1] = new byte[12]; a[(int)Mesh.ArrayType.Custom2] = new float[12]; a[(int)Mesh.ArrayType.Custom3] = new byte[12]; a[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2 }; return a; }
     /// A part of a person (a garment, a head): as it stands in the file, in the game's own axes and tenths of a metre, with its bones; the shader bends it.
     public const long PersonFormat = (long)(RenderingServer.ArrayFormat.FormatVertex | RenderingServer.ArrayFormat.FormatNormal | RenderingServer.ArrayFormat.FormatColor | RenderingServer.ArrayFormat.FormatIndex | RenderingServer.ArrayFormat.FormatCustom0 | RenderingServer.ArrayFormat.FormatCustom1 | RenderingServer.ArrayFormat.FormatCustom2)
         | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 13 | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 16 | (long)RenderingServer.ArrayCustomFormat.Rgba8Unorm << 19;

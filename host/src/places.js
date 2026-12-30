@@ -35,7 +35,12 @@ export const PLACES = [
   ['31-clothes', -1700, -1250, 13, 1.5, -.05, { folk: 'clothes' }],
   ['32-faces', -1700, -1250, 16, 1.5, 0, { folk: 'faces' }],
   ['33-crowd', -1700, -1250, 17, 1.5, -.02, { folk: 'crowd' }],
-  ['34-wheel', 5806, 5660, 17, -1.27, -.14, { wheel: true }]
+  ['34-wheel', 5806, 5660, 17, -1.27, -.14, { wheel: true }],
+  // rooms: through the door at x, y, a few steps in
+  ['35-house', 5853, 4317, 17, 0, 0, { room: true }],
+  ['36-office', 6907, 2471, 17, 0, 0, { room: true }],
+  ['37-store', 7613, 3936, 17, 0, 0, { room: true }],
+  ['38-warehouse', 8199, 4334, 17, 0, 0, { room: true }]
 ];
 // The last two are in the Blackout's look (compare.mjs neon; the game with --look=neon).
 export const HOURS = [['noon', 780, 'clear'], ['dusk', 1060, 'clear'], ['night', 1380, 'clear'], ['rain', 1380, 'rain'], ['neon', 1380, 'clear'], ['neonrain', 1380, 'rain']];
@@ -58,6 +63,8 @@ export function place(pm, i, j) {
   const [, x, y, h, yaw, pitch, more] = PLACES[i], [, minutes, wx] = HOURS[j]; pm.weather(wx); pm.sim.clock = minutes; pm.cam(x, y, pm.W.terrainHeight(x, y) + h, yaw, pitch);
   Object.assign(pm.me, { x: x - 60 * Math.cos(yaw), y: y - 60 * Math.sin(yaw), a: yaw, z: undefined, vx: 0, vy: 0 });   // the rain falls round the player, who stands behind the camera
   if (more?.t) pm.sim.elapsed = more.t; if (more?.wreck || pm.wrecked) wreck(pm, x, y, more?.wreck || 0);
+  if (more?.room) { const W = pm.W, m = pm.me; if (m.inside?.at !== x) { const q = W.doorAtPoint(x, y, 30), I = q && W.interiorFor(q.b, q.door); if (I) { const e = I.exits[0].spawn; m.inside = { id: q.b.id, key: I.key, b: q.b, I, at: x }; m.ix = e.x + Math.cos(e.a) * 45; m.iy = e.y + Math.sin(e.a) * 45; m.ia = e.a + .6; m.ivx = m.ivy = 0; } } Object.assign(m, { x, y }); }
+  else if (pm.me.inside?.at) pm.me.inside = null;
   folk(pm, x, y, yaw, more?.folk); if (more?.wheel) { const v = pm.W.vehicles.filter(v => v.dormant && v.type !== 'plane').sort((a, b) => Math.hypot(a.x - x - 60 * Math.cos(yaw), a.y - y - 60 * Math.sin(yaw)) - Math.hypot(b.x - x - 60 * Math.cos(yaw), b.y - y - 60 * Math.sin(yaw)))[0]; if (v) v.occupied = v.moved = true, v.dormant && (v.dormant = false, v.wheeled = true); }
   for (const v of pm.W.vehicles) if (!v.dormant && !v.wheeled && Math.hypot(v.x - x, v.y - y) < 6000) v.x += 20000;
   for (const p of pm.W.peds) if (Math.hypot(p.x - x, p.y - y) < 6000) p.x += 20000;

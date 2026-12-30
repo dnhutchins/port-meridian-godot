@@ -37,6 +37,7 @@ const PATCHES = [
   ['far ground: what lies there first', 'const M=farBlockMesh(`t${k}:${bx}:${by}`,x,y,', 'const M=!__farReady(`t${k}:${bx}:${by}`,x,y,BS)?undefined:farBlockMesh(`t${k}:${bx}:${by}`,x,y,', 1],
   ['what has a mesh coming is waited for', 'const propKept=it=>!!it._pc&&it._pc.on===frameNo;', 'const propKept=it=>!!it._pc;', 1],
   ['more down than can be hidden: they stay', 'else h[3].on=-1;}', ';}', 1],
+  ['one level of detail gives way to the next', 'if(q.gpu&&d2>q.from**2&&(lod<2||q.from<360*VIEW))M=q;', 'if(q.gpu&&d2*__levelK>q.from**2&&(lod<2||q.from<360*VIEW))M=q;', 1],
   ['whose bones they are', 'GLR.person(M.gpu,parts,[p.x,p.y,base],BONEBUF,PAL);', 'GLR.person(M.gpu,parts,[p.x,p.y,base],BONEBUF,PAL,p.player?-1:p.ri|0);', 1],   // (between two steps each person's are blended: World.cs, People)
   // a chunk that isn't ready is waited for, not drawn by hand
   ['no building by hand', /function drawBuildingAt\([^)]*\) ?\{/, 'return;'],
@@ -91,7 +92,7 @@ const PATCHES = [
   ['an elevator\'s', "    if(night)farLight(C.x,C.y,top+3,3,'#ff2a1c',c,1.2,255);", "    if(night&&!camFree)farLight(C.x,C.y,top+3,3,'#ff2a1c',c,1.2,255);", 1],
   ['the railway\'s piers are buildings, near and far', /function railFarPiers\([^)]*\)\{/, 'return;'],
   // the frame itself
-  ['the frame', 'function render(dt) {', 'return __render(dt);']
+  ['the frame', 'function render(dt) {', '__render(dt);drawFade(dt);return;']
 ];
 // The generator: more places to pause in (it only pauses there; what it makes is the same however it is cut up: host/check-world.mjs)
 const WORLD = [

@@ -108,7 +108,7 @@ public partial class Main : Node3D
     static double Mix(double a, double b, double t) => a + (b - a) * t;
     void Camera(Step a, Step b, float t)
     {
-        var A = a.H; var B = b.H; if (Math.Abs(A[3] - B[3]) + Math.Abs(A[4] - B[4]) > 400) A = B;
+        var A = a.H; var B = b.H; if (Math.Abs(A[3] - B[3]) + Math.Abs(A[4] - B[4]) > 400 || A[240] != B[240]) A = B;
         double x = Mix(A[3], B[3], t), y = Mix(A[4], B[4], t), z = Mix(A[5], B[5], t), yaw = A[6] + Math.IEEERemainder(B[6] - A[6], Math.Tau) * t, pitch = Mix(A[7], B[7], t), roll = Mix(A[8], B[8], t), focal = Mix(A[9], B[9], t);
         var f = new Vector3((float)(Math.Cos(yaw) * Math.Cos(pitch)), (float)Math.Sin(pitch), (float)(Math.Sin(yaw) * Math.Cos(pitch))); var r = new Vector3((float)-Math.Sin(yaw), 0, (float)Math.Cos(yaw)); var u = r.Cross(f); if (roll != 0) { r = r.Rotated(f, (float)roll); u = u.Rotated(f, (float)roll); }
         var p = new Vector3((float)((x - b.Ox) * .1), (float)(z * .1), (float)((y - b.Oy) * .1)); cam.Transform = new Transform3D(new Basis(r, u, -f), p);
@@ -122,9 +122,27 @@ public partial class Main : Node3D
     void Bounced(string how) { bounced = how; env.SsilEnabled = how == "screen"; env.SsilRadius = 9; env.SsilIntensity = 1.4f; env.SdfgiEnabled = how == "field"; env.SdfgiCascades = 6; env.SdfgiMinCellSize = .4f; env.SdfgiUseOcclusion = true; env.SdfgiEnergy = 1.25f; env.SdfgiReadSkyLight = true; given = how == "field" ? .25f : how == "screen" ? .8f : 1; }
     bool byMoon;   // whose shadows they are
     double skyAt = -1; Vector3 lastHor; float lastFlash; readonly Vector4[] glowAt = new Vector4[6]; readonly Vector3[] glowC = new Vector3[6];
+    // ---- in a room: no sun, no sky, no rain; the light its lamps throw, and a little that comes from everywhere
+    bool indoors; ColorRect dark;
+    void Room(double[] h, double ox, double oy)
+    {
+        bool on = h[240] > .5; world.Room(on, (float)((h[241] - ox) * .1), (float)((h[242] - oy) * .1));
+        if (on != indoors)
+        {
+            indoors = on; env.BackgroundMode = on ? Godot.Environment.BGMode.Color : Godot.Environment.BGMode.Sky; env.BackgroundColor = new Color(.012f, .014f, .017f); env.AmbientLightSource = on ? Godot.Environment.AmbientSource.Color : Godot.Environment.AmbientSource.Sky; env.ReflectedLightSource = on ? Godot.Environment.ReflectionSource.Disabled : Godot.Environment.ReflectionSource.Sky; env.FogEnabled = !on; skyAt = -1;
+            for (int i = 0; i < 20; i++) spots[i].ShadowEnabled = on;
+        }
+        if (dark == null) { dark = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore }; dark.SetAnchorsPreset(Control.LayoutPreset.FullRect); title.GetParent().AddChild(dark); title.GetParent().MoveChild(dark, 0); }
+        float fade = (float)Math.Min(1, h[244] * 1.4); dark.Color = new Color(0, 0, 0, fade); dark.Visible = fade > .002f;
+    }
+    void Lit(Step b, double day)
+    {
+        sun.Visible = false; env.TonemapExposure = .8f; env.AmbientLightColor = new Color(1, .96f, .9f); env.AmbientLightEnergy = .24f + .16f * (float)day; env.AmbientLightSkyContribution = 0;
+        foreach (var n in new[] { "pm_bounce", "pm_city" }) RenderingServer.GlobalShaderParameterSet(n, Vector3.Zero); RenderingServer.GlobalShaderParameterSet("pm_low", 0f); RenderingServer.GlobalShaderParameterSet("pm_room", new Vector4(.1f, .1f, .1f, 0));
+    }
     void Light(Step b, Step a, float t)
     {
-        var h = b.H; var s = new Vector3((float)h[11], (float)h[13], (float)h[12]).Normalized(); float night = (float)h[15], day = (float)h[14], dusk = (float)h[16], clear = (float)h[60], cloud = (float)h[54], storm = (float)h[57], flash = (float)h[59];
+        var h = b.H; Room(h, b.Ox, b.Oy); var s = new Vector3((float)h[11], (float)h[13], (float)h[12]).Normalized(); float night = (float)h[15], day = (float)h[14], dusk = (float)h[16], clear = (float)h[60], cloud = (float)h[54], storm = (float)h[57], flash = (float)h[59];
         Vector3 C(int i) { double k = Math.Max(h[17], Math.Max(h[18], Math.Max(h[19], Math.Max(h[20], Math.Max(h[21], h[22]))))) > 1.5 ? 1 / 255.0 : 1; return new((float)(h[i] * k), (float)(h[i + 1] * k), (float)(h[i + 2] * k)); }
         // the sun's own colour: what is left of it after the air it comes through, more of it the lower it stands
         float air = 1 / (Math.Max(s.Y, 0) + .06f), sunUp = Mathf.SmoothStep(-.02f, .05f, s.Y); var hor = C(17); var top = C(20);
@@ -142,9 +160,10 @@ public partial class Main : Node3D
         {
             skyAt = now; lastHor = hor; lastFlash = flash; for (int i = 0; i < 6; i++) { int o = 67 + i * 7; glowAt[i] = new Vector4((float)h[o], (float)h[o + 1], (float)h[o + 2], (float)h[o + 3]); glowC[i] = new Vector3((float)h[o + 4], (float)h[o + 5], (float)h[o + 6]); } sky.SetShaderParameter("glow_at", glowAt); sky.SetShaderParameter("glow_c", glowC); sky.SetShaderParameter("hills", h[65]); void P(string n, Variant v) => sky.SetShaderParameter(n, v); P("hor", hor); P("top", top); P("sun_dir", s); P("sun_col", sunCol); P("town", (game.Neon ? hue * .022f : new Vector3(.034f, .027f, .021f)) * night * (1 + .8f * cloud) * (float)h[66]); P("stars", night); P("day", day); P("dusk", dusk * clear); P("cloud", cloud); P("dark", storm); P("bright", bright); P("flash", flash); P("t", game.FixedStep > 0 ? 40f : (float)(now % 36000));
         }
+        if (indoors) Lit(b, h[243]);
         if (game.Statics is { } st) { game.Statics = null; lamps.Take(st.x, st.y, st.a, st.n, st.walls); }
-        lamps.Show(b.Ox, b.Oy, night * Mathf.SmoothStep(.12f, .4f, night), Math.Clamp((float)h[56] * .9f + (float)h[55] * .55f, 0, 1), (float)h[58], cam.Position, -cam.Basis.Z, (float)(h[9] * Size.Y));
-        rain.Show(env, (float)h[58], (float)h[55], (float)h[62], (float)h[63], cam.Position, cam.Position + new Vector3((float)(b.Ox * .1), 0, (float)(b.Oy * .1)), (float)(h[9] * Size.Y), (float)Size.X / Size.Y, h[61] > .5, (float)Math.Max(0, h[28]) * .1f, (shine * .9f + new Vector3(.02f, .02f, .02f)) * (.5f + .5f * day), game.FixedStep > 0, h[64] > .5);
+        lamps.Show(b.Ox, b.Oy, indoors ? 0 : night * Mathf.SmoothStep(.12f, .4f, night), Math.Clamp((float)h[56] * .9f + (float)h[55] * .55f, 0, 1), (float)h[58], cam.Position, -cam.Basis.Z, (float)(h[9] * Size.Y));
+        rain.Show(env, indoors ? 0 : (float)h[58], indoors ? 0 : (float)h[55], (float)h[62], (float)h[63], cam.Position, cam.Position + new Vector3((float)(b.Ox * .1), 0, (float)(b.Oy * .1)), (float)(h[9] * Size.Y), (float)Size.X / Size.Y, !indoors && h[61] > .5, (float)Math.Max(0, h[28]) * .1f, (shine * .9f + new Vector3(.02f, .02f, .02f)) * (.5f + .5f * day), game.FixedStep > 0, !indoors && h[64] > .5);
         int ns = 0, no = 0; const int L = GameThread.LightFloats; float sx = (float)(a.Ox - b.Ox), sy = (float)(a.Oy - b.Oy);
         for (int i = 0; i < b.Nl; i += L)
         {
@@ -303,6 +322,16 @@ public partial class Main : Node3D
             Clock(1140); Cam(""); await Settle(60); game.Asks.Enqueue(a => a.roll()); await Steps(50); await Shot("roll-1"); Tap("KeyV"); await Steps(5); await Shot("roll-2"); Tap("KeyV"); await Steps(5); Tap("KeyE"); await Steps(20); game.Asks.Enqueue(a => a.rolled(true)); await Till(3.2); await Shot("roll-3"); await Till(99); await Steps(5); await Shot("roll-4"); await Steps(40); await Shot("roll-5"); await Steps(400); await Shot("roll-6");
         }
         if (Part("world")) { Clock(840); foreach (var k in new[] { "homes", "factory", "deck", "church", "station", "tunnel", "stack", "airport", "lake" }) { game.Asks.Enqueue(a => GD.Print($"{k}: {a.cam(k)}")); await Settle(150); await Shot("world-" + k); } }
+        if (opt.GetValueOrDefault("part", "") == "rooms")
+        {   // one of each kind of inside: in at its door, a few steps, out again
+            Clock(840); Cam(""); await Settle(60); if (steps[^1].H[28] >= 0) { Tap("KeyE"); await Settle(90); }
+            foreach (var kind in opt.GetValueOrDefault("kinds", "house,office,store,warehouse,diner,church").Split(','))
+            {
+                string said = null; game.Asks.Enqueue(a => said = (string)a.door(kind)); await Settle(120); await Steps(4); Tap("KeyE"); await Settle(60); game.Asks.Enqueue(a => a.key("KeyW", true)); await Steps(45); game.Asks.Enqueue(a => a.key("KeyW", false)); await Settle(30); GD.Print($"{kind}: {said}, inside {steps[^1].H[240]}"); await Shot("room-" + kind);
+                if (opt.ContainsKey("night")) { Clock(1320); await Settle(30); await Shot("room-" + kind + "-night"); Clock(840); }
+                game.Asks.Enqueue(a => GD.Print("  " + (string)a.leave())); await Settle(30); GD.Print($"  out: inside {steps[^1].H[240]}");
+            }
+        }
         if (opt.GetValueOrDefault("part", "") == "you")
         {   // on foot: standing, walking, running; into the car, at the wheel, out again
             async System.Threading.Tasks.Task Hold(string c, int n, string name) { game.Asks.Enqueue(a => a.key(c, true)); await Steps(n); await Shot(name); game.Asks.Enqueue(a => a.key(c, false)); }

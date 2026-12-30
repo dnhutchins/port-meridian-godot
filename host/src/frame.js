@@ -357,7 +357,61 @@ function __trees(c) {
   const until = performance.now() + TREE_MS; for (const T of todo) if (!treePack(T, until) || performance.now() >= until) break; else treeTodo--;
 }
 const __part = {}, __timed = (k, f) => { const t = performance.now(); f(); __part[k] = performance.now() - t; };
-function __render() {
+// ---- insides: the room is recorded once, whole, and stands far over its house, so that nothing of the town has to go for it. What would hide you is
+// cut away in the shader (world.gdshaderinc, ROOM), which knows where you are: 1 what stands and hangs, 2 tall furniture, which only grows thin.
+const __ROOM_Z = 30000; let __in = null;
+function __roomMesh(I, which, c, B) {
+  const G = (x, y, w, h, z0, z1, col, top = null) => inBox(x, y, w, h, z0, z1, col, top); __host.layerBegin({ x: c.x + B.x, y: c.y + B.y, z: c.z + __ROOM_Z }, B.x, B.y); GLR.setLayer(0); camFree = true;
+  try {
+    if (which === 0) {
+      const FT = FLOOR_TEX(); for (const R of I.rooms) { const [tx, d] = FT[R.pattern] || [null, 1]; worldPolyT([{ x: R.x, y: R.y, z: 0 }, { x: R.x + R.w, y: R.y, z: 0 }, { x: R.x + R.w, y: R.y + R.h, z: 0 }, { x: R.x, y: R.y + R.h, z: 0 }], R.floor, shadeN(0, 0, 1), tx, 0, d, d); }
+      for (const e of I.exits) { const Q = (a, o) => [e.x + e.ny * a + e.nx * o, e.y - e.nx * a + e.ny * o]; isoFlatPoly([Q(-14, 2), Q(14, 2), Q(14, 16), Q(-14, 16)], '#8d908b', 0, 0); }
+      for (const it of I.items) if (it.flat) isoFlatPoly([[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]], it.c, .3, 0);
+      for (const w of I.walls) { const low = w.side === 'front' || w.side === 'right'; G(w.x, w.y, w.w, w.h, 0, 4.5, I.wallCol, '#55585c'); if (low) G(w.x - .45, w.y - .45, w.w + .9, w.h + .9, 0, 2.2, shade(I.wallCol, .7)); }
+    }
+    if (which === 1) {
+      for (const w of I.walls) if (w.side !== 'front' && w.side !== 'right') { G(w.x, w.y, w.w, w.h, 0, IN_H, I.wallCol, '#2b2e32'); G(w.x - .45, w.y - .45, w.w + .9, w.h + .9, 0, 2.2, shade(I.wallCol, .7)); }
+      const day = environment().day, sky = rgbStr(mix3([22, 30, 52], [150, 196, 222], day)), fr = '#e8e6e0';
+      for (const w of I.windows) {
+        const back = w.side === 'back', f = IN.T / 2 + .05, len = w.a1 - w.a0, bar = (a0, a1, d, z0, z1) => back ? G(a0, f - .2, a1 - a0, d, z0, z1, fr) : G(f - .2, a0, d, a1 - a0, z0, z1, fr); emitLevel = Math.round(80 + 140 * day);
+        fp(back ? [{ x: w.a0, y: f, z: 9 }, { x: w.a1, y: f, z: 9 }, { x: w.a1, y: f, z: 23 }, { x: w.a0, y: f, z: 23 }] : [{ x: f, y: w.a0, z: 9 }, { x: f, y: w.a1, z: 9 }, { x: f, y: w.a1, z: 23 }, { x: f, y: w.a0, z: 23 }], sky, 1, 0); emitLevel = 0;
+        bar(w.a0 - 1, w.a1 + 1, 2.2, 7.8, 9); bar(w.a0 - 1, w.a1 + 1, 1, 23, 24.2); bar(w.a0 - 1, w.a0, 1, 9, 23); bar(w.a1, w.a1 + 1, 1, 9, 23); bar(w.a0 + len / 2 - .4, w.a0 + len / 2 + .4, .9, 9, 23); bar(w.a0, w.a1, .9, 15.6, 16.3);
+      }
+      for (const d of I.doors || []) {
+        const h = d.w / 2, jc = '#d8d4c8', L = d.w - 3, hx = d.vert ? d.x + d.swing * 2.4 : d.x + d.hinge * (h - 1.2), hy = d.vert ? d.y + d.hinge * (h - 1.2) : d.y + d.swing * 2.4;
+        if (d.vert) { for (const s of [-1, 1]) G(d.x - 2.6, d.y + s * h - (s > 0 ? 1.2 : 0), 5.2, 1.2, 0, 23.5, jc); G(d.x - 2.6, d.y - h, 5.2, d.w, 22.3, IN_H, I.wallCol); G(d.swing > 0 ? hx : hx - L, hy - .5, L, 1, .3, 21, '#a07a50'); }
+        else { for (const s of [-1, 1]) G(d.x + s * h - (s > 0 ? 1.2 : 0), d.y - 2.6, 1.2, 5.2, 0, 23.5, jc); G(d.x - h, d.y - 2.6, d.w, 5.2, 22.3, IN_H, I.wallCol); G(hx - .5, d.swing > 0 ? hy : hy - L, 1, L, .3, 21, '#a07a50'); }
+      }
+    }
+    for (const it of I.items) {
+      if (it.flat || which !== (it.onWall ? 1 : it.z1 > 17 ? 2 : 0)) continue; const cx = it.x + it.w / 2, cy = it.y + it.h / 2, col = it.glow || it.c; if (it.glow) emitLevel = 210;
+      if (it.shape === 'pot') prismW({ x: cx, y: cy, z: it.z0 }, { x: cx, y: cy, z: it.z1 }, Math.min(it.w, it.h) / 2, Math.min(it.w, it.h) / 2 * .9, 10, [1, 0, 0], col, null, 0, true);
+      else if (it.shape === 'leaf') ellipsoidW({ x: cx, y: cy, z: (it.z0 + it.z1) / 2 }, [1, 0, 0], [0, 1, 0], it.w / 2, it.h / 2, (it.z1 - it.z0) / 2, 8, 5, col); else G(it.x, it.y, it.w, it.h, it.z0, it.z1, col); emitLevel = 0;
+    }
+  } finally { camFree = false; emitLevel = matLevel = 0; }
+  return __host.layerEnd(4);
+}
+function __room(dt) {
+  const I = me.inside.I, b = me.inside.b, B = { x: Math.round(b.x), y: Math.round(b.y) }, px = me.ix, py = me.iy, e0 = applyWeather(environment()), kk = 1 - Math.exp(-dt * 8);
+  if (ISO.lastIn !== I) { ISO.tx = px; ISO.ty = py; } ISO.lastIn = I; ISO.k = Math.max(2.8, Math.min(8, ch / 160)) * ISO.zoom; ISO.tx += (px - ISO.tx) * kk; ISO.ty += (py - ISO.ty) * kk;
+  const D = 900, cp = Math.cos(ISO_PITCH), sp = Math.sin(ISO_PITCH), cy = Math.cos(ISO_H), sy = Math.sin(ISO_H), c = { x: ISO.tx - cy * cp * D, y: ISO.ty - sy * cp * D, z: 10 - sp * D, yaw: ISO_H, pitch: ISO_PITCH, roll: 0, cos: cy, sin: sy };   // (nearer than the browser's 300 m, with the same size on the screen: a little perspective)
+  activeCamera = c; frameFocal = ISO.k * D; frameCenter = ch * .54; fPC = cp; fPS = sp; frameHorizon = frameCenter + Math.tan(ISO_PITCH) * frameFocal; frameBack = D * 2; frustumK = 10;
+  env = { ...e0, night: 0, dusk: 0, wet: 0, rain: 0, shadowK: 1, fogStart: 1e6, fogEnd: 2e6 }; setupFrameLighting(); glFrame.shadow = null; polyZ = undefined;
+  const lit = Math.round(e0.day * 12); if (!__in || __in.I !== I || __in.lit !== lit) { const old = __in; __in = { I, lit, L: [0, 1, 2].map(k => old && old.I === I && k !== 1 ? old.L[k] : __roomMesh(I, k, c, B)) }; if (old) old.L.forEach((M, k) => { if (M && M !== __in.L[k]) host.Free(M.id); }); }
+  __in.L.forEach((M, k) => { if (M) __host.showLayer(M.id, k); });
+  GLR.personShift(B.x, B.y, __ROOM_Z); __levelK = 1e-6;   // (everybody at the closest level: a room is all there is to draw)
+  const wet = wx.rain; wx.rain = 0;   // (no umbrellas and hoods up in here)
+  for (const p of isoPeople(I)) { p.a = p.a0 + (p.sit ? 0 : Math.sin(elapsed * .5 + p.ri) * .3); drawPerson(p, 2); }
+  { const v = Math.hypot(me.ivx || 0, me.ivy || 0); isoAvatar.phase = (isoAvatar.phase || 0) + dt * strideRate(v); Object.assign(isoAvatar, localAvatar, { x: px, y: py, z: 0, a: me.ia ?? -Math.PI / 2, speed: v, phase: isoAvatar.phase, sit: 0 }); drawPerson(isoAvatar, 2); }
+  wx.rain = wet; GLR.personShift(0, 0, 0); __levelK = 1; const cw_ = { ...c, x: c.x + B.x, y: c.y + B.y, z: c.z + __ROOM_Z }; __lo = true; __host.looseFrom(cw_);
+  for (const e of I.exits) { const Q = (a, o) => [e.x + e.ny * a + e.nx * o, e.y - e.nx * a + e.ny * o], q = Math.sin(elapsed * 3) * .8 - 8; emitLevel = 220; for (const s of [-5, 5]) isoFlatPoly([Q(s, q - 2), Q(0, q + 3), Q(0, q + 6), Q(s, q + 1)], '#40be78', .5, 1); emitLevel = 0; }
+  if (I.till) { const z = 30 + Math.sin(elapsed * 4) * 1.2, x = I.till.x, y = I.till.y - 16, r = 2 * Math.SQRT1_2; emitLevel = 255; fp([{ x: x - r, y: y + r, z }, { x, y, z: z - 3 }, { x: x + r, y: y - r, z }, { x, y, z: z + 3 }], '#ffd24a', 1, 1); emitLevel = 0; }   // the counter where you pay
+  __lo = false; __host.looseFrom(null); const S = LL.room; __lights = I.lights.map(l => ({ x: l.x + B.x, y: l.y + B.y, z: IN_H - 2 + __ROOM_Z, reach: l.r * 1.7, fall: l.r * .5, r: ROOM_LIGHT[0] * S.k, g: ROOM_LIGHT[1] * S.k, b: ROOM_LIGHT[2] * S.k, cone: { dx: 0, dy: 0, dz: -1, cos: S.cos } }));
+  activeCamera = cw_; __roomAt = [1, px + B.x, py + B.y, e0.day];
+}
+var __roomAt = [0, 0, 0, 0];
+function __render(dt) {
+  if (me?.inside?.I) { __room(dt); return; } __roomAt[0] = 0; if (__in) { for (const M of __in.L) if (M) host.Free(M.id); __in = null; }
   env = applyWeather(environment());
   const c = cameraState(); activeCamera = c; setFarReach(c);
   frameFocal = Math.min(cw, ch) * 1.08 * fovScale * (inCab(viewVeh()) ? .8 : 1); frameCenter = ch * .405;
@@ -393,12 +447,19 @@ function __render() {
   __timed('lights', () => { __lights = env.night > .2 ? (gatherLights(c, env.night), LL_LIST) : []; if (env.night > .05) { __all = true; __statics(c); __all = false; } });
 }
 // ---- everyone on foot, at a wheel, getting in or out: as the browser's drawObjects has them, after the vehicles
+// A person, `share` of the screen door. Over the last eighth before a level of detail ends, the next one has a growing part of the door.
+var __levelK = 1;
+function __person(p, d, share, c = activeCamera, lod) {
+  if (d < 400 * VIEW) d = Math.hypot(d, (p.z !== undefined ? p.z : groundZ(p.x, p.y)) + 10 - c.z); const at = d / VIEW; lod = at < 360 ? 2 : at < 850 ? 1 : 0; const end = at < 80 ? 80 : at < 360 ? 360 : 0, t = end && at > end * .875 ? (at / end - .875) / .125 : 0;   // (people.json: from 8 and from 36 m)
+  if (share <= .01) return; if (t <= 0) { GLR.personFade(share); drawPerson(p, lod); GLR.personFade(1); return; }
+  GLR.personFade(Math.min(share, 1 - t)); drawPerson(p, lod); __levelK = 1.35; GLR.personFade(-(1 - t)); if (share > .99) drawPerson(p, end === 360 ? Math.min(lod, 1) : lod); __levelK = 1; GLR.personFade(1);
+}
 function __people(c) {
-  const near = (p, reach) => { if (p.hidden) return; const d2 = (p.x - c.x) ** 2 + (p.y - c.y) ** 2, R = reach * VIEW; if (d2 >= R * R || !inFrustum(p.x, p.y, 20)) return; GLR.personFade(1 - smooth01((Math.sqrt(d2) / R - .85) / .15)); drawPerson(p, d2 < (360 * VIEW) ** 2 ? 2 : d2 < (850 * VIEW) ** 2 ? 1 : 0); GLR.personFade(1); };
+  const near = (p, reach) => { if (p.hidden) return; const d2 = (p.x - c.x) ** 2 + (p.y - c.y) ** 2, R = reach * VIEW; if (d2 >= R * R || !inFrustum(p.x, p.y, 20)) return; __person(p, Math.sqrt(d2), 1 - smooth01((Math.sqrt(d2) / R - .85) / .15)); };
   for (const p of peds) near(p, 3000); for (const p of ambient) near(p, 1200); for (const p of stagePeople) near(p, 3000);
   if (currentVehicle !== boardPrev.v) { if (currentVehicle && !boardPrev.v) boardAnim(localAvatar, 'in', currentVehicle, boardPrev.foot); else if (!currentVehicle && boardPrev.v) boardAnim(localAvatar, 'out', boardPrev.v); boardPrev.v = currentVehicle; }
   if (!currentVehicle) boardPrev.foot = { x: localAvatar.x, y: localAvatar.y };
-  for (const f of SEATED) drawPerson(f, 2); SEATED.length = 0;
+  for (const f of SEATED) { const d = Math.hypot(f.x - c.x, f.y - c.y); if (f.player) drawPerson(f, 2); else __person(f, d, 1 - smooth01((d / VIEW - 480) / 110)); } SEATED.length = 0;   // (a driver is there from 60 m on: softly)
   for (const [who, B] of BOARD) { if (who === localAvatar && cameraMode !== 'third') { BOARD.delete(who); continue; } if (inFrustum(B.v.x, B.v.y, 60) && (B.v.x - c.x) ** 2 + (B.v.y - c.y) ** 2 < 900 * 900) drawBoarding(who, B); else if (nowS() - B.t0 > 2) BOARD.delete(who); }
   if (cameraMode === 'third' && !currentVehicle && !riding && !me.hidden && !me.inside && !boardingOf(localAvatar, 'out') && inFrustum(localAvatar.x, localAvatar.y, 28)) drawPerson(localAvatar, 2);
 }
@@ -472,7 +533,7 @@ function __driveStep(dt) {
 }
 globalThis.__game = {
   tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
-  get view() { return { c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
+  get view() { return { room: [...__roomAt, ISO.fade], c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
   get todo() { return __tilesTodo + (__laterQ?.length || 0) + (__signs?.length || 0) + __miss + __coming(activeCamera) + __farLate + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
 };

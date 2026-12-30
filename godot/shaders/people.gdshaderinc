@@ -17,9 +17,10 @@ void vertex() {
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y); }
 void fragment() {
-  if (v_is.y < 0.999 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) >= v_is.y) discard;
+  if (v_is.y < 0.999) { float door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))); if (v_is.y >= 0.0 ? door >= v_is.y : door < -v_is.y) discard; }   // under 0: the part of the door the other level of detail leaves
   if (dot(NORMAL, VIEW) < 0.0) NORMAL = -NORMAL;
-  vec3 c = COLOR.rgb, r = v_rest; int fin = int(v_is.x + 0.5); float far = length(VERTEX) * 10.0, nr = 1.0 - smoothstep(18.0, 60.0, far), md = 1.0 - smoothstep(60.0, 220.0, far), rim = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0), rough = 0.85, bump = 0.0; vec2 q = vec2(r.x + r.y, r.z); SPECULAR = 0.3;
+  vec3 c = COLOR.rgb, r = v_rest; int fin = int(v_is.x + 0.5);   // far: how far off it looks (through a long lens things are nearer)
+  float far = length(VERTEX) * 21.6 / PROJECTION_MATRIX[1][1], nr = 1.0 - smoothstep(18.0, 60.0, far), md = 1.0 - smoothstep(60.0, 220.0, far), rim = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0), rough = 0.85, bump = 0.0; vec2 q = vec2(r.x + r.y, r.z); SPECULAR = 0.3;
   if (fin == 1 || fin == 8) {   // cloth, and a rib
     c *= 1.0 + 0.10 * (vn(q * 34.0) - 0.5) * nr + 0.07 * (vn(q * 3.1) - 0.5) * md; c += c * rim * 0.25; rough = 0.92;
     if (fin == 8) c *= 1.0 - 0.13 * (0.5 - 0.5 * cos(abs(r.y) < 2.1 ? atan(r.y, r.x) * 70.0 : r.x * 46.0)) * (1.0 - smoothstep(30.0, 90.0, far));

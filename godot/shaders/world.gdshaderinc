@@ -17,6 +17,7 @@ uniform vec4 hide_props[32]; uniform int hide_n;   // the middles of props that 
 uniform vec2 hide_at;      // the centre of the building the camera is in or by
 uniform ivec2 origin;      // which kilometre the scene is drawn round
 uniform int gnd_l[7]; uniform int gnd_d[7]; uniform sampler2DArray fine_tex : filter_linear_mipmap_anisotropic, repeat_enable;   // the ground's layers, the grain over each, and its textures at 1024
+uniform vec2 you;          // in a room: where you stand in the scene
 uniform float grass;       // the layer that is grass
 uniform float focal_px;    // how many pixels a thing as big as it is far off takes up
 uniform float far_reach;   // where the far layer ends
@@ -93,7 +94,14 @@ void fragment() {
   float door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))); if (door < v_ab.x || door >= v_ab.y) discard;
 #endif
   if (v_kb.x < 0.999 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) >= v_kb.x) discard;
-#if !defined(OBJ) && !defined(FAR)
+#ifdef ROOM
+  if (inst.x > 0.5 && !IN_SHADOW_PASS) {   // a room, seen from above (frame.js, __room): what stands between you and the eye is cut down to its foot, tall furniture there grows thin. In its shadows it stands whole
+    vec2 r = (v_w.xz - you) * 10.0; float dk = r.x + r.y, dd = abs(r.x - r.y), door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
+    if (inst.x < 1.5) { float k = smoothstep(-2.0, 2.0, dk) * (1.0 - smoothstep(155.0, 170.0, dk)) * (1.0 - smoothstep(0.8, 1.0, dd / min(74.0, 14.0 + 0.9 * max(dk, 0.0))))   /* narrow beside you, wider towards the eye: a wall at your side stays */; if ((v_w.y - 3000.0) * 10.0 > mix(31.0, 4.4, k)) discard; }
+    else if (door > 1.0 - 0.72 * smoothstep(0.0, 8.0, dk) * (1.0 - smoothstep(60.0, 76.0, dk)) * (1.0 - smoothstep(28.0, 38.0, dd))) discard;
+  }
+#endif
+#if !defined(OBJ) && !defined(FAR) && !defined(ROOM)
   if (inst.x > 0.0 && !IN_SHADOW_PASS) { vec2 g = (v_w.xz - cam.xz) * 10.0; float r2 = dot(g, g); if (r2 > inst.x * inst.x || inst.y > 0.0 && r2 < inst.y * inst.y) discard;
 if (inst.y < 0.0) {   // a layer that goes out softly; one with an inner reach has the rest of the screen door there, and gives way to the far towns
       float door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))), r = sqrt(r2);

@@ -16,7 +16,7 @@ public sealed class World
 
     People people; public void Folk(Step a, Step b, float t) => people?.Show(a, b, t);
     readonly Rid scenario; readonly Dictionary<int, Item> items = []; readonly Dictionary<int, ModelData> models = []; readonly List<Prim> prims = [null];
-    readonly ShaderMaterial[] mats = new ShaderMaterial[12]; ShaderMaterial solid, clear, far, lamp, loose, looseClear; readonly Rid[] shapes = new Rid[5]; readonly List<Material> keep = []; Trees trees; readonly List<Batch> used = [];
+    readonly ShaderMaterial[] mats = new ShaderMaterial[16]; ShaderMaterial solid, clear, far, lamp, loose, looseClear; readonly Rid[] shapes = new Rid[5]; readonly List<Material> keep = []; Trees trees; readonly List<Batch> used = [];
     static readonly StringName Inst = "inst"; double ox, oy;
     public int Applied, Triangles, DrawnParts; public int Count => items.Count;
     public World(Rid scenario) { this.scenario = scenario; }
@@ -32,9 +32,9 @@ public sealed class World
         }
         // the ground's textures at 1024 (host/ground.mjs): colour, bumps, gloss and crevices of each
         Texture2DArray fine = null; { var l = new Godot.Collections.Array<Image>(); foreach (var n in new[] { "asphalt", "concrete", "slabs", "tiles", "grass", "gravel" }) foreach (var p in new[] { "color", "bump", "gloss" }) { var im = new Image(); if (im.LoadWebpFromBuffer(System.IO.File.ReadAllBytes(System.IO.Path.Combine(g.Data, "ground", $"{n}-{p}.webp"))) != Error.Ok) throw new Exception("no texture " + n); im.Convert(Image.Format.Rgb8); im.GenerateMipmaps(); l.Add(im); } fine = new Texture2DArray(); fine.CreateFromImages(l); foreach (var im in l) im.Dispose(); }
-        for (int i = 0; i < 12; i++)
-        {   // ground, buildings, props · far or near · solid or see-through
-            string[] kind = (i / 4) switch { 0 => ["", ""], 1 => ["OBJ", ""], _ => ["OBJ", "PROP"] }; bool near = (i & 2) != 0, trans = (i & 1) != 0;
+        for (int i = 0; i < 16; i++)
+        {   // ground, buildings, props, rooms · far or near · solid or see-through
+            string[] kind = (i / 4) switch { 0 => ["", ""], 1 => ["OBJ", ""], 2 => ["OBJ", "PROP"], _ => ["ROOM", ""] }; bool near = (i & 2) != 0, trans = (i & 1) != 0;
             var m = mats[i] = Make("world", trans ? ", depth_draw_never" : "", kind[0], kind[1], near ? "NEARD" : "", trans ? "TRANS" : "");
             m.SetShaderParameter("mat_tex", mat); m.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); m.SetShaderParameter("grass", g.GrassLayer);
             m.SetShaderParameter("fac_l", g.FacadeL); m.SetShaderParameter("fac_p", g.FacadeP); m.SetShaderParameter("fac_n", g.FacadeN); m.SetShaderParameter("grain_l", g.GrainL); m.SetShaderParameter("gnd_l", g.GroundL); m.SetShaderParameter("gnd_d", g.GroundD); if (fine != null) m.SetShaderParameter("fine_tex", fine);
@@ -62,6 +62,10 @@ public sealed class World
         while (g.Ops.TryPeek(out var o) && (o.Work == null || o.Work.IsCompleted)) { g.Ops.TryDequeue(out _); Do(o); Applied++; done++; if (GameThread.Now > until) break; }
         return done;
     }
+    static int Mats(int kind) => (kind == 3 ? 0 : kind == 4 ? 3 : Math.Min(kind, 2)) * 4;   // which materials: a layer has the ground's
+    bool inside;
+    /// In a room: the trees, which are always there, go; and the shader is told where you are, to cut away what would hide you (m, in the scene).
+    public void Room(bool on, float x, float z) { if (on != inside) { inside = on; foreach (var it in items.Values) if (it.Wood != null) it.Shows = -1; } if (on) for (int i = 12; i < 16; i++) mats[i].SetShaderParameter("you", new Vector2(x, z)); }
     void Do(Op o)
     {
         switch (o.Kind)
@@ -89,7 +93,7 @@ public sealed class World
         }
         else
         {
-            Triangles += it.Tris; int m = Math.Min(o.Kind == 3 ? 0 : o.Kind, 2) * 4;
+            Triangles += it.Tris; int m = Mats(o.Kind);
             (Rid, Rid) Part(Godot.Collections.Array a, int mat) { var me = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(me, RS.PrimitiveType.Triangles, a, null, null, (RS.ArrayFormat)MeshData.Format); a.Dispose();   /* let go now: C# clears up too seldom to wait for */ RS.MeshSurfaceSetMaterial(me, 0, mats[mat].GetRid()); var i = RS.InstanceCreate2(me, scenario); RS.InstanceSetVisible(i, false); return (me, i); }
             if (b.Opaque != null || b.Lifted != null)
             {   // what is drawn nearer than it is, is a surface of its own (it.Lift), with a shader of its own close by
@@ -118,7 +122,7 @@ public sealed class World
                 var f = new Vector4(s.Meshes[i + 2], s.Meshes[i + 3], MathF.Round(s.Meshes[i + 4] * 32) / 32, 0); if (f != it.Param) { it.Param = f; RS.InstanceGeometrySetShaderParameter(it.Inst, Inst, f); } continue;
             }
             bool near = s.Meshes[i + 1] > .5f; var p = new Vector4(s.Meshes[i + 2], s.Meshes[i + 3], MathF.Round(s.Meshes[i + 4] * 32) / 32, 0);
-            if (near != it.Near) { it.Near = near; int m = Math.Min(it.Kind == 3 ? 0 : it.Kind, 2) * 4 + (near ? 2 : 0); if (it.Lift >= 0) RS.InstanceSetSurfaceOverrideMaterial(it.Inst, it.Lift, mats[m].GetRid()); if (it.HasTrans) RS.InstanceSetSurfaceOverrideMaterial(it.Inst2, 0, mats[m + 1].GetRid()); }
+            if (near != it.Near) { it.Near = near; int m = Mats(it.Kind) + (near ? 2 : 0); if (it.Lift >= 0) RS.InstanceSetSurfaceOverrideMaterial(it.Inst, it.Lift, mats[m].GetRid()); if (it.HasTrans) RS.InstanceSetSurfaceOverrideMaterial(it.Inst2, 0, mats[m + 1].GetRid()); }
             if (p != it.Param) { it.Param = p; if (it.HasOpaque) RS.InstanceGeometrySetShaderParameter(it.Inst, Inst, p); if (it.HasTrans) RS.InstanceGeometrySetShaderParameter(it.Inst2, Inst, p); }
         }
         foreach (var it in items.Values) if (it.Kind != 9 && it.Seen != it.Shown) { it.Shown = it.Seen; if (it.HasOpaque) RS.InstanceSetVisible(it.Inst, it.Seen); if (it.HasTrans) RS.InstanceSetVisible(it.Inst2, it.Seen); }
@@ -151,20 +155,22 @@ public sealed class World
         foreach (var it in items.Values)
         {
             if (it.Wood == null) continue; float x = (float)((it.Ox - ox) * MeshData.S), z = (float)((it.Oy - oy) * MeshData.S), dx = Math.Max(Math.Max(x - cam.X, 0), cam.X - x - T), dz = Math.Max(Math.Max(z - cam.Z, 0), cam.Z - z - T), near = MathF.Sqrt(dx * dx + dz * dz), fx = Math.Max(Math.Abs(x - cam.X), Math.Abs(x + T - cam.X)), fz = Math.Max(Math.Abs(z - cam.Z), Math.Abs(z + T - cam.Z)), far = MathF.Sqrt(fx * fx + fz * fz);
-            int shows = (near < trees.NearTo ? 1 : 0) | (near < trees.MidTo && far > .8f * trees.NearTo ? 2 : 0) | (near < trees.FarTo && far > .8f * trees.MidTo ? 4 : 0); if (shows == it.Shows) continue; it.Shows = shows; foreach (var (_, i, l) in it.Wood) RS.InstanceSetVisible(i, (shows >> l & 1) != 0);
+            int shows = inside ? 0 : (near < trees.NearTo ? 1 : 0) | (near < trees.MidTo && far > .8f * trees.NearTo ? 2 : 0) | (near < trees.FarTo && far > .8f * trees.MidTo ? 4 : 0); if (shows == it.Shows) continue; it.Shows = shows; foreach (var (_, i, l) in it.Wood) RS.InstanceSetVisible(i, (shows >> l & 1) != 0);
         }
     }
     /// While the game loads (Main.Warm): a tree of each kind at each level of detail, and a far town's shapes, so that their shaders are made then.
-    readonly List<(Rid, Rid)> warm = [];
+    readonly List<(Rid, Rid)> warm = []; readonly List<Rid> warmRooms = []; Rid warmRoom; Godot.Collections.Array roomy;
     public void Warm(bool on, Vector3 at)
     {
-        if (!on) { foreach (var (m, i) in warm) { RS.FreeRid(i); RS.FreeRid(m); } warm.Clear(); people.Warm(null); return; } if (warm.Count > 0) return;
+        if (!on) { foreach (var (m, i) in warm) { RS.FreeRid(i); RS.FreeRid(m); } warm.Clear(); people.Warm(null); foreach (var i in warmRooms) RS.FreeRid(i); warmRooms.Clear(); if (warmRoom.IsValid) RS.FreeRid(warmRoom); warmRoom = default; return; } if (warm.Count > 0) return;
         void One(Rid mesh, bool custom)
         {
             var mm = RS.MultimeshCreate(); RS.MultimeshAllocateData(mm, 1, RS.MultimeshTransformFormat.Transform3D, true, custom); RS.MultimeshSetMesh(mm, mesh); var row = new float[custom ? 20 : 16]; row[0] = row[5] = row[10] = .3f; row[3] = at.X; row[7] = at.Y; row[11] = at.Z; RS.MultimeshSetBuffer(mm, row);
             var i = RS.InstanceCreate2(mm, scenario); RS.InstanceSetLayerMask(i, Rain.NoCover); RS.InstanceSetCustomAabb(i, new Aabb(at - Vector3.One * 9, Vector3.One * 18)); if (custom) RS.InstanceGeometrySetCastShadowsSetting(i, RS.ShadowCastingSetting.Off); warm.Add((mm, i));
         }
         foreach (var l in new[] { trees.Near, trees.Mid, trees.Far }) foreach (var m in l) One(m.GetRid(), false); foreach (var s in shapes) One(s, true); people.Warm(at);
+        roomy ??= MeshData.Point(); warmRoom = RS.MeshCreate(); RS.MeshAddSurfaceFromArrays(warmRoom, RS.PrimitiveType.Triangles, roomy, null, null, (RS.ArrayFormat)MeshData.Format);
+        foreach (int m in new[] { 12, 14, 15 }) { var i = RS.InstanceCreate2(warmRoom, scenario); RS.InstanceGeometrySetMaterialOverride(i, mats[m].GetRid()); RS.InstanceGeometrySetFlag(i, RS.InstanceFlags.UseBakedLight, true); RS.InstanceSetTransform(i, new Transform3D(Basis.Identity, at)); RS.InstanceSetCustomAabb(i, new Aabb(-Vector3.One, Vector3.One * 2)); warmRooms.Add(i); }
     }
     readonly Vector4[] hidden = new Vector4[32]; int hiddenN; double hiddenSum;
     /// The props that are down: their standing copies are left out of the props' meshes.

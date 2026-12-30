@@ -15,7 +15,7 @@ namespace PortMeridian;
 /// What one step of the game left behind: everything Godot needs to draw it (host/src/loop.js writes it).
 public sealed class Step
 {
-    public double[] H = new double[240];
+    public double[] H = new double[248];
     public float[] Meshes = [], Draws = [], Lights = [], Solid = [], Clear = [];     // the last two: triangles that are new every step
     public float[] People = []; public int[] Wear = [], Groups = [];
     public int Nm, Nd, Ng, Nl, Ns, Nc, Np, Nw, Ops;
@@ -27,7 +27,7 @@ public sealed class Step
 /// A mesh to be made or taken away. They are done in the order the game asked for them.
 public sealed class Op
 {
-    public int Id, Kind;            // Kind: 0 ground, 1 buildings, 2 props, 3 a layer, 9 trees, 10 a far town's blocks, 11 its lamps, -1 take away, 100 a model, 101 a part of one, 102 a part of a person
+    public int Id, Kind;            // Kind: 0 ground, 1 buildings, 2 props, 3 a layer, 4 a room, 9 trees, 10 a far town's blocks, 11 its lamps, -1 take away, 100 a model, 101 a part of one, 102 a part of a person
     public double Ox, Oy;
     public Task<Built> Work;
     public int Model, First, Count, Shape;

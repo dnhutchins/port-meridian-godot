@@ -52,6 +52,10 @@ jobs:
         working-directory: host
       - name: What is knocked over leaves its mesh and lies there, in the same step
         run: npm run check-wreck
+      - name: People come and go softly
+        run: npm run check-people
+      - name: Every kind of inside opens and closes
+        run: npm run check-rooms
         working-directory: host
       - name: The built game, played a little without a picture
         run: |

@@ -128,3 +128,31 @@ All four on 2026-12-30, as recommended: insides as the browser has them, the sam
 **Checked:** nothing drawn twice or missing (`check-wreck`), no lamp jumps, the same world, the packaged game's own check at the far distance; pictures of walking, running, getting in, the open door, getting out, day and night.
 
 **Not checked:** how the walk looks in motion; frame times and memory on a graphics card; the parachute and getting into an aircraft; more than one place for ground that might come through the road on a slope.
+
+**The owner likes the figures** (2026-12-30), so nothing of them is changed.
+
+### Step 3: everybody else (2026-12-30)
+
+`host/check-people.mjs` drives F9's route and notes whoever appears, vanishes or changes at once in plain view. Before: every driver appeared at 60 m (120 at the far view distance), and each change of detail, at 8 and 36 m (16 and 72), was sudden. People on foot were in order: the rules put them behind you or behind a building.
+
+- **Drivers** come softly between 48 and 59 m.
+- **Levels of detail** give way over the last eighth of the distance, each with its part of the screen door (`__person`). Whoever is in between is drawn twice; that is few people.
+- **After:** none within 150 m, at either view distance. Further off a walker sometimes comes round a corner that the check sees too coarsely (one at 222 m). Cars the test drive has rammed are left out: a rolled car hides its driver until it stands again.
+
+### Step 4: insides (2026-12-30)
+
+![A store by night and a warehouse, the browser on the left; then Godot alone: a house, a flat, a diner, a bank](pictures/stage-3-step-4.jpg)
+
+**The room is recorded once** when you go in (`__room` in `frame.js`), in three meshes: what is low, what stands and hangs, tall furniture. It stands 3 km above its house, so nothing of the town is taken away for it; the town just isn't drawn.
+
+**What would hide you is cut in the shader,** pixel by pixel, narrow beside you and wider towards the eye, so it moves along with you. The browser cuts walls in pieces of 1 m, at once. Tall furniture in the way grows thin. In the lamps' shadows everything stands whole.
+
+**Light:** each ceiling lamp is one of Godot's own, with shadows, 20 at most. No sun, sky or rain; windows show the day or the night. Everybody is drawn at the closest level.
+
+**Different from the browser:** the camera is 90 m away and not 300, for a little perspective. Nobody holds an umbrella up indoors when it rains outside.
+
+**Checked:** `host/check-rooms.mjs` goes into every kind of inside, walks, and comes out again: 17 of the 19 kinds exist in the starting town, all are there and gone again, and the town stays loaded. Going in takes at most 24 ms here, the longest step after it 38. A greenhouse and a car showroom weren't found, so they are untried.
+
+**Not checked:** how the cut looks while you walk, and what 20 lamps with shadows cost a graphics card (the city isn't drawn then, so there should be room). The story's own rooms come with stage 6.
+
+**Still missing in rooms:** the line of text that says how to leave (step 5). Until then: walk to the green arrow and press E.
