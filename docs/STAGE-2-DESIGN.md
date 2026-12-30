@@ -271,4 +271,4 @@ Memory: C# 199 MB (376 before); at the end 185 MB are mapped from the card and t
 
 Seven shaders were still made on the way, in frames of 16 to 18 ms, so nobody saw them; which things they belong to isn't known.
 
-**The one limit still missed** is the longest step, by 3 ms: the last part of clearing memory (17 ms) on top of a step that was long already (36). No frame was late for it.
+**The one limit still missed** is the longest step, by 3 ms: the last part of clearing memory (17 ms) on top of a step that was long already (36). No frame was late for it. **The owner accepted it on 2026-12-30.** The limit itself stays at 50 ms.
