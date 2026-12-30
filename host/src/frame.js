@@ -184,6 +184,7 @@ function __statics(c) {
     for (const b of buildings) { if (!near(b.x, b.y, 2000 * VIEW + WIDE + 600) || b.turbine || b.model || b.deck || b.kind === 'pier') continue; if (!b._casts) { fresh.push(b); continue; } const a = b._casts;
       for (let i = 0; i < a.length; i += 12) if (near(a[i], a[i + 1], a[i + 11] + WIDE)) put(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4] * gridK, a[i + 5] * gridK, a[i + 6] * gridK, a[i + 11], a[i + 7], a[i + 8], a[i + 9], a[i + 10], a[i + 11] > 1800 * VIEW ? b.top - 90 : b.base - 20, 2); }
   }
+  if (env.night > .05) for (const [ap] of AP_VIS) for (const M of ap.masts) if (near(M.x, M.y, R + WIDE)) { const o = ap.A.flip ? 120 : -120, l = Math.hypot(o, 246); put(M.x, M.y, M.g + 246, 640, 30 * env.night, 31 * env.night, 32 * env.night, R, 0, o / l, -246 / l, .62, M.g - 20, 2); }   // the apron's floodlights
   const S = LL.tun, k = S.k * tunnelPower(); for (const r of roadPaths) if (r && r.tunnels) for (const F of r.tunnels) if (near(F.x, F.y, R + WIDE + F.rad)) for (let i = F.ka + 3; i < F.kb; i += 7) { const p = F.pts[i]; if (near(p.x, p.y, 1600 * VIEW + WIDE)) put(p.x, p.y, p.z + W.TUN.clear - 4, S.reach, TUN_LIGHT[0] * k, TUN_LIGHT[1] * k, TUN_LIGHT[2] * k, 1600 * VIEW, 0, 0, -1, S.cos, -1e6, 1); }
   if (fresh.length && !L.busy) { L.busy = true; __later(null, (function* () { for (const b of fresh) { __casts(b); yield; } L.busy = false; L.t = 0; })()); }
   if (late) L.t = 0;   // (the rest of the lamps' walls: next step)
@@ -428,6 +429,7 @@ function __render(dt) {
   __timed('grass', () => __tileFrame(c));
   __all = false;
   __timed('vehicles', () => {
+    deferredTrans = [];   // (what turns too fast to be seen, the interceptor's wake: drawn with the loose things)
     const night = env.night > .3;
     for (const v of vehicles) {
       if (v.hidden || cameraMode === 'first' && v === currentVehicle && !inCab(v)) continue;
@@ -439,8 +441,10 @@ function __render(dt) {
   __timed('people', () => __people(c));
   __timed('trains', () => __trains(c));
   __timed('loose', () => {
+    const last = deferredTrans; deferredTrans = [];
     __lo = true; __host.looseFrom(c); emitLevel = matLevel = toneLevel = 0;
     drawAirportLights(c); if (env.night > .3) drawExpressLamps(c); drawFarTurbines(c); __turbines(c); if (env.night > .3) __beacons(c); drawSkids(c); blaze.ground(); drawWorldEdge(c, env.night > .3); __signals(c); drawDebris(c); drawPropEffects(); __plumes(c); drawParticles(c); blaze.draw(c); if (!currentVehicle && me.chute) drawChute(localAvatar.x, localAvatar.y, localAvatar.z ?? me.z ?? groundZ(me.x, me.y), me.a);
+    for (const f of last) f();
     __lo = false; __host.looseFrom(null); emitLevel = matLevel = toneLevel = 0;
   });
   // the standing lights all round: what is behind you is lit when you turn
@@ -533,7 +537,7 @@ function __driveStep(dt) {
 }
 globalThis.__game = {
   tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
-  get view() { return { room: [...__roomAt, ISO.fade], c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
+  get view() { return { room: [...__roomAt, ISO.fade, cameraMode === 'third' && !me?.inside ? 1 : 0], c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },
   get todo() { return __tilesTodo + (__laterQ?.length || 0) + (__signs?.length || 0) + __miss + __coming(activeCamera) + __farLate + GROUND.info.pending + bldTodo + propTodo + treeTodo; }, get stream() { return streamInfo; }, set clock(m) { sim.clock = m; }, models: () => Object.values(MODELS).filter(M => M.gpu).length
 };

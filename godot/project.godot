@@ -73,6 +73,10 @@ pm_wind={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+pm_close={
+"type": "float",
+"value": 0.0
+}
 pm_rooms={
 "type": "float",
 "value": 1.0

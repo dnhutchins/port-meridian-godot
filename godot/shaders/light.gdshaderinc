@@ -2,6 +2,8 @@
 // Worked out from the way a surface faces, so it costs nothing and needs no card for it; screen-space or SDFGI light goes on top.
 global uniform vec3 pm_bounce;   // what sunny ground gives back (0 at night)
 global uniform vec3 pm_to_sun;   // along the ground
+global uniform float pm_close;   // seen from behind: what stands right before the lens (a post, a parked van) is thin up to so far off (m); 0 from a seat
+bool too_close(vec3 at, vec2 pixel) { float d = length(at) / max(pm_close, 0.01); return d < 1.0 && fract(52.9829189 * fract(dot(floor(pixel), vec2(0.06711056, 0.00583715)))) >= smoothstep(0.35, 1.0, d); }
 global uniform float pm_low;     // 1 with the sun on the horizon: bumps made for a high sun would throw waves over the road
 vec3 given_back(vec3 n) { return pm_bounce * (0.55 * clamp(0.55 - 0.45 * n.y, 0.0, 1.0) + 0.5 * max(0.0, -dot(n, pm_to_sun)) * (1.0 - abs(n.y))); }
 

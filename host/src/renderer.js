@@ -18,7 +18,7 @@ export function puff(x, y, z, r, rx, ry, g, alpha) {
   const X = x - out.ox, Y = y - out.oy, F = q.v; for (let k = 0; k < 6; k++) {
     const a = k * 1.0471976, b = a + 1.0471976, ha = Math.cos(a) * r, hb = Math.cos(b) * r, o = q.n++ * LOOSE_FLOATS;
     F[o] = X * .1; F[o + 1] = (X + rx * ha) * .1; F[o + 2] = (X + rx * hb) * .1; F[o + 4] = z * .1; F[o + 5] = (z + Math.sin(a) * r * .8) * .1; F[o + 6] = (z + Math.sin(b) * r * .8) * .1; F[o + 8] = Y * .1; F[o + 9] = (Y + ry * ha) * .1; F[o + 10] = (Y + ry * hb) * .1;
-    F[o + 12] = F[o + 13] = g / 255; F[o + 14] = Math.min(1, g / 255 + .02); F[o + 15] = Math.min(1, alpha * 1.5); F[o + 16] = 2; F[o + 17] = 0;
+    F[o + 12] = (g[0] ?? g) / 255; F[o + 13] = (g[1] ?? g) / 255; F[o + 14] = Math.min(1, (g[2] ?? g + 5) / 255); F[o + 15] = Math.min(1, alpha * 1.5); F[o + 16] = 2; F[o + 17] = 0;
   }
 }
 // ---- something rigid (a train's car), recorded once and then moved like a part of a vehicle: a colour, a part

@@ -59,6 +59,9 @@ jobs:
       - name: Every kind of inside opens and closes
         run: npm run check-rooms
         working-directory: host
+      - name: Every vehicle and aircraft goes, a tow, the gamepad
+        run: npm run check-vehicles
+        working-directory: host
       - name: The built game, played a little without a picture
         run: |
           set -o pipefail

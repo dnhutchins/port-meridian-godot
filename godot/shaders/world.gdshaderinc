@@ -101,6 +101,9 @@ void fragment() {
     else if (door > 1.0 - 0.72 * smoothstep(0.0, 8.0, dk) * (1.0 - smoothstep(60.0, 76.0, dk)) * (1.0 - smoothstep(28.0, 38.0, dd))) discard;
   }
 #endif
+#ifdef PROP
+  if (!IN_SHADOW_PASS && too_close(VERTEX, FRAGCOORD.xy)) discard;
+#endif
 #if !defined(OBJ) && !defined(FAR) && !defined(ROOM)
   if (inst.x > 0.0 && !IN_SHADOW_PASS) { vec2 g = (v_w.xz - cam.xz) * 10.0; float r2 = dot(g, g); if (r2 > inst.x * inst.x || inst.y > 0.0 && r2 < inst.y * inst.y) discard;
 if (inst.y < 0.0) {   // a layer that goes out softly; one with an inner reach has the rest of the screen door there, and gives way to the far towns

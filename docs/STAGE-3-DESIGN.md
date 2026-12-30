@@ -156,3 +156,24 @@ All four on 2026-12-30, as recommended: insides as the browser has them, the sam
 **Not checked:** how the cut looks while you walk, and what 20 lamps with shadows cost a graphics card (the city isn't drawn then, so there should be room). The story's own rooms come with stage 6.
 
 **Still missing in rooms:** the line of text that says how to leave (step 5). Until then: walk out over the green arrow.
+
+### Step 5: the round through the vehicles, messages, gamepad (2026-12-30)
+
+![Seats, getting in, flying, a parachute, a tow, soft smoke; below, the interceptor by day and night with the browser on the left](pictures/stage-3-step-5.jpg)
+
+`host/check-vehicles.mjs` puts each of the seven road types and four aircraft on a runway, gets in, drives or flies, looks from behind and from the seat, gets out or bails out at 90 m and lands under the parachute. Then it breaks a car, calls the tow truck and waits until the workshop has mended it, and last it walks, gets in and drives with the gamepad. **All of it goes.** `--shots=folder --part=vehicles --kinds=heli,bus` takes the pictures (`--night`, `--hurt`).
+
+**Found and cured:**
+
+1. **Menus nobody sees.** J, N, Tab, the gamepad's Menu and D-pad up, and E at a station opened the browser's menus, map or pause, which aren't drawn yet, and the game took no more input. They do nothing until stage 4; at a station it says there are no trains to board yet.
+2. **What turns or glows on an aircraft** (the blur of propeller and rotor, the interceptor's field and wake) was drawn only when some layer of the town was made again, and then into that layer. It goes with each step now.
+3. **The grey wall at the aeroplane** was a floodlight mast half a metre before the camera, which knows buildings but no masts; the browser has the same. Seen from behind, posts, signs and vehicles within 2.2 m of the camera are thin now (`too_close` in `light.gdshaderinc`). From a seat nothing changes.
+4. **Smoke of tyres and engines** was hard octagons. It is soft, like the chimneys', and lamps light it.
+5. **The apron's floodlights** painted a flat patch with a hard edge. They are real lights now, in the table with the street lamps.
+6. **Coloured lamps** turned whitish, tail lights pink. They keep their colour.
+
+**The game's messages** stand at the bottom of the picture and fade out.
+
+**The camera on foot looking steeply down at a door** (section 2) is the browser's: the same code gives way before the wall and goes up. Left as it is.
+
+**Not checked:** a gamepad in the hand (only its signals were fed in), how the aircraft feel to fly, the smoke under lamps as a picture, and the hook on the car close up.

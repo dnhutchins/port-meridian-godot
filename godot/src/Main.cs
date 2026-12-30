@@ -38,6 +38,7 @@ public partial class Main : Node3D
         for (int i = 0; i < Spots; i++) { var l = new SpotLight3D { Visible = false }; AddChild(l); spots.Add(l); } for (int i = 0; i < 24; i++) { var l = new OmniLight3D { Visible = false }; AddChild(l); omnis.Add(l); }
         var ui = new CanvasLayer(); AddChild(ui); text = new Label { Position = new(14, 10) }; text.AddThemeFontSizeOverride("font_size", 13); text.AddThemeConstantOverride("outline_size", 5); text.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .8f)); ui.AddChild(text);
         title = new Label { Position = new(14, 40) }; title.AddThemeFontSizeOverride("font_size", 26); ui.AddChild(title);
+        line = new Label { HorizontalAlignment = HorizontalAlignment.Center, AnchorLeft = 0, AnchorRight = 1, AnchorTop = 1, AnchorBottom = 1, OffsetTop = -110, OffsetBottom = -60 }; line.AddThemeFontSizeOverride("font_size", 22); line.AddThemeConstantOverride("outline_size", 8); line.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .75f)); ui.AddChild(line);
         if (opt.ContainsKey("fps")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         string card = RenderingServer.GetVideoAdapterName(); bool pictures = opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("costs"); level = opt.GetValueOrDefault("quality") ?? (pictures ? "best" : Quality.Saved() ?? Quality.For(card)); if (Array.IndexOf(Quality.Names, level) < 0) { GD.PushError("no such quality: " + level); level = "medium"; }
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
@@ -63,6 +64,7 @@ public partial class Main : Node3D
     public override void _ExitTree() { game.Join(); world.Clear(); lamps.Clear(); rain.Clear(); }
 
     // ---- the game's state on the screen
+    Label line;   // what the game has to say ("Walk out the door to leave"), fading out
     readonly List<float> frames = []; double lastFrame; double prepMs, takeMs;
     public override void _Process(double delta)
     {
@@ -74,7 +76,7 @@ public partial class Main : Node3D
         delay = Math.Clamp(delay, .018, .12);
         while (steps.Count > 40) { game.Spare.Enqueue(steps[0]); steps.RemoveAt(0); }
         if (steps.Count > 0) Draw(now); double t2 = GameThread.Now;
-        takeNow = (t1 - t0) * 1000; takeMs += (t1 - t0) * 1000 * .05 - takeMs * .05; prepMs += (t2 - t1) * 1000 * .05 - prepMs * .05; Readout(); Sweep();
+        takeNow = (t1 - t0) * 1000; takeMs += (t1 - t0) * 1000 * .05 - takeMs * .05; prepMs += (t2 - t1) * 1000 * .05 - prepMs * .05; Readout(); Sweep(); { var (say, until) = game.Said; float k = (float)Math.Clamp((until - GameThread.Now) / .4, 0, 1); line.Visible = k > 0; if (k > 0) { line.Text = say; line.Modulate = new Color(1, 1, 1, k); } }
     }
     /// C# clears up its young objects whenever it thinks fit: left alone it waits for a mountain of them, and every thread stands still
     /// for up to a quarter of a second. So it is told to after every few megabytes, when there is next to nothing to do.
@@ -132,6 +134,7 @@ public partial class Main : Node3D
             indoors = on; env.BackgroundMode = on ? Godot.Environment.BGMode.Color : Godot.Environment.BGMode.Sky; env.BackgroundColor = new Color(.012f, .014f, .017f); env.AmbientLightSource = on ? Godot.Environment.AmbientSource.Color : Godot.Environment.AmbientSource.Sky; env.ReflectedLightSource = on ? Godot.Environment.ReflectionSource.Disabled : Godot.Environment.ReflectionSource.Sky; env.FogEnabled = !on; skyAt = -1;
             for (int i = 0; i < 20; i++) spots[i].ShadowEnabled = on;
         }
+        RenderingServer.GlobalShaderParameterSet("pm_close", h[245] > .5 ? 2.2f : 0f);
         if (dark == null) { dark = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore }; dark.SetAnchorsPreset(Control.LayoutPreset.FullRect); title.GetParent().AddChild(dark); title.GetParent().MoveChild(dark, 0); }
         float fade = (float)Math.Min(1, h[244] * 1.4); dark.Color = new Color(0, 0, 0, fade); dark.Visible = fade > .002f;
     }
@@ -330,6 +333,17 @@ public partial class Main : Node3D
                 string said = null; game.Asks.Enqueue(a => said = (string)a.door(kind)); await Settle(120); await Steps(4); Tap("KeyE"); await Settle(60); game.Asks.Enqueue(a => a.key("KeyW", true)); await Steps(45); game.Asks.Enqueue(a => a.key("KeyW", false)); await Settle(30); GD.Print($"{kind}: {said}, inside {steps[^1].H[240]}"); await Shot("room-" + kind);
                 if (opt.ContainsKey("night")) { Clock(1320); await Settle(30); await Shot("room-" + kind + "-night"); Clock(840); }
                 game.Asks.Enqueue(a => GD.Print("  " + (string)a.leave())); await Settle(30); GD.Print($"  out: inside {steps[^1].H[240]}");
+            }
+        }
+        if (opt.GetValueOrDefault("part", "") == "vehicles")
+        {   // each kind on the runway: from beside it, getting in, from behind, from the seat; aircraft in the air as well, and under the parachute
+            async System.Threading.Tasks.Task Hold(string c, int n) { game.Asks.Enqueue(a => a.key(c, true)); await Steps(n); game.Asks.Enqueue(a => a.key(c, false)); await Steps(3); }
+            Clock(opt.ContainsKey("night") ? 1320 : 840); Cam(""); await Settle(60); if (steps[^1].H[28] >= 0) { Tap("KeyE"); await Settle(90); }
+            foreach (var kind in opt.GetValueOrDefault("kinds", "compact,sport,pickup,van,truck,bus,tow,plane,heli,jet,interceptor").Split(','))
+            {
+                bool air = kind is "plane" or "heli" or "jet" or "interceptor"; game.Asks.Enqueue(a => a.vehicle(kind)); await Settle(150); await Shot(kind + "-1"); await Hold("KeyE", 3); await Steps(air ? 50 : 22); await Shot(kind + "-2"); await Steps(120); await Shot(kind + "-3"); Tap("KeyV"); await Steps(12); await Shot(kind + "-4"); Tap("KeyV"); await Steps(6);
+                if (air) { game.Asks.Enqueue(a => a.fly(900, kind == "heli" ? 200 : 900)); game.Asks.Enqueue(a => a.key("KeyW", true)); await Steps(40); await Shot(kind + "-5"); game.Asks.Enqueue(a => a.key("KeyW", false)); game.Asks.Enqueue(a => a.key("KeyE", true)); await Steps(2); await Wait(.8); await Steps(2); game.Asks.Enqueue(a => a.key("KeyE", false)); await Steps(40); await Shot(kind + "-6"); await Steps(1500); }
+                else { if (opt.ContainsKey("hurt")) { game.Asks.Enqueue(a => a.damage(.8)); await Steps(70); await Shot(kind + "-7"); } await Hold("KeyE", 3); await Steps(80); }
             }
         }
         if (opt.GetValueOrDefault("part", "") == "you")

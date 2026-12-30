@@ -40,7 +40,10 @@ export const PLACES = [
   ['35-house', 5853, 4317, 17, 0, 0, { room: true }],
   ['36-office', 6907, 2471, 17, 0, 0, { room: true }],
   ['37-store', 7613, 3936, 17, 0, 0, { room: true }],
-  ['38-warehouse', 8199, 4334, 17, 0, 0, { room: true }]
+  ['38-warehouse', 8199, 4334, 17, 0, 0, { room: true }],
+  // craft: one with its engines running, so far before the camera and turned so
+  ['39-warp', 6900, 7300, 60, 0, -.1, { craft: 'interceptor' }],
+  ['40-heli', 6900, 7300, 60, 0, -.1, { craft: 'heli' }]
 ];
 // The last two are in the Blackout's look (compare.mjs neon; the game with --look=neon).
 export const HOURS = [['noon', 780, 'clear'], ['dusk', 1060, 'clear'], ['night', 1380, 'clear'], ['rain', 1380, 'rain'], ['neon', 1380, 'clear'], ['neonrain', 1380, 'rain']];
@@ -62,6 +65,8 @@ function folk(pm, x, y, yaw, kind) {
 export function place(pm, i, j) {
   const [, x, y, h, yaw, pitch, more] = PLACES[i], [, minutes, wx] = HOURS[j]; pm.weather(wx); pm.sim.clock = minutes; pm.cam(x, y, pm.W.terrainHeight(x, y) + h, yaw, pitch);
   Object.assign(pm.me, { x: x - 60 * Math.cos(yaw), y: y - 60 * Math.sin(yaw), a: yaw, z: undefined, vx: 0, vy: 0 });   // the rain falls round the player, who stands behind the camera
+  if (more?.craft && pm.craftOf !== x + more.craft) { pm.craftOf = x + more.craft; if (pm.craft) pm.craft.y += 30000; const v = pm.craft = pm.W.addVehicle(more.craft, x + 300, y, .5); v.wheeled = true; v.pilotless = true; v.driver = -9; }
+  if (more?.craft) Object.assign(pm.craft, { x: x + 300, y, a: .5, throttle: .6, thr: .6, speed: 0, vx: 0, vy: 0 });
   if (more?.t) pm.sim.elapsed = more.t; if (more?.wreck || pm.wrecked) wreck(pm, x, y, more?.wreck || 0);
   if (more?.room) { const W = pm.W, m = pm.me; if (m.inside?.at !== x) { const q = W.doorAtPoint(x, y, 30), I = q && W.interiorFor(q.b, q.door); if (I) { const e = I.exits[0].spawn; m.inside = { id: q.b.id, key: I.key, b: q.b, I, at: x }; m.ix = e.x + Math.cos(e.a) * 45; m.iy = e.y + Math.sin(e.a) * 45; m.ia = e.a + .6; m.ivx = m.ivy = 0; } } Object.assign(m, { x, y }); }
   else if (pm.me.inside?.at) pm.me.inside = null;

@@ -3,7 +3,7 @@ import { fire, hearWorkers, pad, runTimers } from './page.js';
 import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, puff, rigBegin, rigEnd, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer, rigBegin, rigEnd, puff };
-const HIDE = 128, HEAD = 109 + 1 + HIDE + 2 + 5, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
+const HIDE = 128, HEAD = 109 + 1 + HIDE + 2 + 6, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let game = null, steps = 0, held = null;
 const API = {
   start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
@@ -41,6 +41,12 @@ const API = {
     const W = __pm.W, R = 60000, S = W.settlementsNear({ x: x - R, y: y - R, w: 2 * R, h: 2 * R }, 0).sort((a, b) => Math.hypot(a.cx - x, a.cy - y) - Math.hypot(b.cx - x, b.cy - y))[0], me = game.view.me, v = game.view.v;
     const [X, Y] = S ? [S.cx, S.cy] : [x, y]; me.x = X; me.y = Y; me.z = undefined; if (v) { v.x = X; v.y = Y; v.z = undefined; v.speed = v.vx = v.vy = 0; } return `${S?.name} at ${Math.round(X)}, ${Math.round(Y)}`;
   },
+  // a vehicle of a kind on the runway, and you beside it
+  vehicle(type) {
+    const W = __pm.W, R = W.layoutAt(0, 0).RUNWAYS[0], me = game.view.me, x = R.x + R.w * .2, y = R.y + R.h / 2; for (const o of W.vehicles) if (o !== game.view.v && Math.abs(o.y - R.y) < 1500) o.y += 9000;
+    const v = W.addVehicle(type, x, y, 0); globalThis.__placed = v; me.x = x; me.y = y - W.TYPES[type].width / 2 - 8; me.z = undefined; me.vx = me.vy = 0; return type;
+  },
+  damage(k) { const v = game.view.v; if (v) v.damage = k; }, fly(alt, speed) { const v = game.view.v; v.alt = alt; v.speed = speed; v.vx = Math.cos(v.a) * speed; v.vy = Math.sin(v.a) * speed; v.throttle = v.thr = .8; },
   // to the nearest door that leads into a kind of inside; and out again by the one you came in by
   door(kind) {
     const W = __pm.W, me = game.view.me, L = W.buildings.filter(b => !b.deck && !b.turbine).sort((a, b) => Math.hypot(a.x - me.x, a.y - me.y) - Math.hypot(b.x - me.x, b.y - me.y)); let n = 0;

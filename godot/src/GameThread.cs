@@ -56,6 +56,7 @@ public sealed class GameThread
     public readonly ConcurrentQueue<Action<dynamic>> Asks = new();   // from Godot's thread, done before the next step
     public readonly ConcurrentQueue<float> Times = new();            // ms of each step, for the readout
     public readonly ConcurrentQueue<string> Longs = new();           // steps over 40 ms and what they were doing, for the drive's report
+    public (string text, double until) Said = ("", 0);
     public volatile bool Running, Stop, Failed;
     public volatile string Status = "starting";
     public (int size, int layers, byte[] color, byte[] mat) Textures;
@@ -140,6 +141,7 @@ public sealed class GameThread
         public void WorkerPost(string s) => g.towns.In.Add(s);
         public string WorkerTake() => g.towns.Out.TryDequeue(out var s) ? s : null;
         public void Log(string s) => GD.Print(s);
+        public void Say(string s, double seconds) => g.Said = (s, Now + seconds);   // the game's own messages
         public void Clear(double ms) => V8Tasks.Run(ms);
         string At(string p) => Path.Combine(g.data, p.Replace("..", ""));
         public int Size(string p) { var f = new FileInfo(At(p)); return f.Exists ? (int)f.Length : -1; }
