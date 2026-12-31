@@ -1,6 +1,7 @@
 // Just enough of a browser for the game to run in a bare V8: elements, storage and a canvas that do nothing, timers and files
 // that the host works. `host` is the C# side (or check.mjs's stand-in for it).
 import { Recorder } from './canvas.js';
+import { AudioContext, Deck } from './audio.js';
 const g = globalThis, bus = new Map();
 export const listen = (t, f) => { if (!bus.has(t)) bus.set(t, []); bus.get(t).push(f); };
 export const fire = (t, e = {}) => { for (const f of bus.get(t) || []) f({ preventDefault() {}, stopPropagation() {}, target: null, ...e }); };
@@ -32,7 +33,7 @@ export function happen(id, type, e = {}) { const el = $(id), q = { preventDefaul
 export function press(id, n) { const q = $(id).__shape?.all[n]; if (n >= 0 && !q) return; happen(id, 'click', q && { target: Object.assign(q, { closest(sel) { const k = sel.match(/^\[data-(\w+)\]$/)?.[1]; for (let p = q; p?.dataset; p = p.up) if (k ? k in p.dataset : sel[0] === '.' ? p.cls.split(' ').includes(sel.slice(1)) : p.tag === sel) return p; return null; } }) }); }
 // The title and the pause screen: which buttons they have, in the order a gamepad goes through them (padFocusMove in game.js; those with a g are Godot's own, frame.js),
 // and what is hidden when the page opens
-const PAGES = { startOverlay: ['saveNoteYes', 'saveNoteNo', 'seedRandom', 'seedDaily', 'startButton', 'altButton', 'gBring', 'gLeave'], pauseOverlay: ['resumeButton', 'mapButton', 'gCopy', 'newCity', 'gTitle', 'gQuit', 'gQuality', 'viewToggle', 'weatherToggle', 'gDensity', 'gFull', 'gSync', 'gMouse', 'gHud', 'gSize'] };
+const PAGES = { startOverlay: ['saveNoteYes', 'saveNoteNo', 'seedRandom', 'seedDaily', 'startButton', 'altButton', 'gBring', 'gLeave'], pauseOverlay: ['resumeButton', 'mapButton', 'gCopy', 'newCity', 'gTitle', 'gQuit', 'gQuality', 'viewToggle', 'weatherToggle', 'gDensity', 'gFull', 'gSync', 'gMouse', 'gHud', 'gSize', 'gAll', 'gEffects', 'gRadio'] };
 const HIDDEN = new Set(['altButton', 'saveNote', 'pauseOverlay', 'gpsBar', 'bigMap', 'actMenu', 'homeTip', 'gameRow']), IN = { saveNoteYes: 'saveNote', saveNoteNo: 'saveNote' };
 const buttons = page => (PAGES[page] || []).map($), focused = () => [...buttons('startOverlay'), ...buttons('pauseOverlay')].filter(b => b.classList.contains('padfocus'));
 export const type = (id, text) => { const el = $(id); el.value = text; };
@@ -92,7 +93,7 @@ export function hearWorkers(ms) {
     worker.onmessage({ data: m.t === 'whole' ? town : m }); if (m.t === 'whole') { town = null; return; }
   }
 }
-g.Audio = g.Image = function () { return element(); };
+g.Audio = g.Image = function () { return element(); }; if (host.HasSound) { g.AudioContext = AudioContext; g.Audio = Deck; }
 
 // timers, run between steps
 let timers = [], timerId = 0;
@@ -106,6 +107,6 @@ if (!g.TextDecoder) g.TextDecoder = class { decode(u) { let s = ''; for (let i =
 // the vehicles' and the people's models come from files; there is nothing else to fetch
 const file = path => { const n = host.Size(path); if (n < 0) return null; const u = new Uint8Array(n); host.Read(path, u); return u; };
 g.fetch = async url => {
-  const path = String(url).replace(/^\//, ''), u = path.startsWith('models/') ? file(path) : null;
+  const path = String(url).replace(/^\//, ''), u = path.startsWith('models/') || path === 'music/index.json' ? file(path) : null;
   return u ? { ok: true, status: 200, arrayBuffer: async () => u.buffer, json: async () => JSON.parse(new TextDecoder().decode(u)) } : { ok: false, status: 404, json: async () => null, arrayBuffer: async () => new ArrayBuffer(0) };
 };

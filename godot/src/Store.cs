@@ -64,7 +64,7 @@ public sealed class Store
 /// The settings that are Godot's own (settings.json); weather, density and view distance are the game's, and lie with the saves.
 public sealed class Settings
 {
-    public string Quality { get; set; } public bool Full { get; set; } = true; public bool Sync { get; set; } = true; public double Mouse { get; set; } = 1; public bool Hud { get; set; } = true; public double Size { get; set; } = 1;
+    public string Quality { get; set; } public bool Full { get; set; } = true; public bool Sync { get; set; } = true; public double Mouse { get; set; } = 1; public bool Hud { get; set; } = true; public double Size { get; set; } = 1; public double All { get; set; } = 1; public double Effects { get; set; } = 1; public double Radio { get; set; } = .58;
     static string file; public static bool Kept => file != null;
     public static Settings Load(string dir)
     {

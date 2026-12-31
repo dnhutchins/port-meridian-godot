@@ -6,3 +6,4 @@ godot/shaders/tables.gdshaderinc
 *.uid
 *.import
 probes/city/client.js
+.music/

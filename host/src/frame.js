@@ -598,7 +598,7 @@ function __driveStep(dt) {
 }
 // ---- the title and the pause screen: what is Godot's in them, and what differs from a page
 var __built; const __do = what => globalThis.host.Write?.('', 4, what), __on = (id, f) => document.getElementById(id).addEventListener('click', f);
-for (const [id, what] of [['gQuality', 'quality'], ['gFull', 'full'], ['gSync', 'sync'], ['gMouse', 'mouse'], ['gHud', 'hud'], ['gSize', 'size'], ['gQuit', 'quit'], ['gLeave', 'quit'], ['gBring', 'bring']]) __on(id, () => __do(what));
+for (const [id, what] of [['gQuality', 'quality'], ['gFull', 'full'], ['gSync', 'sync'], ['gMouse', 'mouse'], ['gHud', 'hud'], ['gSize', 'size'], ['gAll', 'all'], ['gEffects', 'effects'], ['gRadio', 'radio'], ['gQuit', 'quit'], ['gLeave', 'quit'], ['gBring', 'bring']]) __on(id, () => __do(what));
 __on('gCopy', () => { __do('copy ' + W.worldSeed()); toast('City seed copied: ' + W.worldSeed()); });
 // back to the title: the city stays as it is, and PLAY goes on where you stood
 __on('gTitle', () => { saveAll(); paused = false; gameStarted = false; keys = Object.create(null); $('pauseOverlay').classList.add('hidden'); $('startOverlay').classList.remove('hidden'); padFocusClear(); refreshTitle(); });
@@ -617,7 +617,7 @@ function __bring(text) {
   newOfflineSession(SAVES.lastPlayed(store) || W.worldSeed()); toast(`${keys.length} things brought over from the browser.`);
 }
 globalThis.__game = {
-  goOn: __goOn, bring: __bring, save: saveAll, get paused() { return paused; }, get started() { return gameStarted; }, get seed() { return W.worldSeed(); },
+  sfx, radio: () => { const s = radioPlayer.getState(); return `${s.station.name}, ${s.track?.title}, ${s.playing ? 'playing' : 'off'}${s.muted ? ', muted' : ''}`; }, goOn: __goOn, bring: __bring, save: saveAll, get paused() { return paused; }, get started() { return gameStarted; }, get seed() { return W.worldSeed(); },
   get rail() { return status.rail; }, get menu() { return menuOpen; }, status: () => status, marks: __marks, map: __mapCtx, get mapOpen() { return bigMap.mapOpen; }, get gps() { return bigMap.gps; }, bm, over: ctx, radar: mctx, get pads() { return padPrompts(); },
   tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, walkStart: __walkStart, get walkSaid() { return __walkSaid; }, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
   get view() { return { room: [...__roomAt, ISO.fade, cameraMode === 'third' && !me?.inside ? 1 : 0], c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },

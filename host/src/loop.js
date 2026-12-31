@@ -1,6 +1,7 @@
 // One step of the game, called by the host: input in, state out.
 import { type, boxOf, happen, press, padWords, fire, hearWorkers, pad, runTimers } from './page.js';
 import { tidy } from './canvas.js';
+import { soundSend, soundStep } from './audio.js';
 import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, puff, rigBegin, rigEnd, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer, rigBegin, rigEnd, puff };
@@ -14,6 +15,7 @@ const API = {
   mouse(id, type, x, y, button, delta) { const e = { button, deltaY: delta, offsetX: x, offsetY: y, clientX: x, clientY: y, movementX: 0, movementY: 0 }; if (type === 'mousemove' || type === 'mouseup') fire(type, e); else happen(id, type, e); },
   // the title and the pause: a city's seed typed in (and played at once), the game saved, the window left alone, a browser's saves
   seed(text, go) { type('seedInput', text); happen('seedInput', 'change'); if (go) press('startButton', -1); }, save() { game.save(); return true; }, blur() { fire('blur'); }, bring(text) { game.bring(text); },
+  radio(v) { happen('radioVolume', 'input', { target: { value: v } }); }, radioSays: () => game.radio(), sound(name, ...a) { game.sfx[name](...a); },
   padGone() { pad.connected = false; },
   mapSays() { const b = game.bm, p = game.gps; return [game.mapOpen ? 1 : 0, b.x, b.y, b.s, b.sel ? b.sel.x : 1e9, p ? p.x : 1e9].join(' '); },
   mapAt(x, y, s) { Object.assign(game.bm, { x, y, s }); }, press(id, n) { press(id, n); }, box(id, w, h) { boxOf(id, w, h); },
@@ -70,7 +72,8 @@ const API = {
   // onto the nearest road, along it
   toRoad() { const W = __pm.W, me = game.view.me, v = game.view.v, q = W.nearestRoadSample(me.x, me.y, 4000); if (!q) return 'no road'; const p = W.sampleRoad(W.roadPaths[q.ri], q.s), n = W.sampleRoad(W.roadPaths[q.ri], q.s + 30); me.x = p.x; me.y = p.y; if (v) { v.x = p.x; v.y = p.y; v.z = undefined; v.a = Math.atan2(n.y - p.y, n.x - p.x); } return 'on ' + W.roadPaths[q.ri].kind; },
   step(dt) {
-    if (game.paused) { runTimers(); __pm.step(dt); if (host.Draw2D) padWords(game.pads); return; }   // (the last picture stays; the gamepad is still heard)
+    if (host.HasSound) soundStep();
+    if (game.paused) { runTimers(); __pm.step(dt); if (host.Draw2D) padWords(game.pads); soundSend(); return; }   // (the last picture stays; the gamepad is still heard)
     game.goOn(); const t0 = performance.now(); runTimers(); hearWorkers(1.5); const q = game.view.c || game.view.me; beginStep(q.x, q.y);
     game.over.reset(); if (held) place(__pm, ...held); game.driveStep(dt); __pm.step(dt);
     const V = game.view, c = V.c, e = V.env, h = head; let i = 0;
@@ -86,7 +89,7 @@ const API = {
     const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
     host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS, loose[0].v, loose[0].n * LOOSE_FLOATS, loose[1].v, loose[1].n * LOOSE_FLOATS, out.people, out.np, out.wear, out.nw);
-    if (host.Draw2D) { tidy(); padWords(game.pads); host.Draw2D(0, game.over.a, game.over.n, game.over.words.join('\n')); if (game.radar.n && game.radar.version !== radarAt) { radarAt = game.radar.version; host.Draw2D(1, game.radar.a, game.radar.n, game.radar.words.join('\n')); } { const m = game.map; let same = m.n === mapWas.length; if (same) for (let k = 0; k < m.n; k++) if (m.a[k] !== mapWas[k]) { same = false; break; } if (!same) { mapWas = m.a.slice(0, m.n); host.Draw2D(2, m.a, m.n, m.words.join('\n')); } }   // (nothing moves on it: nothing to draw again)
+    soundSend(); if (host.Draw2D) { tidy(); padWords(game.pads); host.Draw2D(0, game.over.a, game.over.n, game.over.words.join('\n')); if (game.radar.n && game.radar.version !== radarAt) { radarAt = game.radar.version; host.Draw2D(1, game.radar.a, game.radar.n, game.radar.words.join('\n')); } { const m = game.map; let same = m.n === mapWas.length; if (same) for (let k = 0; k < m.n; k++) if (m.a[k] !== mapWas[k]) { same = false; break; } if (!same) { mapWas = m.a.slice(0, m.n); host.Draw2D(2, m.a, m.n, m.words.join('\n')); } }   // (nothing moves on it: nothing to draw again)
       const M = game.marks; if (M.a.length || marked) { marked = M.a.length > 0; host.Marks(new Float64Array(M.a), M.words.join('\n')); } }
   }
 };

@@ -13,4 +13,7 @@ test -x build/port-meridian/port-meridian.x86_64 && ls build/port-meridian/data_
 cp -r godot/data build/port-meridian/data && rm -f build/port-meridian/data/.gdignore
 cp -r compare build/port-meridian/compare
 cp game/apps/client/public/models/CREDITS.md build/port-meridian/MODEL-CREDITS.md 2>/dev/null || true
+cp game/SOUNDTRACK_LICENSES.md build/port-meridian/MUSIC-LICENSES.md; cp godot/fonts/LICENSES.txt build/port-meridian/FONT-LICENSES.txt
+# MUSIC=a folder: the radio's pieces, fetched into it if they aren't there yet (host/music.mjs). Without it the game has no radio
+if [ -n "${MUSIC:-}" ]; then node host/music.mjs "$MUSIC"; cp -r "$MUSIC" build/port-meridian/data/music; fi
 tar -C build -czf build/port-meridian-linux.tar.gz port-meridian && ls -lh build/port-meridian-linux.tar.gz

@@ -24,6 +24,7 @@ public partial class Main : Node3D
     {
         Mem.Setup();
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        { var st = System.Array.Find(OS.GetCmdlineUserArgs(), a => a.StartsWith("--sound-test=")); if (st != null) { Synth.Test(st[13..]); System.Environment.Exit(0); } }
         { var cs = System.Array.Find(OS.GetCmdlineUserArgs(), a => a.StartsWith("--check-saves=")); if (cs != null) { var d = cs[14..]; if (OS.GetCmdlineUserArgs().Contains("--verify")) { System.Environment.Exit(Store.Verify(d)); } Store.Torture(d); } }
         foreach (var a in OS.GetCmdlineUserArgs()) { var p = a.TrimStart('-').Split('=', 2); opt[p[0]] = p.Length > 1 ? p[1] : ""; }
         for (var k = Key.A; k <= Key.Z; k++) Codes[k] = "Key" + (char)k; for (var k = Key.Key0; k <= Key.Key9; k++) Codes[k] = "Digit" + (char)k;
@@ -40,7 +41,7 @@ public partial class Main : Node3D
         var ui = new CanvasLayer(); AddChild(ui); text = new Label { Position = new(18, 150) }; text.AddThemeFontSizeOverride("font_size", 13); text.AddThemeConstantOverride("outline_size", 5); text.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .8f)); ui.AddChild(text);
         title = new Label { Position = new(14, 40) }; title.AddThemeFontSizeOverride("font_size", 26); ui.AddChild(title);
         if (opt.ContainsKey("fps")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        string card = RenderingServer.GetVideoAdapterName(); bool pictures = opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("costs"); direct = opt.Keys.Any(k => k is "compare" or "shots" or "costs" or "check" or "ride" or "walk" or "journey" or "drive" or "direct" or "cities"); titled = opt.GetValueOrDefault("part") == "title" || opt.ContainsKey("cities"); if (!direct) { set = Settings.Load(opt.GetValueOrDefault("saves") is { Length: > 0 } own ? own : ProjectSettings.GlobalizePath("user://")); GetTree().AutoAcceptQuit = false; GetWindow().FilesDropped += f => { foreach (var x in f) Bring(x); }; if (set.Full && !opt.ContainsKey("window")) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen); if (!set.Sync) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); hudScale = (float)set.Size; }
+        string card = RenderingServer.GetVideoAdapterName(); bool pictures = opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("costs"); direct = opt.Keys.Any(k => k is "compare" or "shots" or "costs" or "check" or "ride" or "walk" or "journey" or "drive" or "direct" or "cities" or "hear"); titled = opt.GetValueOrDefault("part") == "title" || opt.ContainsKey("cities"); if (!direct) { set = Settings.Load(opt.GetValueOrDefault("saves") is { Length: > 0 } own ? own : ProjectSettings.GlobalizePath("user://")); GetTree().AutoAcceptQuit = false; GetWindow().FilesDropped += f => { foreach (var x in f) Bring(x); }; if (set.Full && !opt.ContainsKey("window")) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen); if (!set.Sync) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); hudScale = (float)set.Size; }
         level = opt.GetValueOrDefault("quality") ?? (pictures ? "best" : set.Quality ?? Quality.For(card)); if (Array.IndexOf(Quality.Names, level) < 0) { GD.PushError("no such quality: " + level); level = "medium"; }
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         game = new GameThread(data, opt.GetValueOrDefault("seed", direct ? "harbor-falcon-42" : ""), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") || level is "low" or "medium" ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots) { Neon = opt.GetValueOrDefault("look") == "neon", Direct = direct && !titled, ViewAsked = direct || opt.ContainsKey("far") || opt.ContainsKey("normal"), Saves = direct && !opt.ContainsKey("saves") ? null : new Store(opt.GetValueOrDefault("saves") is { Length: > 0 } sd ? sd : ProjectSettings.GlobalizePath("user://saves")) }; hud = new Hud(game) { Do = Do }; hud.Title.Open = !direct || titled; hud.Shown = set.Hud; Labels(); ui.AddChild(hud); ui.MoveChild(hud, 0); lamps = new Lamps(this, GetWorld3D().Scenario); rain = new Rain(this, GetWorld3D().Scenario); world = new World(GetWorld3D().Scenario); Bounced(opt.GetValueOrDefault("light", "screen"));
@@ -48,9 +49,10 @@ public partial class Main : Node3D
         if (opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("check")) { game.FixedStep = 1 / 60.0; Picture(false); }   // nothing is drawn but the pictures: without a graphics card that is most of the time
         if (RenderingServer.GetVideoAdapterName().Contains("llvmpipe")) { GetViewport().Msaa3D = Viewport.Msaa.Disabled; RenderingServer.DirectionalShadowAtlasSetSize(2048, false); env.SsaoEnabled = env.GlowEnabled = false; }   // drawn by the processor
         if (opt.ContainsKey("costs")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        if (game.FixedStep == 0 && !opt.ContainsKey("silent") || opt.ContainsKey("sound")) { game.Heard = heard = new Sound(Path.Combine(data, "music")); AddChild(heard); Loud(); }
         Resized(); GetWindow().SizeChanged += Resized; game.Start();
         if (opt.ContainsKey("mem")) new System.Threading.Thread(() => { while (true) { System.Threading.Thread.Sleep(10000); Console.WriteLine($"{GameThread.Now:F0} s, {world?.Count} meshes, {game.Ops.Count} to come: C# {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20}, the game's engine {game.HeapHeld >> 20} + {game.HeapOutside >> 20}, the far towns' {game.WorkerHeld >> 20}\n{Mem.Report()}"); } }) { IsBackground = true }.Start();
-        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.ContainsKey("ride")) AutoRide(); else if (opt.ContainsKey("cities")) Cities(); else if (opt.ContainsKey("try")) Try(); else if (opt.ContainsKey("costs")) Costs(); else if (opt.TryGetValue("walk", out var foot)) AutoWalk(double.TryParse(foot, out var secs) ? secs : 600); else if (opt.TryGetValue("journey", out var far)) AutoJourney(double.TryParse(far, out var km) ? km : 100); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
+        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.ContainsKey("ride")) AutoRide(); else if (opt.ContainsKey("cities")) Cities(); else if (opt.ContainsKey("hear")) Hear(opt["hear"]); else if (opt.ContainsKey("try")) Try(); else if (opt.ContainsKey("costs")) Costs(); else if (opt.TryGetValue("walk", out var foot)) AutoWalk(double.TryParse(foot, out var secs) ? secs : 600); else if (opt.TryGetValue("journey", out var far)) AutoJourney(double.TryParse(far, out var km) ? km : 100); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
     }
     string level; Quality quality;
     void Use(Quality q)
@@ -64,7 +66,7 @@ public partial class Main : Node3D
     float hudScale = 1; Vector2I told; Vector2I size;   // of the picture, when it isn't the window's own
     Vector2I Size => size.X > 0 ? size : GetWindow().Size;
     void Resized() { var s = Size; if (size.X == 0) { var w = GetWindow(); float k = Math.Clamp(Math.Min(s.X / 1280f, s.Y / 720f), .7f, 4) * hudScale; if (Math.Abs(k - hud.Over.Per) > .001f) { hud.Over.Per = k; w.ContentScaleFactor = k; hud.Over.QueueRedraw(); } if (s == told) return; told = s; } game.Asks.Enqueue(a => a.resize(s.X, s.Y)); }
-    public override void _ExitTree() { game.Join(); world.Clear(); lamps.Clear(); rain.Clear(); }
+    public override void _ExitTree() { heard?.End(); game.Join(); world.Clear(); lamps.Clear(); rain.Clear(); }
 
     // ---- the game's state on the screen
     bool mapWas, held; Hud hud; double hudAt, sceneX, sceneY;   // the point the scene is drawn round, in the game's units
@@ -229,6 +231,7 @@ public partial class Main : Node3D
             if (Codes.TryGetValue(k.PhysicalKeycode, out var code)) { bool down = k.Pressed; game.Asks.Enqueue(a => a.key(code, down)); }
         }
     }
+    Sound heard; void Loud() { Sound.Loud(set.All, set.Effects, 1); double v = set.Radio; game.Asks.Enqueue(a => a.radio(v)); }
     bool direct, titled; Settings set = new();
     /// What the game's buttons and keys ask of the window (page.js and frame.js: host.Write with a 4).
     void Do(string what)
@@ -240,6 +243,7 @@ public partial class Main : Node3D
             case "full": full = !full; DisplayServer.WindowSetMode(full ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed); set.Full = full; break;
             case "sync": set.Sync = !set.Sync; DisplayServer.WindowSetVsyncMode(set.Sync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled); break;
             case "mouse": set.Mouse = Next(set.Mouse, .25, .5, .75, 1, 1.25, 1.5, 2, 3); break;
+            case "all": set.All = Next(set.All, 0, .2, .4, .6, .8, 1); Loud(); break; case "effects": set.Effects = Next(set.Effects, 0, .2, .4, .6, .8, 1); Loud(); break; case "radio": set.Radio = Next(set.Radio, 0, .2, .4, .58, .8, 1); Loud(); break;
             case "hud": hud.Shown = set.Hud = !hud.Shown; break;
             case "size": set.Size = Next(set.Size, .8, 1, 1.2, 1.4); hudScale = (float)set.Size; Resized(); break;
             case "quality": level = Quality.Names[(Array.IndexOf(Quality.Names, level) + 1) % Quality.Names.Length]; Use(Quality.Of(level)); set.Quality = level; set.Save(); Labels(); Say("quality: " + level + ((level is "low" or "medium") == game.View > 1 ? " (how far you see changes at the next start)" : "")); break;
@@ -249,7 +253,7 @@ public partial class Main : Node3D
         }
         set.Save(); Labels(); static double Next(double v, params double[] l) { int i = Array.FindIndex(l, q => q > v + .01); return l[i < 0 ? 0 : i]; }
     }
-    void Labels() { static string On(bool b) => b ? "ON" : "OFF"; foreach (var (id, v) in new[] { ("qualityName", level?.ToUpperInvariant()), ("fullName", On(set.Full)), ("syncName", On(set.Sync)), ("mouseName", $"{set.Mouse * 100:F0}%"), ("hudName", On(set.Hud)), ("sizeName", $"{set.Size * 100:F0}%") }) hud?.Text(id, v); }
+    void Labels() { static string On(bool b) => b ? "ON" : "OFF"; foreach (var (id, v) in new[] { ("qualityName", level?.ToUpperInvariant()), ("fullName", On(set.Full)), ("syncName", On(set.Sync)), ("mouseName", $"{set.Mouse * 100:F0}%"), ("hudName", On(set.Hud)), ("sizeName", $"{set.Size * 100:F0}%"), ("allName", $"{set.All * 100:F0}%"), ("effectsName", $"{set.Effects * 100:F0}%"), ("radioName", $"{set.Radio * 100:F0}%") }) hud?.Text(id, v); }
     // what the browser's game keeps, all of it, as a file
     const string BrowserLine = "(()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('pm.'))o[k]=localStorage.getItem(k)}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)]));a.download='port-meridian-saves.json';a.click()})()";
     void Bring(string file) { string s; try { if (new FileInfo(file).Length > 20 << 20) return; s = File.ReadAllText(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; } game.Asks.Enqueue(a => a.bring(s)); }
@@ -500,6 +504,15 @@ public partial class Main : Node3D
         if (!again) { Hand(hud.Title.SeedAt); await Next(); if (!hud.Title.Typing) { Bad("no typing"); return; } hud.Title.All(); foreach (var c in "Oak-7") Press(c == '-' ? Key.Minus : c == '7' ? Key.Key7 : (Key)char.ToUpper(c), c); Press(Key.Enter); } else Hand(hud.Title.Where("startButton") ?? default);
         double t = GameThread.Now; while (hud.Title.Open && GameThread.Now - t < 40) await Next(); await Wait(2); if (hud.Title.Open) { Bad("PLAY does nothing"); return; } Press(Key.Escape); await Wait(1); if (!hud.Pause.Open) { Bad("Escape doesn't stop the game"); return; } double was = set.Mouse; if (hud.Pause.Where("gMouse") is not { } m) { Bad("no button"); return; } Hand(m); await Wait(.5); if (set.Mouse == was) { Bad("a setting doesn't change"); return; }
         Press(Key.Escape); await Wait(1); if (hud.Page) { Bad("Escape doesn't go on"); return; } Press(Key.Escape); await Wait(1); GD.Print($"tried: {(again ? "the same city again" : "a city typed in")}, stopped, mouse {set.Mouse}, and out"); Hand(hud.Pause.Where("gQuit") ?? default); await Wait(8); Bad("QUIT does nothing");
+    }
+    /// `--hear=folder` (with `--seconds=`): what comes out is recorded while a car is driven, the horn blown, the station changed, the radio muted; and is there a gap?
+    async void Hear(string dir)
+    {
+        Directory.CreateDirectory(dir); while (!game.Running && !game.Failed) await Next(); await Wait(4); async System.Threading.Tasks.Task<string> Says() { string s = null; game.Asks.Enqueue(a => s = (string)a.radioSays()); while (s == null) await Next(); return s; }
+        var rec = new AudioEffectRecord(); AudioServer.AddBusEffect(0, rec); int part = 0; async System.Threading.Tasks.Task Part(string what, double secs) { rec.SetRecordingActive(true); await Wait(secs); rec.SetRecordingActive(false); rec.GetRecording()?.SaveToWav(Path.Combine(dir, $"{++part}-{what}.wav")); GD.Print($"{what}: the radio {await Says()}; {heard.Playing()}; gaps {heard.Gaps}, the synth {heard.Took:F1} ms a second, {heard.Synth.Nodes} nodes"); }
+        void Tap(string c, bool d) => game.Asks.Enqueue(a => a.key(c, d)); Tap("KeyE", true); await Wait(.2); Tap("KeyE", false); await Wait(3); await Part("standing", 3); game.Asks.Enqueue(a => a.toRoad()); Tap("KeyW", true); await Part("driving", 6); Tap("KeyH", true); await Wait(.1); Tap("KeyH", false); await Part("horn", 2); Tap("KeyW", false); Tap("KeyR", true); await Wait(.1); Tap("KeyR", false); await Part("next-station", 5); Tap("KeyM", true); await Wait(.1); Tap("KeyM", false); await Part("muted", 3); Tap("KeyM", true); await Wait(.1); Tap("KeyM", false); game.Asks.Enqueue(a => a.weather("rain")); await Wait(6); await Part("rain", 4); game.Asks.Enqueue(a => a.sound("explosion", 1, 0, 0)); await Part("explosion", 3); Tap("Escape", true); Tap("Escape", false); await Wait(1.5); await Part("pause", 3); Tap("Escape", true); Tap("Escape", false);
+        double secs = double.Parse(opt.GetValueOrDefault("seconds", "0")), t = GameThread.Now; double told = 0; while (GameThread.Now - t < secs && !game.Failed) { if (GameThread.Now - told > 60) { told = GameThread.Now; GD.Print($"{(told - t) / 60:F0} min: gaps {heard.Gaps}, {heard.Playing()}, the synth {heard.Took:F1} ms a second, {heard.Synth.Nodes} nodes, {System.Environment.WorkingSet >> 20} MB"); } if (steps[^1].H[34] < 0) { game.Asks.Enqueue(a => a.drive(180)); await Wait(3); } await Next(); }
+        GD.Print($"heard: gaps {heard.Gaps}"); GetTree().Quit(game.Failed || heard.Gaps > 0 ? 1 : 0);
     }
     /// `--cities`: from the start to the title, from PLAY to the city, and six cities one after another: how long each takes, and the memory.
     async void Cities()
