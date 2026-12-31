@@ -45,7 +45,7 @@ The models are up to 15,000 triangles within 8 m, under 4,000 to 36 m and under 
 ## 3. What is made
 
 1. **People, with the browser's own models and walk.** The 5 general figures at their levels, the 11 named ones and the 2 officers, their clothes, hair and colours by seed, umbrellas in the rain. `people.js` and `gait.js` run as they are and give each person's 21 bones; Godot's shader bends the figure. No model is made again and no walk is translated.
-   - The bones are blended between two steps, as vehicles are, so that people move as smoothly as the picture.
+   - The bones are blended between two steps, as vehicles are, so that people move as smoothly as the picture. Everyone on foot has a number of their own for this (`__who` in `frame.js`; until 2026-12-31 it was their road's, so two on one road could be taken for each other for a step).
    - Shadows from sun, moon and street lamps, and the lamps' light on them.
    - Skin, hair, denim and leather each with their own shine, in the light of stage 1.
    - One level of detail gives way to the next softly, and the furthest fade out.

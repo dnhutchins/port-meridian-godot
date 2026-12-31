@@ -454,6 +454,9 @@ function __render(dt) {
 // ---- everyone on foot, at a wheel, getting in or out: as the browser's drawObjects has them, after the vehicles
 // A person, `share` of the screen door. Over the last eighth before a level of detail ends, the next one has a growing part of the door.
 var __levelK = 1;
+// Whose bones they are, for the blend between two steps. A walker's `ri` is the road they are on, which others are on too: each has a number of their own, from 8 million
+// up (a Float32 is exact to 16). A driver's `ri` is made of the vehicle's number and stays.
+var __folk = false, __whoN = 0; const __whos = new WeakMap(); function __who(p) { let k = __whos.get(p); if (k === undefined) __whos.set(p, k = 8e6 + (__whoN = (__whoN + 1) % 8e6)); return k; }
 function __person(p, d, share, c = activeCamera, lod) {
   if (d < 400 * VIEW) d = Math.hypot(d, (p.z !== undefined ? p.z : groundZ(p.x, p.y)) + 10 - c.z); const at = d / VIEW; lod = at < 360 ? 2 : at < 850 ? 1 : 0; const end = at < 80 ? 80 : at < 360 ? 360 : 0, t = end && at > end * .875 ? (at / end - .875) / .125 : 0;   // (people.json: from 8 and from 36 m)
   if (share <= .01) return; if (t <= 0) { GLR.personFade(share); drawPerson(p, lod); GLR.personFade(1); return; }
@@ -461,7 +464,7 @@ function __person(p, d, share, c = activeCamera, lod) {
 }
 function __people(c) {
   const near = (p, reach) => { if (p.hidden) return; const d2 = (p.x - c.x) ** 2 + (p.y - c.y) ** 2, R = reach * VIEW; if (d2 >= R * R || !inFrustum(p.x, p.y, 20)) return; __person(p, Math.sqrt(d2), 1 - smooth01((Math.sqrt(d2) / R - .85) / .15)); };
-  for (const p of peds) near(p, 3000); for (const p of ambient) near(p, 1200); for (const p of stagePeople) near(p, 3000);
+  __folk = true; for (const p of peds) near(p, 3000); for (const p of ambient) near(p, 1200); for (const p of stagePeople) near(p, 3000); __folk = false;
   if (currentVehicle !== boardPrev.v) { if (currentVehicle && !boardPrev.v) boardAnim(localAvatar, 'in', currentVehicle, boardPrev.foot); else if (!currentVehicle && boardPrev.v) boardAnim(localAvatar, 'out', boardPrev.v); boardPrev.v = currentVehicle; }
   if (!currentVehicle) boardPrev.foot = { x: localAvatar.x, y: localAvatar.y };
   for (const f of SEATED) { const d = Math.hypot(f.x - c.x, f.y - c.y); if (f.player) drawPerson(f, 2); else __person(f, d, 1 - smooth01((d / VIEW - 480) / 110)); } SEATED.length = 0;   // (a driver is there from 60 m on: softly)

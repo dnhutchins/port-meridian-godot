@@ -10,7 +10,7 @@ globalThis.host = { View: far ? 'far' : 'normal', Card: '', FarLights: 48, Seed:
 const A = globalThis.__api, turn = () => new Promise(r => setImmediate(r)), key = down => A.key('KeyE', down);
 A.start(); for (let i = 0; i < 1500; i++) { A.step(1 / 60); await turn(); if (i > 200 && !A.state().todo && A.state().models > 10) break; }
 key(true); for (let i = 0; i < 5; i++) A.step(1 / 60); key(false); for (let i = 0; i < 200; i++) A.step(1 / 60);
-console.log(A.drive(120)); const P = 284; const W = globalThis.__pm.W, hidden = (x, y, cz) => { const d = Math.hypot(x, y); if (cz > 80) return false; for (let s = 30; s < d - 20; s += 15) if (W.hitBuilding(F.h[3] + x / d * s, F.h[4] + y / d * s, 4, 4)) return true; return false; }; const VIEW = far ? 2 : 1, step = 10000 / (120 * 60); let was = new Map(), jumps = [], crash = false, n = 0, seen = 0, most = 0;
+console.log(A.drive(120)); const P = 284; const W = globalThis.__pm.W, hidden = (x, y, cz) => { const d = Math.hypot(x, y); if (cz > 80) return false; for (let s = 30; s < d - 20; s += 15) if (W.hitBuilding(F.h[3] + x / d * s, F.h[4] + y / d * s, 4, 4)) return true; return false; }; const VIEW = far ? 2 : 1, step = 10000 / (120 * 60); const parked = new Map(); let was = new Map(), jumps = [], crash = false, n = 0, seen = 0, most = 0;
 while (globalThis.__game.drive) {
   A.step(1 / 60); await turn(); n++; const now = new Map(), [cx, cy, yaw] = [F.h[3] - F.h[1], F.h[4] - F.h[2], F.h[6]], dup = new Map();
   for (let i = 0; i < F.np; i += P) {
@@ -19,11 +19,11 @@ while (globalThis.__game.drive) {
   }
   seen += dup.size; most = Math.max(most, dup.size);
   // in the middle of the view only: at its edges people are left out while nobody sees them
-  const see = q => q.a < .5 && q.d > 12 && !hidden(q.x, q.y, F.h[5] - W.terrainHeight(F.h[3], F.h[4])), slack = (q, k) => .15 + 2.2 * Math.abs(q.d - (k?.d ?? q.d + step)) / (q.d < 25 ? 1 : 4.5) / VIEW, walks = q => W.peds.some(p => p.ri === q.k), hit = q => { const v = !walks(q) && W.vehicleById.get(q.k / 31); return !walks(q) && (!v || v.rb !== undefined || v.over || v.damage > 0); },   // (the test drive rams other cars: one that has rolled hides its driver until it stands again, and some get out)
+  const see = q => q.a < .5 && q.d > 12 && !hidden(q.x, q.y, F.h[5] - W.terrainHeight(F.h[3], F.h[4])), slack = (q, k) => .15 + 2.2 * Math.abs(q.d - (k?.d ?? q.d + step)) / (q.d < 25 ? 1 : 4.5) / VIEW, walks = q => q.k >= 8e6, hit = q => { const v = !walks(q) && W.vehicleById.get(q.k / 31); return !walks(q) && (!v || v.rb !== undefined || v.over || v.damage > 0 || n - (parked.get(v.id) ?? -999) < 120); },   // (the test drive rams other cars: one that has rolled hides its driver until it stands again, and some get out; and the game gives a parked car its driver when it is pushed or drives off)
     note = (what, id, q) => hit(q) || crash && what === 'came' || jumps.push({ what, d: Math.round(q.d), share: +q.share.toFixed(2), t: +(n / 60).toFixed(1), who: id, walks: walks(q) });
   crash = [...was].some(([id, q]) => q.d < 200 && !now.has(id) && hit(q));
   if (n > 1) { for (const [id, q] of now) if (see(q) && !was.has(id) && q.share > slack(q)) note([...was.values()].some(w => w.k === q.k) ? 'level' : 'came', id, q); for (const [id, q] of was) if (see(q) && !now.has(id) && q.share > slack(q)) note([...now.values()].some(w => w.k === q.k) ? 'level' : 'went', id, q); }
-  was = now;
+  was = now; for (const v of W.vehicles) if (v.dormant) parked.set(v.id, n);
 }
 const by = w => jumps.filter(j => j.what === w); console.log(`${n} steps, people drawn: ${(seen / n).toFixed(1)} on average, ${most} at most`);
 for (const w of ['came', 'went', 'level']) console.log(w, by(w).length, by(w).sort((a, b) => a.d - b.d).slice(0, 12).map(j => `${j.d} m (${j.share}) at ${j.t} s ${j.walks ? '' : 'driver ' + j.who}`).join(', '));

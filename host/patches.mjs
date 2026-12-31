@@ -45,7 +45,7 @@ const PATCHES = [
   ['soft smoke of tyres and engines', `    const pts = []; for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2, h = Math.cos(ang) * s, vz = Math.sin(ang) * s; pts.push({ x: p.x + rx * h, y: p.y + ry * h, z: p.z + vz }); }
     worldPolyT(pts, [p.rgb[0], p.rgb[1], p.rgb[2], a], 1, null, 0);`, '    __host.puff(p.x, p.y, p.z, s * 1.25, rx, ry, p.rgb, a);', 1],
   ['no painted pools under the floodlights', 'if(on)for(const M of ap.masts){', 'if(false)for(const M of ap.masts){', 1],   // (they are real lights: __statics)
-  ['whose bones they are', 'GLR.person(M.gpu,parts,[p.x,p.y,base],BONEBUF,PAL);', 'GLR.person(M.gpu,parts,[p.x,p.y,base],BONEBUF,PAL,p.player?-1:p.ri|0);', 1],   // (between two steps each person's are blended: World.cs, People)
+  ['whose bones they are', 'GLR.person(M.gpu,parts,[p.x,p.y,base],BONEBUF,PAL);', 'GLR.person(M.gpu,parts,[p.x,p.y,base],BONEBUF,PAL,p.player?-1:__folk?__who(p):p.ri|0);', 1],   // (between two steps each person's are blended: World.cs, People)
   // a chunk that isn't ready is waited for, not drawn by hand
   ['no building by hand', /function drawBuildingAt\([^)]*\) ?\{/, 'return;'],
   ['no ground by hand', /function drawTerrainArea\([^)]*\)\{/, 'return;'],
