@@ -61,6 +61,8 @@ const API = {
   station(k = -1) { const W = __pm.W, m = game.view.me, S = W.stationsNear({ x: m.x - 60000, y: m.y - 60000, w: 120000, h: 120000 }, 0).sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))[0], G = W.stationGeom(S), q = G.machines.find(o => o.k === k); m.x = S.x + q.u; m.y = S.y + q.v + (k < 0 ? 0 : 6); m.z = k < 0 ? undefined : G.zp; m.vx = m.vy = 0; return S.name; },
   railSays: () => (game.rail?.phase || 'none') + (game.rail?.board ? ' in' : ''),
   platform() { const W = __pm.W, m = game.view.me, R = game.rail; if (!R) return 'no ticket'; const L = W.railLine(W.stationByKey(R.from), W.stationByKey(R.to)), G = W.stationGeom(W.stationByKey(R.from)), l = G.lines.find(q => q.key === R.to), I = G.islands[l.k], p = W.railPoint(L, R.fromA ? L.sA : L.sB); m.x = p.x + 40; m.y = G.st.y + l.tv + (Math.sign(I.c - l.tv) || 1) * 33; m.z = G.zp; m.vx = m.vy = 0; return `platform ${R.plat}`; },
+  // a car beside you on the nearest road, wherever you are
+  car() { const W = __pm.W, me = game.view.me; if (game.view.v || me.inside) return 'no'; API.toRoad(); const q = W.nearestRoadSample(me.x, me.y, 4000), p = W.sampleRoad(W.roadPaths[q.ri], q.s), v = W.addVehicle('sport', me.x, me.y, Math.atan2(p.ty, p.tx)); me.x += -p.ty * 18; me.y += p.tx * 18; me.z = undefined; me.vx = me.vy = 0; return v.type; },
   damage(k) { const v = game.view.v; if (v) v.damage = k; }, fly(alt, speed) { const v = game.view.v; v.alt = alt; v.speed = speed; v.vx = Math.cos(v.a) * speed; v.vy = Math.sin(v.a) * speed; v.throttle = v.thr = .8; },
   // to the nearest door that leads into a kind of inside; and out again by the one you came in by
   door(kind) {

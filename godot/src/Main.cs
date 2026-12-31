@@ -533,9 +533,10 @@ public partial class Main : Node3D
         while (T() < minutes && !game.Failed)
         {
             if (city < towns.Length && T() >= minutes * city / towns.Length) { if (third.Count > 0) { third.Sort(); said.Add($"{towns[city - 1]}: steps {At(third, .5):F1} ms in the middle, 99 in 100 {At(third, .99):F1}, longest {third[^1]:F0}"); third.Clear(); } if (!hud.Title.Open) { game.Asks.Enqueue(a => a.key("Escape", true)); game.Asks.Enqueue(a => a.key("Escape", false)); await Wait(.5); game.Asks.Enqueue(a => a.press("gTitle", -1)); } string s = towns[city++]; game.Asks.Enqueue(a => a.seed(s, true)); await For("a new city", 25); while (game.Times.TryDequeue(out _)) { } }
+            if (turn % 4 is 0 or 2 && steps[^1].H[28] < 0) { game.Asks.Enqueue(a => a.car()); await For("into a car", 5); game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await For("into a car", 4); if (steps[^1].H[28] < 0) GD.Print("  no car: turn " + turn); }
             switch (turn++ % 4)
             {
-                case 0: await For("into a car", 3); if (steps[^1].H[28] < 0) { game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await For("into a car", 3); } game.Asks.Enqueue(a => a.drive(180)); await For("driving", 183); break;
+                case 0: { string w = null; game.Asks.Enqueue(a => { try { w = (string)a.drive(180); } catch (Exception e) { w = e.Message; } }); while (w == null) await Next(); GD.Print("  drive: " + w); await For("driving", 183); break; }
                 case 1: await Until("walking", StartWalkAsync(150)); break; case 2: await Until("far away", StartJourneyAsync(20, 400, 1)); break; case 3: await Until("by train", Ride()); break;
             }
         }
