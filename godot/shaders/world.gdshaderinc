@@ -1,6 +1,6 @@
 // What the browser version's MESH_VS and FS do (gl-renderer.js), as far as stage 0 needs it. Written around by World.cs:
-//   OBJ   buildings or props: every version of them is in the mesh, and which shows is decided per building here
-//   PROP  props: each from one distance to another
+//   kind  a value, not a program of its own (each costs some 50 MB of memory with the driver): 0 ground and layers, 1 buildings and 2 props (every version of them is
+//         in the mesh, and which shows is decided per building here; props each from one distance to another), 3 a room
 //   NEARD the depth lift worked out per pixel (close to the camera, where a big polygon reaches past it)
 //   TRANS see-through
 //   FAR   a far town's blocks: a shape and its measures (MeshData.FarBlocks), what INST_VS does in the browser
@@ -9,6 +9,7 @@
 #include "res://shaders/wet.gdshaderinc"
 uniform sampler2DArray tex : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray mat_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform int kind = 0;
 uniform vec3 cam;          // where the camera is, whatever is being drawn (in the shadow passes too)
 uniform float night_e;     // how lit the lit windows are
 uniform vec3 reach_r;      // VIEW, DEEP_R, NEAR_R
@@ -48,13 +49,13 @@ void vertex() {
 void vertex() {
   v_ex = floor(CUSTOM0 * 255.0 + 0.5); v_mat = floor(CUSTOM1 * 255.0 + 0.5); v_kb = vec2(1.0, CUSTOM2.w * 0.1);
   v_n = CUSTOM3.z > 0.5 ? NORMAL : vec3(0.0); v_w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-#ifdef OBJ
-  vec3 at = MODEL_MATRIX[3].xyz; vec2 c = at.xz + CUSTOM2.xy; float dc = length(c - cam.xz) * 10.0; int t = int(v_mat.z), fc = int(v_mat.w); bool lit = inst.x > 0.5, hide; float k;
+  if (kind == 1 || kind == 2) {
+  vec3 at = MODEL_MATRIX[3].xyz; vec2 c = at.xz + CUSTOM2.xy; float dc = length(c - cam.xz) * 10.0; int t = int(v_mat.z), fc = int(v_mat.w); bool lit = inst.x > 0.5, hide = false; float k = 1.0;
   vec2 two = floor(CUSTOM3.xy * 255.0 + 0.5);
-#ifdef PROP
+  if (kind == 2) {
   float reach = two.x + two.y * 256.0;
   hide = dc >= reach || dc < CUSTOM2.z; for (int i = 0; i < hide_n; i++) { vec4 h = hide_props[i >> 1]; if (length(c - ((i & 1) == 0 ? h.xy : h.zw)) < 0.005) hide = true; } k = ((t & 2) != 0 ? inst.z : 1.0) * ((t & 1) != 0 ? 1.0 - smoothstep(reach - 600.0, reach, dc) : 1.0);
-#else
+  } else {
   float wide = reach_r.x, deep = reach_r.y, near = inst.y > 0.5 ? reach_r.z : 0.0;
   hide = (t & 128) != 0 ? ((t & 1) != 0 ? dc >= deep : (dc < deep || dc >= near)) : ((t & 1) != 0 && dc >= near) || ((t & 2) != 0 && dc < near);
   if (length(c - hide_at) < 0.05) { }   // (stage 0 draws it all the same: the browser version draws it by hand)
@@ -65,10 +66,10 @@ void vertex() {
   }
   if ((t & 32) != 0) { float lim = ((t & 64) != 0 ? 1500.0 : 2400.0) * wide; k = inst.z * (1.0 - smoothstep(lim - 300.0, lim, dc)); }
   else { k = inst.z * (1.0 - smoothstep(7900.0, 8700.0, dc)); if ((t & 16) != 0) k *= 1.0 - smoothstep(2688.0 * wide, 3200.0 * wide, dc); }
-#endif
+  }
   if (((t & 4) != 0 && lit) || ((t & 8) != 0 && !lit) || k <= 0.0) hide = true;
   v_kb.x = k; if (hide) VERTEX = vec3(0.0);   // every corner of it: nothing is left to draw
-#endif
+  }
 #ifndef NEARD
   if (!IN_SHADOW_PASS && v_kb.y != 0.0) {     // markings lie on the road: the depth of a point a little nearer
     vec4 p = MODELVIEW_MATRIX * vec4(VERTEX, 1.0), q = PROJECTION_MATRIX * vec4(p.xy, min(p.z + lift(p.z, v_kb.y), -0.3), 1.0); POSITION = PROJECTION_MATRIX * p; POSITION.z = q.z / q.w * POSITION.w;
@@ -94,18 +95,14 @@ void fragment() {
   float door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))); if (door < v_ab.x || door >= v_ab.y) discard;
 #endif
   if (v_kb.x < 0.999 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) >= v_kb.x) discard;
-#ifdef ROOM
-  if (inst.x > 0.5 && !IN_SHADOW_PASS) {   // a room, seen from above (frame.js, __room): what stands between you and the eye is cut down to its foot, tall furniture there grows thin. In its shadows it stands whole
+#ifndef FAR
+  if (kind == 3 && inst.x > 0.5 && !IN_SHADOW_PASS) {   // a room, seen from above (frame.js, __room): what stands between you and the eye is cut down to its foot, tall furniture there grows thin. In its shadows it stands whole
     vec2 r = (v_w.xz - you) * 10.0; float dk = r.x + r.y, dd = abs(r.x - r.y), door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
     if (inst.x < 1.5) { float k = smoothstep(-2.0, 2.0, dk) * (1.0 - smoothstep(155.0, 170.0, dk)) * (1.0 - smoothstep(0.8, 1.0, dd / min(74.0, 14.0 + 0.9 * max(dk, 0.0))))   /* narrow beside you, wider towards the eye: a wall at your side stays */; if ((v_w.y - 3000.0) * 10.0 > mix(31.0, 4.4, k)) discard; }
     else if (door > 1.0 - 0.72 * smoothstep(0.0, 8.0, dk) * (1.0 - smoothstep(60.0, 76.0, dk)) * (1.0 - smoothstep(28.0, 38.0, dd))) discard;
   }
-#endif
-#ifdef PROP
-  if (!IN_SHADOW_PASS && too_close(VERTEX, FRAGCOORD.xy)) discard;
-#endif
-#if !defined(OBJ) && !defined(FAR) && !defined(ROOM)
-  if (inst.x > 0.0 && !IN_SHADOW_PASS) { vec2 g = (v_w.xz - cam.xz) * 10.0; float r2 = dot(g, g); if (r2 > inst.x * inst.x || inst.y > 0.0 && r2 < inst.y * inst.y) discard;
+  if (kind == 2 && !IN_SHADOW_PASS && too_close(VERTEX, FRAGCOORD.xy)) discard;
+  if (kind == 0 && inst.x > 0.0 && !IN_SHADOW_PASS) { vec2 g = (v_w.xz - cam.xz) * 10.0; float r2 = dot(g, g); if (r2 > inst.x * inst.x || inst.y > 0.0 && r2 < inst.y * inst.y) discard;
 if (inst.y < 0.0) {   // a layer that goes out softly; one with an inner reach has the rest of the screen door there, and gives way to the far towns
       float door = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))), r = sqrt(r2);
       if (inst.y > -2.0 ? door < smoothstep(0.7, 1.0, r / inst.x) : door >= min(smoothstep(0.7, 1.0, r / -inst.y), 1.0 - smoothstep(7900.0, 8700.0, r))) discard;

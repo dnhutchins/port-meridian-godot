@@ -22,7 +22,7 @@ public sealed class FarWorker
     {
         try
         {
-            string seed = null, code = File.ReadAllText(file); dynamic g = null; bool more = false; int asked = 0, told = 0;
+            string seed = null, code = File.ReadAllText(file); dynamic g = null; bool more = false, worked = false; int asked = 0, told = 0;
             void Start()
             {
                 js = new V8ScriptEngine(new V8RuntimeConstraints { MaxNewSpaceSize = 32, MaxOldSpaceSize = 2048 }, V8ScriptEngineFlags.AddPerformanceObject) { MaxRuntimeStackUsage = (UIntPtr)(48u << 20) };
@@ -31,7 +31,10 @@ public sealed class FarWorker
             Start();
             while (!stop)
             {   // a new wish list goes before the next town
-                string s = null; if (more ? In.TryTake(out s) : In.TryTake(out s, Timeout.Infinite)) { if (s.Contains("\"t\":\"seed\"")) seed = s; g.__tell(s); asked++; } else if (!more) return;
+                string s = null; bool got = more ? In.TryTake(out s) : In.TryTake(out s, worked ? 2000 : Timeout.Infinite);
+                // nothing to do for two seconds: the time to clear up, on this thread, where it holds up nobody (left alone it kept 340 MB through ten quiet minutes)
+                if (!got && !more && worked && !stop && !In.IsAddingCompleted) { worked = false; js.CollectGarbage(true); var q = js.GetRuntimeHeapInfo(); Held = (long)(q.TotalPhysicalSize + q.TotalExternalSize); continue; }
+                worked = true; if (got) { if (s.Contains("\"t\":\"seed\"")) seed = s; g.__tell(s); asked++; } else if (!more) return;
                 more = (bool)g.__more();
                 // the generator remembers all the land it has ever looked at: 450 MB more after 200 km. Large and with nothing to do, it starts afresh from the same seed
                 if (!more && Held > Most && asked > 20 && seed != null && In.Count == 0) { asked = 0; js.Dispose(); Start(); more = (bool)g.__more(); if (told++ < 3) GD.Print($"the far towns' engine began afresh at {Held >> 20} MB"); }

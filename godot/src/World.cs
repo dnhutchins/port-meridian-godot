@@ -34,9 +34,9 @@ public sealed class World
         Texture2DArray fine = null; { var l = new Godot.Collections.Array<Image>(); foreach (var n in new[] { "asphalt", "concrete", "slabs", "tiles", "grass", "gravel" }) foreach (var p in new[] { "color", "bump", "gloss" }) { var im = new Image(); if (im.LoadWebpFromBuffer(System.IO.File.ReadAllBytes(System.IO.Path.Combine(g.Data, "ground", $"{n}-{p}.webp"))) != Error.Ok) throw new Exception("no texture " + n); im.Convert(Image.Format.Rgb8); im.GenerateMipmaps(); l.Add(im); } fine = new Texture2DArray(); fine.CreateFromImages(l); foreach (var im in l) im.Dispose(); }
         for (int i = 0; i < 16; i++)
         {   // ground, buildings, props, rooms · far or near · solid or see-through
-            string[] kind = (i / 4) switch { 0 => ["", ""], 1 => ["OBJ", ""], 2 => ["OBJ", "PROP"], _ => ["ROOM", ""] }; bool near = (i & 2) != 0, trans = (i & 1) != 0;
-            var m = mats[i] = Make("world", trans ? ", depth_draw_never" : "", kind[0], kind[1], near ? "NEARD" : "", trans ? "TRANS" : "");
-            m.SetShaderParameter("mat_tex", mat); m.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); m.SetShaderParameter("grass", g.GrassLayer);
+            bool near = (i & 2) != 0, trans = (i & 1) != 0;
+            var m = mats[i] = Make("world", trans ? ", depth_draw_never" : "", near ? "NEARD" : "", trans ? "TRANS" : "");
+            m.SetShaderParameter("kind", i / 4); m.SetShaderParameter("mat_tex", mat); m.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); m.SetShaderParameter("grass", g.GrassLayer);
             m.SetShaderParameter("fac_l", g.FacadeL); m.SetShaderParameter("fac_p", g.FacadeP); m.SetShaderParameter("fac_n", g.FacadeN); m.SetShaderParameter("grain_l", g.GrainL); m.SetShaderParameter("gnd_l", g.GroundL); m.SetShaderParameter("gnd_d", g.GroundD); if (fine != null) m.SetShaderParameter("fine_tex", fine);
         }
         far = Make("world", ", skip_vertex_transform", "FAR"); far.SetShaderParameter("mat_tex", mat); far.SetShaderParameter("grass", -1f); far.SetShaderParameter("reach_r", new Vector3(g.View, g.DeepR, g.NearR)); far.SetShaderParameter("origin", Vector2I.Zero);
@@ -46,7 +46,9 @@ public sealed class World
     }
     static readonly List<(ShaderMaterial, string)> made = [];
     /// A material from its code; remembered, so that Reload can read it again.
-    public static ShaderMaterial Made(string code) { var m = new ShaderMaterial { Shader = new Shader { Code = code } }; made.Add((m, code)); return m; }
+    /// The same text is the same shader: each costs memory, some 50 MB with the driver, and time at the start.
+    static readonly Dictionary<string, Shader> shaders = [];
+    public static ShaderMaterial Made(string code) { if (!shaders.TryGetValue(code, out var s)) shaders[code] = s = new Shader { Code = code }; var m = new ShaderMaterial { Shader = s }; made.Add((m, code)); return m; }
     /// The shaders again, from a folder instead of the package (Main.Compare's --watch, for tuning them).
     public void Reload(string dir)
     {

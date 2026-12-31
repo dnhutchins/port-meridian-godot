@@ -99,6 +99,28 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - Of the quick page the radio and mute do nothing until step 5. Its full screen and frame timings are Godot's.
 - Pictures: `docs/pictures/stage-4-step-3.jpg` (`--part=journal`, `--part=ride`, with `--hud`).
 
+### In between: memory (2026-12-31)
+
+The owner's three runs of 2026-12-30 (RTX 3080 Ti, 3840 x 1600, far, high; the build of stage 3):
+
+| | Frame, 99 in 100 | Longest frame | Card, middle | Step, 99 in 100 | Longest step | Memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| Walk, 10 minutes | 17.8 ms | 34.5 | 4.0 to 9.3 | 13.2 | 37 | 3.8 GB |
+| Rain drive (F9) | 18.1 | 28.4 | 9.3 | 27.2 | 50.7 | **4.13 GB (4,132 MB)** |
+| Journey, 100 km | 18.2 | **135** | 5.5 to 9.4 | 26.1 | **103** | **4,224 MB** |
+
+The limit is 4 GB, 4,096 MB. About 2.2 GB of it belonged to neither engine nor C#, from the first minute on. A recorder put before the C library (in the cloud, with the picture) says who asks for that: mostly **shaders**. Godot keeps some 0.4 MB for each variant of a shader, about 22 variants each, and the driver its own copies.
+
+1. **16 programs of the world's shader are 4.** Ground, buildings, props and rooms are a value now (`kind`), not a program each. Near and far stay apart, as near writes the depth, and so do solid and see-through.
+2. **The same text is one shader** (`World.Made`): the trees had 7 for 3 texts.
+3. **The far towns' engine clears up when it has had nothing to do for two seconds,** on its own thread. It holds 156 MB round a city; the owner's held 342.
+
+In the cloud the C library holds 2.15 GB in place of 2.63 (1 and 2 together, owner's settings, but the processor's own driver). What the owner's driver saves isn't known. The picture is the same: at four places by day and night only litter and smoke in the wind differ, as they do between two runs of the old build. What a value in place of a program costs the graphics card isn't measured either; the drive's 9.3 ms is what to compare with.
+
+The journey's report now says what was done before each long frame. The 135 ms are unexplained until the next run.
+
+**A new material** is a new program with all its variants: rather a value in one that is there.
+
 ## 5. How it is measured
 
 The limits stay. New ones:
