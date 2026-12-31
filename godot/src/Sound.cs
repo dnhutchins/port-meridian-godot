@@ -26,7 +26,7 @@ public sealed partial class Sound : Node
             while (!stop)
             {
                 int free = Math.Min(full - (room - into.GetFramesAvailable()), 2048) / Synth.Block * Synth.Block; if (free <= 0) { System.Threading.Thread.Sleep(3); continue; }
-                double t = GameThread.Now; for (int i = 0; i < free; i += Synth.Block) Synth.Render(l, r, i); Took += ((GameThread.Now - t) * 1000 / (free / (double)Synth.Rate) - Took) * .02; var v = new Vector2[free]; for (int i = 0; i < free; i++) v[i] = new(l[i], r[i]); into.PushBuffer(v); long s = into.GetSkips(); if (s != skips) { if (s > skips && Synth.Time > 1) Gaps++; skips = s; }
+                double t = GameThread.Now; for (int i = 0; i < free; i += Synth.Block) Synth.Render(l, r, i); Took += ((GameThread.Now - t) * 1000 / (free / (double)Synth.Rate) - Took) * .02; var v = new Vector2[free]; for (int i = 0; i < free; i++) v[i] = new(l[i], r[i]); into.PushBuffer(v); long s = into.GetSkips(); if (s != skips) { if (s > skips && Synth.Time > 1) { Gaps++; full = Math.Min(room, full + Synth.Rate / 100); }   /* this machine needs more ready: 10 ms, up to 85 */ skips = s; }
             }
         }
         catch (Exception e) { if (!stop) GD.PushError("the sound stopped: " + e); }

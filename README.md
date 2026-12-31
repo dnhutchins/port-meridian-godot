@@ -4,7 +4,7 @@ A planned move of [Port Meridian](https://github.com/dnhutchins/port-meridian), 
 
 ![Stage 0: the car park, the city from the air, a street by day and night](docs/pictures/stage-0.jpg)
 
-So far there is **Free Roam**, on Linux: the world, traffic, people, insides, vehicles and aircraft, trains, the map, the journal, title, pause, settings and saves. Sound, the radio and the story aren't there yet. To play the whole game today, use the browser game.
+So far there is **Free Roam**, on Linux: the world, traffic, people, insides, vehicles and aircraft, trains, the map, the journal, title, pause, settings, saves, sound and the radio. The story isn't there yet. To play the whole game today, use the browser game.
 
 ## Run it
 
@@ -19,6 +19,8 @@ From a checkout, with Node 22, the .NET SDK 10 and Godot 4.8 (.NET):
 ```bash
 GODOT=/path/to/godot ./run.sh
 ```
+
+The radio's music isn't in the repository. `node host/music.mjs godot/data/music` fetches it (18 pieces, all CC0); without it the radio stays silent.
 
 | Key | |
 | --- | --- |

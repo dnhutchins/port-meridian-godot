@@ -80,7 +80,7 @@ jobs:
         working-directory: host
       - name: Every sound beside the browser's
         run: |
-          npx playwright install --with-deps chromium
+          npm install --no-save --no-audit --no-fund playwright@1.63.0 && npx playwright install --with-deps chromium
           node check-sound.mjs $PWD/../build/port-meridian/port-meridian.x86_64
         working-directory: host
       - name: Heard while driving, and the radio

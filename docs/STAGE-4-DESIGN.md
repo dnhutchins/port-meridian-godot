@@ -111,6 +111,17 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - **Checked:** `check-start`; the built game started twice as a player does (`--try`), with the window's mouse and keys; killed 30 times in the middle of saving (`host/kill-saves.sh`), whole each time; `--cities`. The console line makes its file in a real Chromium. **Not checked:** a file really dropped on the window.
 - Beside the browser: `docs/pictures/stage-4-step-4.jpg`.
 
+### As built: step 5 (sound and radio)
+
+- `sfx.js` and `radio.js` run as they are. `audio.js` takes the place of the browser's sound machine and writes down every call with its time; `Synth.cs` works them out after the same standard: tones (with only the overtones that fit), noise, three filters, loudness, left and right, delay. `Sound.cs` gives the samples to Godot and plays the radio's files through Godot's own players.
+- **On a thread of its own,** 50 ms ahead. Orders are dated 25 ms ahead of what the synth has reached. With the sound card's 15 ms that is about 0.09 s from the step to the ear, by reckoning; it wasn't measured with a microphone.
+- **Compared** (`host/check-sound.mjs`): 33 sounds, each by a real Chromium and by the synth with the same random numbers. 32 differ by a hundredth of their strength or less (-39 dB to -118), breaking glass by a sixteenth (-24 dB, one of its tones begins a sample off). Two quirks of Chromium are done as it does them: the pitch of a tone that begins in the middle of a block, and an echo that comes round one block later.
+- **Heard in the built game** (`--hear`): engine, horn, station change with its crossfade, mute, rain, explosion, the radio going on in the pause, recorded and looked at by their frequencies.
+- **The radio:** 18 pieces in three stations. The build on GitHub fetches them (`host/music.mjs`) and refuses one that isn't what it was (`music.json`). Nothing is fetched while you play. On foot it is dull and quieter, as in the browser.
+- **Volumes** in the pause: all, effects, radio. In the browser only the radio had one, on the HUD.
+- **Cost:** a second of effects takes 50 ms of a processor's time in the cloud, on its own thread.
+- **There are no footsteps,** in the browser either.
+
 ### In between: memory (2026-12-31)
 
 The owner's three runs of 2026-12-30 (RTX 3080 Ti, 3840 x 1600, far, high; the build of stage 3):
