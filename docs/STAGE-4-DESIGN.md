@@ -130,6 +130,7 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - **Licences** (`release/licences.sh`): Godot's own words come out of the engine, .NET's, ClearScript's and V8's from their packages, with fonts, music and models. A missing one stops the build. **The game's own is MIT** (`LICENSE`; the owner on 2026-12-31: others may change and share it).
 - **For strangers:** the testers' keys (F2, F4, F6 to F10) only work while F3's lines show: a touch of F9 took the wheel out of your hands. The first start says which quality was chosen for the card. Without a Vulkan driver the game says so and ends; before, Godot would have fallen back to a way of drawing that this game can't use.
 - **Tried** in the cloud: unpacked into a folder with a space in its name, with an empty home; menu entry in and out.
+- **Heights kept** (`patches.mjs`, "no more heights kept than a million"): an endurance run that stood in one place for an hour grew by some 400 MB. It was no leak but the store of road and pavement heights, which may hold 150 squares of 40,000; the browser game has it too. Now a million in all, then the oldest squares go: three million heights asked for take 68 MB instead of 194, with the same values and as fast. `check-world` finds the same world.
 - **Not done here:** nobody who has never seen it has started it yet, and it hasn't been published as a release. Both are the owner's.
 
 ### In between: memory (2026-12-31)

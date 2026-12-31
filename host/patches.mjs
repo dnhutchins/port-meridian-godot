@@ -108,6 +108,11 @@ const PATCHES = [
 ];
 // The generator: more places to pause in (it only pauses there; what it makes is the same however it is cut up: host/check-world.mjs)
 const WORLD = [
+  // the heights of roads and pavements worked out so far: 150 squares of up to 40,000 each came to some 400 MB after an hour in one place. A million in all, then the oldest squares go
+  ['no more heights kept than a million', 'if(c.size>40000)c.clear();c.set(k,v);return v;', `if(c.size>40000)c.clear();c.set(k,v);
+  if(++__heights>1e6){__heights=0;for(const q of surfCache.values())__heights+=q.size;for(const[g,q]of surfCache){if(__heights<75e4)break;if(q===c)continue;__heights-=q.size;surfCache.delete(g);}}
+  return v;`, 1],
+  ['how many there are', 'const SURF_CELL=2000;', 'let __heights=0;'],
   ['a junction planned in pieces', 'function stackRoads(J,A,F,', 'function* stackRoads(J,A,F,', 1],
   ['the same, asked for', 'p.J.lead=stackRoads(p.J,p.J.A,null,', 'p.J.lead=yield* stackRoads(p.J,p.J.A,null,', 1],
   ['the same, its carriageways', '  const main=(q,under)=>{\n', '  const main=function*(q,under){\n', 1],
