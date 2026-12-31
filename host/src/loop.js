@@ -16,7 +16,7 @@ const API = {
   // the title and the pause: a city's seed typed in (and played at once), the game saved, the window left alone, a browser's saves
   seed(text, go) { type('seedInput', text); happen('seedInput', 'change'); if (go) press('startButton', -1); }, save() { game.save(); return true; }, blur() { fire('blur'); }, bring(text) { game.bring(text); },
   radio(v) { happen('radioVolume', 'input', { target: { value: v } }); }, radioSays: () => game.radio(), sound(name, ...a) { game.sfx[name](...a); },
-  padGone() { pad.connected = false; },
+  say(text) { game.toast(text); }, padGone() { pad.connected = false; },
   mapSays() { const b = game.bm, p = game.gps; return [game.mapOpen ? 1 : 0, b.x, b.y, b.s, b.sel ? b.sel.x : 1e9, p ? p.x : 1e9].join(' '); },
   mapAt(x, y, s) { Object.assign(game.bm, { x, y, s }); }, press(id, n) { press(id, n); }, box(id, w, h) { boxOf(id, w, h); },
   resize(w, h) { innerWidth = w; innerHeight = h; fire('resize'); },

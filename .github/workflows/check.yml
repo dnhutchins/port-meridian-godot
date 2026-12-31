@@ -100,11 +100,16 @@ jobs:
           G=$PWD/build/port-meridian/port-meridian.x86_64; D=$(mktemp -d)
           for i in 1 2; do timeout 120 $G --headless -- --try --saves=$D --normal; done
           host/kill-saves.sh $G
+      - name: The package, unpacked as a stranger has it
+        run: |
+          D="$RUNNER_TEMP/a stranger"; mkdir -p "$D/home"; tar -xzf build/port-meridian-*-linux.tar.gz -C "$D"; cd "$D"/port-meridian-*; ls; test -s HOW-TO-PLAY.txt; test -s LICENCES/README.txt; test -s data/music/index.json
+          HOME="$D/home" ./add-to-menu.sh; test -s "$D/home/.local/share/applications/port-meridian.desktop"
+          HOME="$D/home" timeout 120 ./port-meridian.x86_64 --headless -- --try --saves="$D/home/saves" --normal
       - name: Six cities one after another
         run: timeout 400 build/port-meridian/port-meridian.x86_64 --headless -- --cities --normal
       - uses: actions/upload-artifact@v4
         with:
           name: port-meridian-linux
-          path: build/port-meridian-linux.tar.gz
+          path: build/port-meridian-*-linux.tar.gz
           compression-level: 0
           retention-days: 30

@@ -1,0 +1,51 @@
+PORT MERIDIAN @VERSION@ for Linux
+=================================
+
+An endless, generated world of cities, towns, roads, railways and airfields. There is nothing you
+have to do. Every city has a name, its seed: the same name always builds the same city.
+
+START
+  Start  port-meridian.x86_64  (double-click, or ./port-meridian.x86_64 in a terminal).
+  ./add-to-menu.sh  puts the game into your desktop's menu;  ./add-to-menu.sh --remove  takes it out.
+  Nothing else has to be installed, and nothing is fetched while you play.
+
+  It needs: 64-bit Linux of 2022 or later (glibc 2.34), a graphics card with a Vulkan driver,
+  8 GB of memory, 1 GB of disk. The first start takes longer: the graphics driver gets ready.
+
+  Type in a city's name, or roll one, and press PLAY. Building it takes some seconds.
+
+KEYS
+  W A S D      walk, drive                       Mouse      look about
+  Shift        run, brake                        E          get in and out, doors, tickets
+  Space        handbrake; climb                  X          descend
+  W, S         throttle in planes and jets       hold E     bail out
+  J            journal: garage, quick actions    N or Tab   map
+  Q            a pin where you look              C          call a tow truck
+  V            view                              T          skip an hour
+  H            horn                              R, 1 2 3   radio;  M  mutes it
+  Esc          pause, settings, all of the keys
+  F1 HUD   F5 picture quality   F11 full screen
+
+GAMEPAD
+  On foot      left stick walks, right stick looks, hold A to run, Y gets in, opens, buys
+  Car          right and left trigger: gas and brake; RB handbrake; L3 horn; Y gets out
+  Plane        triggers: throttle; left stick turns and climbs; B air brake; hold Y bails out
+  Helicopter   triggers: up and down; left stick flies and turns
+  D-pad up the journal, left and right the radio; View the camera; Menu the pause
+
+WORTH TRYING
+  Buy the car you sit in at a workshop (green wrench on the map): it is brought to you anywhere.
+  Take a train: E at a ticket machine in a station, then E beside the train.
+  The airport by the first car park has planes, a jet, a helicopter and something stranger.
+  Set a route on the map with a double-click, a pin with a right-click.
+
+IF SOMETHING IS WRONG
+  Too slow: F5 changes the quality; Esc has the view distance (from the next start) and more.
+  It says it needs Vulkan: install your graphics card's driver (Mesa for AMD and Intel).
+  Your settings and saves:   ~/.local/share/port-meridian
+  What the game said last:   ~/.local/share/port-meridian/logs/godot.log
+  Start with the settings as they came:  rename settings.json there.
+
+  Saves from the browser's Port Meridian: SAVES FROM THE BROWSER on the title says how.
+
+The version is on the title. Licences of everything inside: the folder LICENCES.

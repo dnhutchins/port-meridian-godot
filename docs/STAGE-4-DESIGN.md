@@ -123,6 +123,15 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - **An hour** in the cloud, against a real sound system (PulseAudio with a silent output), the car driving itself without a picture: 2 gaps, so the goal of none isn't proven yet. One came at the start, from tables made too late (cured since), one after 19 minutes while other work ran on the same four cores. After a gap the synth now keeps 10 ms more ready, up to 85. The hour hasn't been run again with both, nor on the owner's machine (`--hear=folder --seconds=3600` counts them).
 - **There are no footsteps,** in the browser either.
 
+### As built: step 6 (the release on Linux), version 0.1
+
+- **The package,** `port-meridian-0.1-linux.tar.gz`: one folder with the game, `HOW-TO-PLAY.txt`, `add-to-menu.sh` for the desktop's menu, the icon (the browser game's) and `LICENCES`. It needs glibc 2.34 (2022) and Vulkan. The browser's comparison pictures are no longer in it.
+- **The version** stands in `godot/project.godot`; with the build's commit it is in `data/version.txt`, on the title beside the city's own (v25.18), and in every report.
+- **Licences** (`release/licences.sh`): Godot's own words come out of the engine, .NET's, ClearScript's and V8's from their packages, with fonts, music and models. A missing one stops the build. **The game's own licence is still open** (`release/GAME-LICENCE.txt`); until the owner has said, it reserves everything.
+- **For strangers:** the testers' keys (F2, F4, F6 to F10) only work while F3's lines show: a touch of F9 took the wheel out of your hands. The first start says which quality was chosen for the card. Without a Vulkan driver the game says so and ends; before, Godot would have fallen back to a way of drawing that this game can't use.
+- **Tried** in the cloud: unpacked into a folder with a space in its name, with an empty home; menu entry in and out.
+- **Not done here:** nobody who has never seen it has started it yet, and it hasn't been published as a release. Both are the owner's.
+
 ### In between: memory (2026-12-31)
 
 The owner's three runs of 2026-12-30 (RTX 3080 Ti, 3840 x 1600, far, high; the build of stage 3):

@@ -8,10 +8,10 @@ So far there is **Free Roam**, on Linux: the world, traffic, people, insides, ve
 
 ## Run it
 
-Take **port-meridian-linux** from the newest green run on the [Actions page](https://github.com/dnhutchins/port-meridian-godot/actions), unpack it and start it. Nothing else has to be installed; it wants a graphics card with Vulkan.
+Take **port-meridian-linux** from the newest green run on the [Actions page](https://github.com/dnhutchins/port-meridian-godot/actions), unpack it and start it. Nothing else has to be installed; it wants a graphics card with Vulkan and a Linux of 2022 or later. [`HOW-TO-PLAY.txt`](release/HOW-TO-PLAY.txt) lies in the folder, `add-to-menu.sh` puts the game into the desktop's menu.
 
 ```bash
-unzip port-meridian-linux.zip && tar -xzf port-meridian-linux.tar.gz && ./port-meridian/port-meridian.x86_64
+unzip port-meridian-linux.zip && tar -xzf port-meridian-*-linux.tar.gz && ./port-meridian-*/port-meridian.x86_64
 ```
 
 From a checkout, with Node 22, the .NET SDK 10 and Godot 4.8 (.NET):
@@ -28,12 +28,13 @@ The radio's music isn't in the repository. `node host/music.mjs godot/data/music
 | J | the journal: your garage, and every one-key action; at a station's ticket machine E opens the departures, and by your train boards it |
 | N or Tab | the map: drag, wheel, click a place, double-click for a route, right-click for a pin |
 | F1 | the HUD, on or off |
-| F3 | the lines for testers: frame and step times (hidden until asked for) |
+| F3 | the lines for testers: frame and step times. While they show, so do these keys work: |
 | F2 | the walk: 10 minutes on foot by itself through the middle of town, by day and in rain at night, in and out of five buildings, then the numbers, also written to a file |
 | F4 | the long journey: 100 km of motorway, a city by night, back by air (25 minutes), then the numbers, also written to a file |
 | F9 | the test drive: 3 minutes by itself, then the numbers, also written to a file |
+| F6, F7, F8, F10 | rain; the wet street's reflections; how light comes back from walls; day or night |
 | Esc | the pause: settings, all the keys, back to the title, quit |
-| F10, F11 | day or night, full screen |
+| F5, F11 | the picture's quality, full screen |
 
 `port-meridian.x86_64 -- --compare` takes pictures of 32 scenes and puts each beside the browser game's (stage 1). `--look=neon` gives the city the Blackout's colours. The picture has four levels of quality: the graphics card's name chooses, F5 changes it, `--quality=low` (medium, high, best) sets it for one start. `--costs` measures what each part of the picture costs your card.
 
@@ -42,8 +43,6 @@ The radio's music isn't in the repository. `node host/music.mjs godot/data/music
 Kept are your money, garage and statistics, and the last city you played; as in the browser, Free Roam doesn't remember where you stood. They lie in `~/.local/share/port-meridian/saves`, the settings beside that folder.
 
 **From the browser's game:** press SAVES FROM THE BROWSER on the title. It puts a line on your clipboard; in the browser's game press F12, choose Console, paste it. It saves a file, `port-meridian-saves.json`: drop that onto the game's window while the title is open. What you had is copied into a folder beside your saves first.
-
-In the game, F6 makes it rain, F7 turns the wet street's reflections off and on, and F8 changes how light comes back from walls.
 
 Options go after `--`: `--far` or `--normal` (the view distance; without either the game chooses by your graphics card), `--seed=name`, `--fps`.
 
