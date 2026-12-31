@@ -1,15 +1,19 @@
 // One step of the game, called by the host: input in, state out.
-import { padWords, fire, hearWorkers, pad, runTimers } from './page.js';
+import { boxOf, happen, press, padWords, fire, hearWorkers, pad, runTimers } from './page.js';
 import { tidy } from './canvas.js';
 import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, puff, rigBegin, rigEnd, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer, rigBegin, rigEnd, puff };
-const HIDE = 128, HEAD = 109 + 1 + HIDE + 2 + 6, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let radarAt = -1, marked = false; let game = null, steps = 0, held = null;
+const HIDE = 128, HEAD = 109 + 1 + HIDE + 2 + 6, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let mapWas = [], radarAt = -1, marked = false; let game = null, steps = 0, held = null;
 const API = {
   start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
   look(dx, dy) { for (const el of [document.pointerLockElement]) if (el) fire('pointerlockchange'); fire('mousemove', { movementX: dx, movementY: dy }); },
   pad(on, buttons, axes) { pad.connected = on; for (let i = 0; i < 17; i++) { const v = buttons[i] || 0; pad.buttons[i].value = v; pad.buttons[i].pressed = v > .5; } for (let i = 0; i < 4; i++) pad.axes[i] = axes[i]; },
+  // the map, and what else is a page of its own: the mouse on an element, a press on one of its buttons, how big it is
+  mouse(id, type, x, y, button, delta) { const e = { button, deltaY: delta, offsetX: x, offsetY: y, clientX: x, clientY: y, movementX: 0, movementY: 0 }; if (type === 'mousemove' || type === 'mouseup') fire(type, e); else happen(id, type, e); },
+  mapSays() { const b = game.bm, p = game.gps; return [game.mapOpen ? 1 : 0, b.x, b.y, b.s, b.sel ? b.sel.x : 1e9, p ? p.x : 1e9].join(' '); },
+  mapAt(x, y, s) { Object.assign(game.bm, { x, y, s }); }, press(id, n) { press(id, n); }, box(id, w, h) { boxOf(id, w, h); },
   resize(w, h) { innerWidth = w; innerHeight = h; fire('resize'); },
   drive: s => game.driveStart(s), journey: (km, kmh) => game.journeyStart(km, kmh), walk: s => game.walkStart(s), walked: () => game.walkSaid, clock(m) { game.clock = m; }, weather(k) { __pm.weather(k); }, state: () => ({ made: out.made, held: out.held, todo: game.todo, models: game.models(), drive: game.drive, view: game.view, part: game.part, tiles: game.tiles, perf: game.perf, layers: game.layers }),
   // where the pictures are taken from: high up, or in the street of the nearest downtown
@@ -74,7 +78,8 @@ const API = {
     const edge = near.length > MOST ? Math.hypot(near[MOST].x - c.x, near[MOST].y - c.y) : 1e9;   // more than there is room for: the last of them come in softly
     for (const l of near) { if (n >= MOST) break; const o = n++ * LIGHT_FLOATS, k = l.cone, f = Math.max(0, Math.min(1, (edge - Math.hypot(l.x - c.x, l.y - c.y)) / (edge * .2))); lights.set([l.x - out.ox, l.y - out.oy, l.z, l.reach, l.r * f, l.g * f, l.b * f, l.fall, k ? k.dx : 0, k ? k.dy : 0, k ? k.dz : 0, k ? k.cos : -2, k?.pair ? 1 : 0, 0], o); }
     host.Frame(head, i, out.meshes, out.nm, out.draws, out.nd, out.groups, out.ng, lights, n * LIGHT_FLOATS, loose[0].v, loose[0].n * LOOSE_FLOATS, loose[1].v, loose[1].n * LOOSE_FLOATS, out.people, out.np, out.wear, out.nw);
-    if (host.Draw2D) { tidy(); padWords(game.pads); host.Draw2D(0, game.over.a, game.over.n, game.over.words.join('\n')); if (game.radar.n && game.radar.version !== radarAt) { radarAt = game.radar.version; host.Draw2D(1, game.radar.a, game.radar.n, game.radar.words.join('\n')); } const M = game.marks; if (M.a.length || marked) { marked = M.a.length > 0; host.Marks(new Float64Array(M.a), M.words.join('\n')); } }
+    if (host.Draw2D) { tidy(); padWords(game.pads); host.Draw2D(0, game.over.a, game.over.n, game.over.words.join('\n')); if (game.radar.n && game.radar.version !== radarAt) { radarAt = game.radar.version; host.Draw2D(1, game.radar.a, game.radar.n, game.radar.words.join('\n')); } { const m = game.map; let same = m.n === mapWas.length; if (same) for (let k = 0; k < m.n; k++) if (m.a[k] !== mapWas[k]) { same = false; break; } if (!same) { mapWas = m.a.slice(0, m.n); host.Draw2D(2, m.a, m.n, m.words.join('\n')); } }   // (nothing moves on it: nothing to draw again)
+      const M = game.marks; if (M.a.length || marked) { marked = M.a.length > 0; host.Marks(new Float64Array(M.a), M.words.join('\n')); } }
   }
 };
 globalThis.__api = API;

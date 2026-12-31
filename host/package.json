@@ -3,5 +3,6 @@
  "check-people": "node --stack-size=4000 --max-semi-space-size=64 check-people.mjs",
  "check-rooms": "node --stack-size=4000 --max-semi-space-size=64 check-rooms.mjs",
  "check-vehicles": "node --stack-size=4000 --max-semi-space-size=64 check-vehicles.mjs",
+ "check-map": "node --stack-size=4000 --max-semi-space-size=64 check-map.mjs",
  "check-hud": "node --stack-size=4000 --max-semi-space-size=64 check-hud.mjs" },
   "devDependencies": { "esbuild": "^0.28.0" } }

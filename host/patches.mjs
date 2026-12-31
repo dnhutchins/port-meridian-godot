@@ -38,10 +38,10 @@ const PATCHES = [
   ['what has a mesh coming is waited for', 'const propKept=it=>!!it._pc&&it._pc.on===frameNo;', 'const propKept=it=>!!it._pc;', 1],
   ['more down than can be hidden: they stay', 'else h[3].on=-1;}', ';}', 1],
   ['one level of detail gives way to the next', 'if(q.gpu&&d2>q.from**2&&(lod<2||q.from<360*VIEW))M=q;', 'if(q.gpu&&d2*__levelK>q.from**2&&(lod<2||q.from<360*VIEW))M=q;', 1],
-  // no menus, map or pause yet (stage 4): opened, they would hold the game without anything to be seen
-  ['no menus yet', "function pressKey(code, repeat = false, raw = code) {", "if(code==='KeyJ'||code==='KeyN'||code==='Tab'||code==='Escape')return;"],
+  // no menus or pause yet (stage 4): opened, they would hold the game without anything to be seen
+  ['no menus yet', "function pressKey(code, repeat = false, raw = code) {", "if(code==='KeyJ'||code==='Escape'&&!bigMap.mapOpen&&lastInput!=='pad')return;"],
   ['the same, a station', "openMenu('rail'); else sendAction({ t: 'e' }); break;", "toast('No trains to board yet.'); else sendAction({ t: 'e' }); break;", 1],
-  ['no pause yet', /function setPaused\([^)]*\) ?\{/, 'return;'],
+  ['no pause yet', /function setPaused\([^)]*\) ?\{/, "if(p&&gameStarted&&lastInput==='pad')openBigMap();return;"],   // (the gamepad's Menu opens the map until there is a pause)
   ['soft smoke of tyres and engines', `    const pts = []; for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2, h = Math.cos(ang) * s, vz = Math.sin(ang) * s; pts.push({ x: p.x + rx * h, y: p.y + ry * h, z: p.z + vz }); }
     worldPolyT(pts, [p.rgb[0], p.rgb[1], p.rgb[2], a], 1, null, 0);`, '    __host.puff(p.x, p.y, p.z, s * 1.25, rx, ry, p.rgb, a);', 1],
   ['no painted pools under the floodlights', 'if(on)for(const M of ap.masts){', 'if(false)for(const M of ap.masts){', 1],   // (they are real lights: __statics)
@@ -239,3 +239,9 @@ export function patchGame(text) {
   if (text.split(end).length !== 2) throw new Error('no single place for frame.js');
   return text.replace(end, () => extra + '\n' + end);
 }
+// the map: lakes and tiles made for the first time take their time, over several steps (frame.js, __mapTime)
+const MAP = [
+  ['a few lakes in a step', 'let cv = bm.lakes.get(L.key); if (cv) return cv;', 'if(!globalThis.__mapTime())return null;'],
+  ['a few tiles in a step', 'if (made++ > 1) continue;', 'if(made++>1||!globalThis.__mapTime())continue;', 1]
+];
+export const patchMap = s => apply(s, MAP, 'big-map.js');

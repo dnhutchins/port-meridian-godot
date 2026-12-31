@@ -65,6 +65,9 @@ jobs:
       - name: The HUD comes over whole
         run: npm run check-hud
         working-directory: host
+      - name: The map, by mouse and by gamepad
+        run: npm run check-map
+        working-directory: host
       - name: The built game, played a little without a picture
         run: |
           set -o pipefail

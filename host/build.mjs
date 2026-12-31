@@ -1,7 +1,7 @@
 // Bundles the untouched browser game (../game) with its two stand-ins into ../godot/data/game.js, and copies the models.
 // Nothing in ../game is edited: what has to be different is in patches.mjs.
 import { build } from 'esbuild';
-import { patchFar, patchGame, patchWorld } from './patches.mjs';
+import { patchFar, patchGame, patchMap, patchWorld } from './patches.mjs';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,7 @@ await build({
   plugins: [names, { name: 'port-meridian', setup(b) {
     b.onResolve({ filter: /gl-renderer\.js$/ }, () => ({ path: here + 'src/renderer.js' }));
     b.onLoad({ filter: /client\/src\/game\.js$/ }, ({ path }) => ({ contents: patchGame(readFileSync(path, 'utf8')), loader: 'js' }));
+    b.onLoad({ filter: /client\/src\/big-map\.js$/ }, ({ path }) => ({ contents: patchMap(readFileSync(path, 'utf8')), loader: 'js' }));
     b.onLoad({ filter: /client\/src\/far-data\.js$/ }, ({ path }) => ({ contents: patchFar(readFileSync(path, 'utf8')), loader: 'js' }));
     b.onLoad({ filter: /engine\/src\/world\.js$/ }, ({ path }) => ({ contents: patchWorld(readFileSync(path, 'utf8')), loader: 'js' }));
   } }]

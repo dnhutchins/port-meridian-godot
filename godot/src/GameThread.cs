@@ -56,7 +56,7 @@ public sealed class GameThread
     public readonly ConcurrentQueue<Action<dynamic>> Asks = new();   // from Godot's thread, done before the next step
     public readonly ConcurrentQueue<float> Times = new();            // ms of each step, for the readout
     public readonly ConcurrentQueue<string> Longs = new();           // steps over 40 ms and what they were doing, for the drive's report
-    public readonly ConcurrentQueue<(string id, int how, string what)> Written = new(); public readonly ConcurrentQueue<(int id, Drawing d)> Pictures = new(); public Drawing RadarNew, OverNew; public Marks.List MarksNew;   // for Hud.cs
+    public readonly ConcurrentQueue<(string id, int how, string what)> Written = new(); public readonly ConcurrentQueue<(int id, Drawing d)> Pictures = new(); public Drawing RadarNew, OverNew, MapNew; public Marks.List MarksNew;   // for Hud.cs
     public volatile bool Running, Stop, Failed;
     public volatile string Status = "starting";
     public (int size, int layers, byte[] color, byte[] mat) Textures;
@@ -144,7 +144,7 @@ public sealed class GameThread
         // the HUD: what the page's code writes, and what it draws in two dimensions (Hud.cs, Canvas.cs)
         public void Write(string id, int how, string what) => g.Written.Enqueue((id, how, what));
         static Drawing Took(ITypedArray<float> a, int n, string words) { var d = new Drawing { A = new float[n], N = n, Words = words.Split('\n') }; if (n > 0) a.Read(0, (ulong)n, d.A, 0); a.Dispose(); return d; }
-        public void Draw2D(int which, ITypedArray<float> a, int n, string words) { if (which == 0 && n == 0 && g.overEmpty) { a.Dispose(); return; } var d = Took(a, n, words); if (which == 0) { g.overEmpty = n == 0; Interlocked.Exchange(ref g.OverNew, d); } else Interlocked.Exchange(ref g.RadarNew, d); }
+        public void Draw2D(int which, ITypedArray<float> a, int n, string words) { if (which == 0 && n == 0 && g.overEmpty) { a.Dispose(); return; } var d = Took(a, n, words); if (which == 0) { g.overEmpty = n == 0; Interlocked.Exchange(ref g.OverNew, d); } else if (which == 1) Interlocked.Exchange(ref g.RadarNew, d); else Interlocked.Exchange(ref g.MapNew, d); }
         public void Picture(int id, int w, int h, ITypedArray<float> a, int n, string words) { var d = Took(a, n, words); d.W = w; d.H = h; g.Pictures.Enqueue((id, d)); }
         public void PictureFree(int id) => g.Pictures.Enqueue((id, null));
         public void Marks(ITypedArray<double> a, string words) { var m = new Marks.List { A = a.ToArray(), Words = words.Length == 0 ? [] : words.Split('\n') }; a.Dispose(); Interlocked.Exchange(ref g.MarksNew, m); }

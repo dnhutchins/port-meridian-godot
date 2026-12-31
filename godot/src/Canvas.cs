@@ -12,7 +12,8 @@ public partial class Canvas : Control
 {
     public Drawing What; public float Per = 1;   // Per: how many of its pixels make one here
     public Func<int, Texture2D> Picture = _ => null; public Vector2 From;
-    public static double DrawMs; public override void _Draw() { double t0 = GameThread.Now; if (What != null) Play(GetCanvasItem(), What, new Transform2D(0, new Vector2(1 / Per, 1 / Per), 0, From), Picture); DrawMs += ((GameThread.Now - t0) * 1000 - DrawMs) * .1; }
+    public static double DrawMs; public override void _Draw() { double t0 = GameThread.Now; if (What != null) Play(GetCanvasItem(), What, new Transform2D(0, new Vector2(1 / Per, 1 / Per), 0, From), Picture); double ms = (GameThread.Now - t0) * 1000; DrawMs += (ms - DrawMs) * .1; Times.Add(ms); if (Times.Count > 2000) Times.RemoveRange(0, 1000); }
+    public readonly List<double> Times = [];   // of each drawing, ms
 
     // ---- fonts: Inter at the weight that is asked for, with signs and little pictures from two others
     static FontFile inter; static readonly Dictionary<int, FontVariation> weights = [];

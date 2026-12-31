@@ -26,7 +26,7 @@ public partial class Main : Node3D
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         foreach (var a in OS.GetCmdlineUserArgs()) { var p = a.TrimStart('-').Split('=', 2); opt[p[0]] = p.Length > 1 ? p[1] : ""; }
         for (var k = Key.A; k <= Key.Z; k++) Codes[k] = "Key" + (char)k; for (var k = Key.Key0; k <= Key.Key9; k++) Codes[k] = "Digit" + (char)k;
-        foreach (var (k, c) in new[] { (Key.Space, "Space"), (Key.Shift, "ShiftLeft"), (Key.Ctrl, "ControlLeft"), (Key.Up, "ArrowUp"), (Key.Down, "ArrowDown"), (Key.Left, "ArrowLeft"), (Key.Right, "ArrowRight") }) Codes[k] = c;
+        foreach (var (k, c) in new[] { (Key.Space, "Space"), (Key.Shift, "ShiftLeft"), (Key.Ctrl, "ControlLeft"), (Key.Up, "ArrowUp"), (Key.Down, "ArrowDown"), (Key.Left, "ArrowLeft"), (Key.Right, "ArrowRight"), (Key.Tab, "Tab"), (Key.Equal, "Equal"), (Key.Minus, "Minus"), (Key.KpAdd, "NumpadAdd"), (Key.KpSubtract, "NumpadSubtract") }) Codes[k] = c;
 
         string data = ProjectSettings.GlobalizePath("res://data"); if (!OS.HasFeature("editor")) data = Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, "data");
         cam = new Camera3D { KeepAspect = Camera3D.KeepAspectEnum.Height, Current = true, CullMask = 0xFFFFF & ~Rain.OnlyCover }; AddChild(cam);
@@ -65,7 +65,7 @@ public partial class Main : Node3D
     public override void _ExitTree() { game.Join(); world.Clear(); lamps.Clear(); rain.Clear(); }
 
     // ---- the game's state on the screen
-    Hud hud; double hudAt, sceneX, sceneY;   // the point the scene is drawn round, in the game's units
+    bool mapWas, held; Hud hud; double hudAt, sceneX, sceneY;   // the point the scene is drawn round, in the game's units
     readonly List<float> frames = []; double lastFrame; double prepMs, takeMs;
     public override void _Process(double delta)
     {
@@ -78,6 +78,7 @@ public partial class Main : Node3D
         while (steps.Count > 40) { game.Spare.Enqueue(steps[0]); steps.RemoveAt(0); }
         if (steps.Count > 0) Draw(now); double t2 = GameThread.Now;
         takeNow = (t1 - t0) * 1000; takeMs += (t1 - t0) * 1000 * .05 - takeMs * .05; prepMs += (t2 - t1) * 1000 * .05 - prepMs * .05; Readout(); Sweep(); hud.Show((float)Math.Min(.1, now - hudAt), cam, sceneX, sceneY); hudAt = now;
+        if (hud.MapOpen != mapWas) { mapWas = hud.MapOpen; if (mapWas) { held = Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured; Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; } else if (held) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Captured; }   // the pointer, while there is something to point at
     }
     /// C# clears up its young objects whenever it thinks fit: left alone it waits for a mountain of them, and every thread stands still
     /// for up to a quarter of a second. So it is told to after every few megabytes, when there is next to nothing to do.
@@ -195,13 +196,13 @@ public partial class Main : Node3D
     public override void _Input(InputEvent e)
     {
         if (e is InputEventMouseMotion m && Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured) { lookX += m.Relative.X; lookY += m.Relative.Y; }
-        else if (e is InputEventMouseButton { Pressed: true }) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Captured;
+        else if (e is InputEventMouseButton { Pressed: true } && !hud.MapOpen) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Captured;
         else if (e is InputEventKey { Echo: false } k)
         {
             if (k.Pressed) switch (k.PhysicalKeycode)
                 {
-                    case Key.Escape: if (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; else GetTree().Quit(); return;
-                    case Key.F1: hud.Visible = !hud.Visible; return;
+                    case Key.Escape: if (hud.MapOpen) { game.Asks.Enqueue(a => a.key("Escape", true)); game.Asks.Enqueue(a => a.key("Escape", false)); } else if (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; else GetTree().Quit(); return;
+                    case Key.F1: hud.Shown = !hud.Shown; return;
                     case Key.F3: f3 = !f3; textAt = 0; return;
                     case Key.F9: StartDrive(180); return;
                     case Key.F2: _ = StartWalkAsync(600); return;
@@ -213,7 +214,7 @@ public partial class Main : Node3D
                     case Key.F10: game.Asks.Enqueue(a => a.clock(steps.Count > 0 && steps[^1].H[14] > .5 ? 22 * 60 : 13 * 60)); return;
                     case Key.F11: DisplayServer.WindowSetMode(DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen); return;
                     // the browser version's own screens aren't drawn here, and would hold the game while they are open
-                    case Key.J: case Key.N: case Key.Tab: case Key.P: case Key.M: Say("not in stage 0"); return;
+                    case Key.J: case Key.P: case Key.M: Say("not in stage 0"); return;
                 }
             if (Codes.TryGetValue(k.PhysicalKeycode, out var code)) { bool down = k.Pressed; game.Asks.Enqueue(a => a.key(code, down)); }
         }
@@ -364,6 +365,11 @@ public partial class Main : Node3D
             game.Asks.Enqueue(a => a.workshop()); await Settle(120); await Shot("hud-4"); await Hold2("KeyE"); game.Asks.Enqueue(a => a.vehicle("heli")); await Settle(120); await Hold2("KeyE"); await Steps(150); game.Asks.Enqueue(a => a.fly(900, 200)); await Steps(40); await Shot("hud-5"); game.Asks.Enqueue(a => a.fly(0, 0)); await Steps(60); await Hold2("KeyE"); await Steps(80);
             game.Asks.Enqueue(a => a.door("diner")); await Settle(120); await Hold2("KeyE"); await Settle(60); await Shot("hud-6"); async System.Threading.Tasks.Task Hold2(string c) { Tap(c); await Steps(4); }
         }
+        if (opt.GetValueOrDefault("part", "") == "map")
+        {   // the map (with --hud): as it opens, far out, among the houses, with a route
+            Clock(840); Cam(""); await Settle(120); Tap("KeyN"); await Steps(60); await Next(); await Shot("map-1"); game.Asks.Enqueue(a => { for (int i = 0; i < 6; i++) a.mouse("bigMapCanvas", "wheel", 400, 360, 0, 120); }); await Steps(40); await Shot("map-2"); game.Asks.Enqueue(a => { for (int i = 0; i < 22; i++) a.mouse("bigMapCanvas", "wheel", 485.2, 235.9, 0, -120); }); await Steps(60); await Shot("map-3");
+            game.Asks.Enqueue(a => a.mouse("bigMapCanvas", "contextmenu", 380, 300, 2, 0)); game.Asks.Enqueue(a => a.mapAt(1500, 2000, .05)); await Steps(60); await Shot("map-4"); Tap("KeyN"); await Steps(20); await Shot("map-5"); GD.Print(await MapUsed(e => GetViewport().PushInput(e, true)) ?? "used");
+        }
         if (opt.GetValueOrDefault("part", "") == "you")
         {   // on foot: standing, walking, running; into the car, at the wheel, out again
             async System.Threading.Tasks.Task Hold(string c, int n, string name) { game.Asks.Enqueue(a => a.key(c, true)); await Steps(n); await Shot(name); game.Asks.Enqueue(a => a.key(c, false)); }
@@ -423,13 +429,23 @@ public partial class Main : Node3D
         }
         GD.Print($"written to {dir}: left the browser game, then {string.Join(", ", ways)}"); GetTree().Quit();
     }
+    /// The map worked with a real mouse and real keys, through the window: opened, zoomed, dragged, a place of the list, its route, a pin, closed.
+    async System.Threading.Tasks.Task<string> MapUsed(Action<InputEvent> push)
+    {
+        double[] at = null; async System.Threading.Tasks.Task Look(int n = 4) { await Steps(n); at = null; game.Asks.Enqueue(a => at = ((string)a.mapSays()).Split(' ').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray()); while (at == null) await Next(); await Next(); }
+        void Press(Key k) { push(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = true }); push(new InputEventKey { PhysicalKeycode = k, Keycode = k }); } void Hand(Vector2 p, MouseButton b, bool down) => push(new InputEventMouseButton { Position = p, GlobalPosition = p, ButtonIndex = b, Pressed = down }); void Click(Vector2 p, MouseButton b = MouseButton.Left) { push(new InputEventMouseMotion { Position = p, GlobalPosition = p }); Hand(p, b, true); Hand(p, b, false); }
+        var mid = hud.Map.Size / 2 - new Vector2(100, 0); Press(Key.N); await Look(40); if (at[0] < 1 || !hud.MapOpen) return "it doesn't open"; double s = at[3]; hud.Map.Took();
+        Click(mid, MouseButton.WheelUp); await Look(); if (at[3] <= s) return $"the wheel does nothing at {mid} of {hud.Map.Size}: {at[3]} after {s}, under the pointer {GetViewport().GuiGetHoveredControl()?.GetPath()}"; double x = at[1], y = at[2]; Hand(mid, MouseButton.Left, true); for (int i = 1; i <= 20; i++) { var p = mid + new Vector2(5 * i, 3 * i); push(new InputEventMouseMotion { Position = p, GlobalPosition = p }); await Steps(1); } Hand(mid + new Vector2(100, 60), MouseButton.Left, false); await Look(); if (Math.Abs((x - at[1]) * at[3] - 100) > 2 || Math.Abs((y - at[2]) * at[3] - 60) > 2) return $"dragged by 100, 60 it moves by {(x - at[1]) * at[3]:F0}, {(y - at[2]) * at[3]:F0}"; string took = hud.Map.Took();
+        Click(hud.Map.Row(1)); await Look(); if (at[4] > 1e8) return "a line of the list does nothing"; if (hud.Map.Knob("SET GPS ROUTE") is not { } set) return "no button for the route"; Click(set); await Look(); if (at[5] != at[4]) return "no route"; Click(mid + new Vector2(80, 40), MouseButton.Right); await Look(); if (Math.Abs((at[5] - at[1]) * at[3] - (mid.X + 80 - hud.Map.Size.X / 2)) > 3) return "the pin is elsewhere"; if (hud.Map.Knob("CLEAR GPS") is not { } clear) return "no button to clear"; Click(clear); await Look(); if (at[5] < 1e8) return "it isn't cleared";
+        Press(Key.Escape); await Look(); if (at[0] > 0 || hud.MapOpen) return "it doesn't close"; GD.Print($"the map by mouse: ok; dragged, it is {took}"); return null;
+    }
     async void Check()
     {
         foreach (var (card, want) in new[] { ("NVIDIA GeForce RTX 3080 Ti", "high"), ("NVIDIA GeForce RTX 4070", "high"), ("NVIDIA GeForce RTX 3050 Laptop GPU", "medium"), ("NVIDIA GeForce GTX 1660 SUPER", "medium"), ("NVIDIA GeForce GTX 1060 6GB", "medium"), ("NVIDIA GeForce GTX 750 Ti", "low"), ("AMD Radeon RX 6800 XT", "high"), ("AMD Radeon RX 580 Series", "medium"), ("AMD Radeon RX 6500 XT", "medium"),
             ("AMD Radeon RX Vega 11 Graphics", "low"), ("AMD Radeon Graphics (RADV RENOIR)", "low"), ("Intel(R) HD Graphics 4600", "low"), ("Intel(R) UHD Graphics 630", "low"), ("Intel(R) Arc(TM) A770 Graphics", "medium"), ("llvmpipe (LLVM 20)", "low"), ("Something New", "medium") })
             if (Quality.For(card) != want) { GD.PushError($"{card} gets {Quality.For(card)}, not {want}"); GetTree().Quit(1); return; }
         foreach (var l in Quality.Names) { Use(Quality.Of(l)); await Next(); } Use(Quality.Of(level));
-        await Settle(250); var h = steps[^1].H; GD.Print($"settled: {world.Count} meshes here, {h[32]:F0} there, {game.Ops.Count} waiting"); await GetIn(); bool car = steps[^1].H[28] >= 0; game.Asks.Enqueue(a => GD.Print("drive: " + (string)a.drive(20))); int most = 0; while (steps[^1].H[34] < 0 && !game.Failed) await Next();
+        await Settle(250); var h = steps[^1].H; GD.Print($"settled: {world.Count} meshes here, {h[32]:F0} there, {game.Ops.Count} waiting"); GetWindow().Size = new Vector2I(1280, 720); await Steps(4); if (await MapUsed(e => GetViewport().PushInput(e, true)) is { } wrong) { GD.PushError("the map: " + wrong); GetTree().Quit(1); return; } await GetIn(); bool car = steps[^1].H[28] >= 0; game.Asks.Enqueue(a => GD.Print("drive: " + (string)a.drive(20))); int most = 0; while (steps[^1].H[34] < 0 && !game.Failed) await Next();
         while (steps[^1].H[34] >= 0 && !game.Failed) { most = Math.Max(most, world.Count); await Next(); } await Settle(200); GD.Print($"after the drive: {world.Count} meshes, most {most}, in a car {car}"); GetTree().Quit(game.Failed || !car || most > 4000 ? 1 : 0);
     }
 }

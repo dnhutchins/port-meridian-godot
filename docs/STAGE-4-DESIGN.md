@@ -82,6 +82,14 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - `check-hud` plays through the moments and reads every text and call. Pictures: `docs/pictures/stage-4-step-1.jpg`. Set beside the browser at two of the six moments (on foot, at a workshop); the other four were only looked at by themselves.
 - Pictures taken in the cloud no longer draw the frames in between, which Godot did whenever something new waited for the card.
 
+### As built: step 2 (the map)
+
+- N or Tab opens it, those or Esc close it; the pointer is free while it is open. On a gamepad Menu opens it, until there is a pause (step 4).
+- `big-map.js` runs as it is, with two patches: lakes and tiles seen for the first time are made over several steps. The mouse goes to it as the browser's did, its lists come over with their buttons (`page.js`, `shape`), `MapPage.cs` shows them. The journal, title and pause will use the same way.
+- **Cost** (cloud machine): the longest step when it opens 33 ms (the limit is 50), 2 to 4 ms a step while open, nothing drawn anew while nothing moves. In Godot a drawing of it takes 2.6 ms, measured without a picture. With the picture made by the processor as well it was 14, at most 28, which says little about a machine with a graphics card.
+- `check-map` works everything by mouse and gamepad on the game's side; the built game's `--check` opens it, zooms, drags, chooses, sets and clears a route with a mouse of the window's own.
+- Beside the browser at three zooms: `docs/pictures/stage-4-step-2.jpg`.
+
 ## 5. How it is measured
 
 The limits stay. New ones:

@@ -15,11 +15,27 @@ export function padWords(on) { if (pads === on) return; pads = on; for (const [i
 // the little HTML the game's texts have, in Godot's own marks; what isn't known goes
 const words = h => String(h).replace(/\[/g, '[lb]').replace(/<span class="(\w+)only">([\s\S]*?)<\/span>/g, (m, k, t) => k === (pads ? 'pad' : 'kb') ? t : '').replace(/<i class="sw[^"]*" style="background:([^"]+)"><\/i>/g, '[color=$1]■[/color]').replace(/<b>/g, '[color=#f5c56b][b]').replace(/<\/b>/g, '[/b][/color]').replace(/<small>/g, '[font_size=9][color=#94a6b8] ').replace(/<\/small>/g, '[/color][/font_size]')
   .replace(/<span class="warn">([\s\S]*?)<\/span>/g, '[color=#ff8a6b]$1[/color]').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+// Lists and buttons (the map's side, later the journal) go over whole (how 3): each tag as [number, tag, classes, colour, text or what is in it]. A press comes
+// back with the number (press), and the page's code hears of it as of a click on that tag.
+const SHAPED = new Set(['bmCats', 'bmSel', 'bmList']), plain = s => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+function shape(html) {
+  const all = [], root = { kids: [] }; let at = root;
+  for (const [, end, tag, rest, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>|([^<]+)/gi)) {
+    if (text !== undefined) { at.kids.push(plain(text)); continue; } if (end) { at = at.up || root; continue; }
+    const q = { n: all.length, tag, up: at, kids: [], cls: '', col: '', dataset: {} }; for (const [, k, v] of rest.matchAll(/([\w-]+)="([^"]*)"/g)) { if (k === 'class') q.cls = v; else if (k === 'style') q.col = v.match(/#[0-9a-f]{3,8}/i)?.[0] || ''; else if (k.startsWith('data-')) q.dataset[k.slice(5)] = plain(v); }
+    all.push(q); at.kids.push(q); if (!/^(br|img|input|hr)$/.test(tag) && !rest.endsWith('/')) at = q;
+  }
+  const flat = q => typeof q === 'string' ? q : [q.n, q.tag, q.cls, q.col, ...q.kids.map(flat)]; return { all, text: JSON.stringify(root.kids.map(flat)) };
+}
+// what the mouse does to an element: its own listeners hear it, then its on... property
+export function happen(id, type, e = {}) { const el = $(id), q = { preventDefault: nothing, stopPropagation: nothing, target: el, ...e }; for (const f of el.__on[type] || []) f(q); el['on' + type]?.(q); }
+export function press(id, n) { const q = $(id).__shape?.all[n]; if (n >= 0 && !q) return; happen(id, 'click', q && { target: Object.assign(q, { closest(sel) { const k = sel.match(/^\[data-(\w+)\]$/)?.[1]; for (let p = q; p?.dataset; p = p.up) if (k ? k in p.dataset : p.tag === sel) return p; return null; } }) }); }
+export const boxOf = (id, w, h) => { $(id).__box = [w, h]; };
 function element(id = '', tag = '') {
   const names = new Set(), kids = [], on = {}; let ctx = null;
   const el = {
     id, tagName: tag, style: { setProperty: nothing }, dataset: {}, textContent: '', innerHTML: '', value: '', children: kids, childNodes: kids,
-    width: 480, height: 270, get clientWidth() { return g.innerWidth; }, get clientHeight() { return g.innerHeight; }, offsetWidth: 100, offsetHeight: 100,
+    width: 480, height: 270, get clientWidth() { return el.__box ? el.__box[0] : g.innerWidth; }, get clientHeight() { return el.__box ? el.__box[1] : g.innerHeight; }, __on: on, offsetWidth: 100, offsetHeight: 100,
     classList: { add: (...n) => n.forEach(x => names.add(x)), remove: (...n) => n.forEach(x => names.delete(x)), contains: n => names.has(n), toggle(n, v = !names.has(n)) { v ? names.add(n) : names.delete(n); return v; } },
     addEventListener(t, f) { (on[t] ||= []).push(f); }, appendChild: c => (kids.push(c), c), append: (...c) => { kids.push(...c); }, insertBefore: c => c,
     getAttribute: () => null, hasAttribute: () => false, querySelector: () => element(), querySelectorAll: () => [], contains: () => false, closest: () => null,
@@ -29,7 +45,7 @@ function element(id = '', tag = '') {
   for (const k of ['removeEventListener', 'prepend', 'before', 'after', 'insertAdjacentHTML', 'insertAdjacentElement', 'remove', 'replaceChildren', 'setAttribute', 'removeAttribute', 'focus', 'blur', 'scrollIntoView', 'play', 'pause', 'load']) el[k] = nothing;
   if (id) {
     let text = '', html = '', width = ''; const show = () => say(id, 1, names.has('show') || names.has('hidden') === false && !names.has('show') && id !== 'toast' && id !== 'bigText' ? 1 : 0), C = el.classList;
-    Object.defineProperties(el, { textContent: { get: () => text, set(v) { v = String(v); if (v !== text) { text = v; say(id, 0, v); } } }, innerHTML: { get: () => html, set(v) { v = String(v); if (v !== html) { html = el.__html = v; say(id, 0, words(v)); } } }, className: { get: () => [...names].join(' '), set(v) { names.clear(); for (const n of String(v).split(/\s+/)) if (n) names.add(n); show(); } } });
+    Object.defineProperties(el, { textContent: { get: () => text, set(v) { v = String(v); if (v !== text) { text = v; say(id, 0, v); } } }, innerHTML: { get: () => html, set(v) { v = String(v); if (v !== html) { html = v; if (SHAPED.has(id)) { el.__shape = shape(v); say(id, 3, el.__shape.text); } else { el.__html = v; say(id, 0, words(v)); } } } }, className: { get: () => [...names].join(' '), set(v) { names.clear(); for (const n of String(v).split(/\s+/)) if (n) names.add(n); show(); } } });
     Object.defineProperty(el.style, 'width', { get: () => width, set(v) { if (v !== width) { width = v; say(id, 2, v); } } }); for (const k of ['add', 'remove', 'toggle']) { const f = C[k]; C[k] = (...a) => { const r = f(...a); show(); return r; }; }
   }
   return el;
