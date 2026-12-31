@@ -35,6 +35,7 @@ cd host && npm run check-lamps                              # after a change to 
 cd host && npm run check-people                             # after a change to people: none may come, go or change at once (2 minutes)
 cd host && npm run check-rooms                              # after a change to insides: in and out of each kind (half a minute)
 cd host && npm run check-hud                                # after a change to the HUD, the radar or 2D drawing (half a minute)
+cd host && npm run check-journal                            # after a change to the journal, the garage or trains (a minute and a half); a ride in the built game: --headless -- --ride
 cd host && npm run check-map                                # after a change to the map (half a minute); `--check` of the built game works it with a real mouse
 cd host && npm run check-vehicles                           # after a change to vehicles, aircraft, keys or gamepad (a minute and a half)
 cd host && npm run check-wreck                              # after a change to props, fences or layers: what is knocked over is drawn once, and at once (1 minute)

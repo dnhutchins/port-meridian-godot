@@ -24,7 +24,7 @@ public partial class MapPage : Control
     PanelContainer Panel(int py, int px) { var p = new PanelContainer { MouseFilter = MouseFilterEnum.Stop }; p.AddThemeStyleboxOverride("panel", Hud.Box(Hud.Pane, 13, px, py)); AddChild(p); return p; }
     Button Press(string text, string id, int n, int size, Color back, Color front)
     {
-        var b = new Button { Text = text, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand }; b.AddThemeFontOverride("font", Canvas.Weight(800)); b.AddThemeFontSizeOverride("font_size", size); foreach (var k in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(k, front);
+        var b = new Button { Text = text, FocusMode = FocusModeEnum.None, ActionMode = BaseButton.ActionModeEnum.Press, MouseDefaultCursorShape = CursorShape.PointingHand }; b.AddThemeFontOverride("font", Canvas.Weight(800)); b.AddThemeFontSizeOverride("font_size", size); foreach (var k in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(k, front);
         b.AddThemeStyleboxOverride("normal", Hud.Box(back, 7, 8, 5)); foreach (var k in new[] { "hover", "pressed" }) b.AddThemeStyleboxOverride(k, Hud.Box(back.Lerp(Colors.White, .15f) with { A = Math.Max(back.A, .16f) }, 7, 8, 5)); b.Pressed += () => game.Asks.Enqueue(a => a.press(id, n)); return b;
     }
     public void Pad(bool on) { pad = on; keys.Text = on ? "LS PAN · RT/LT ZOOM · A ROUTE TO THE CROSSHAIR · ▲▼ THE LIST · Y CLEAR · B CLOSE" : "DRAG PAN · WHEEL ZOOM · CLICK A PLACE · DOUBLE-CLICK ROUTE · RIGHT-CLICK DROP A PIN · N / TAB / ESC CLOSE"; }
@@ -46,8 +46,8 @@ public partial class MapPage : Control
     }
 
     // ---- the lists (page.js, shape): [number, tag, classes, colour, what is in it...]
-    static string Words(JsonElement q) { if (q.ValueKind == JsonValueKind.String) return q.GetString(); string s = ""; int i = 0; foreach (var k in q.EnumerateArray()) if (i++ > 3) s += Words(k); return s; }
-    static Color Of(JsonElement q) => q[3].GetString() is { Length: > 3 } c ? new Color(c) : Grey;
+    internal static string Words(JsonElement q) { if (q.ValueKind == JsonValueKind.String) return q.GetString(); string s = ""; int i = 0; foreach (var k in q.EnumerateArray()) if (i++ > 3) s += Words(k); return s; }
+    internal static Color Of(JsonElement q) => q[3].GetString() is { Length: > 3 } c ? new Color(c) : Grey;
     public void List(string id, string json)
     {
         using var doc = JsonDocument.Parse(json); var root = doc.RootElement;
@@ -62,7 +62,7 @@ public partial class MapPage : Control
             var rows = new List<PlaceList.Row>(); foreach (var q in root.EnumerateArray()) if (q.GetArrayLength() > 6) rows.Add(new(q[0].GetInt32(), Words(q[4]), Of(q[4]), Words(q[5]), Words(q[6]), q[2].GetString() == "sel")); list.Show(rows);
         }
     }
-    static void Empty(Node n) { foreach (var c in n.GetChildren()) { n.RemoveChild(c); c.QueueFree(); } }
+    internal static void Empty(Node n) { foreach (var c in n.GetChildren()) { n.RemoveChild(c); c.QueueFree(); } }
 }
 
 /// The places near by, a line for each; drawn by itself, as it is new every two seconds.

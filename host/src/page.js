@@ -17,7 +17,7 @@ const words = h => String(h).replace(/\[/g, '[lb]').replace(/<span class="(\w+)o
   .replace(/<span class="warn">([\s\S]*?)<\/span>/g, '[color=#ff8a6b]$1[/color]').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 // Lists and buttons (the map's side, later the journal) go over whole (how 3): each tag as [number, tag, classes, colour, text or what is in it]. A press comes
 // back with the number (press), and the page's code hears of it as of a click on that tag.
-const SHAPED = new Set(['bmCats', 'bmSel', 'bmList']), plain = s => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const SHAPED = new Set(['bmCats', 'bmSel', 'bmList', 'actMenuBody']), plain = s => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 function shape(html) {
   const all = [], root = { kids: [] }; let at = root;
   for (const [, end, tag, rest, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>|([^<]+)/gi)) {
@@ -29,7 +29,7 @@ function shape(html) {
 }
 // what the mouse does to an element: its own listeners hear it, then its on... property
 export function happen(id, type, e = {}) { const el = $(id), q = { preventDefault: nothing, stopPropagation: nothing, target: el, ...e }; for (const f of el.__on[type] || []) f(q); el['on' + type]?.(q); }
-export function press(id, n) { const q = $(id).__shape?.all[n]; if (n >= 0 && !q) return; happen(id, 'click', q && { target: Object.assign(q, { closest(sel) { const k = sel.match(/^\[data-(\w+)\]$/)?.[1]; for (let p = q; p?.dataset; p = p.up) if (k ? k in p.dataset : p.tag === sel) return p; return null; } }) }); }
+export function press(id, n) { const q = $(id).__shape?.all[n]; if (n >= 0 && !q) return; happen(id, 'click', q && { target: Object.assign(q, { closest(sel) { const k = sel.match(/^\[data-(\w+)\]$/)?.[1]; for (let p = q; p?.dataset; p = p.up) if (k ? k in p.dataset : sel[0] === '.' ? p.cls.split(' ').includes(sel.slice(1)) : p.tag === sel) return p; return null; } }) }); }
 export const boxOf = (id, w, h) => { $(id).__box = [w, h]; };
 function element(id = '', tag = '') {
   const names = new Set(), kids = [], on = {}; let ctx = null;

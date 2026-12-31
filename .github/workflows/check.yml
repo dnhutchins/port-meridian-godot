@@ -68,6 +68,9 @@ jobs:
       - name: The map, by mouse and by gamepad
         run: npm run check-map
         working-directory: host
+      - name: The journal, the garage and a ride by train
+        run: npm run check-journal
+        working-directory: host
       - name: The built game, played a little without a picture
         run: |
           set -o pipefail

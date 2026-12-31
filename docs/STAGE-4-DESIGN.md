@@ -90,6 +90,15 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - `check-map` works everything by mouse and gamepad on the game's side; the built game's `--check` opens it, zooms, drags, chooses, sets and clears a route with a mouse of the window's own.
 - Beside the browser at three zooms: `docs/pictures/stage-4-step-2.jpg`.
 
+### As built: step 3 (journal, departures, trains)
+
+- J opens the journal: the garage (deliver, buy, respray, wheels) and the quick page. E at a ticket machine opens the departures; E beside the train boards it. `journal.js` runs as it is; `MenuBox.cs` shows its lines and takes the mouse.
+- On a ride the camera follows the train as in the browser, and the mouse turns it. Each line has a number of its own now, so that the train you ride keeps its place between steps. The railways round the other station are laid out from the moment you have the ticket: they took 0.35 s in the step of arriving.
+- **Cost** (cloud machine, built game without a picture): a ride of 21 km, 263 s: steps 6.1 ms in the middle, 99 in 100 25.5, the longest 66. In Node the same ride has single steps of 0.3 s, which are its own clearing of memory.
+- `check-journal` buys, paints, changes wheels, has the car delivered, buys and gives back a ticket, rides to the next station and skips a trip, by keys, presses and gamepad.
+- Of the quick page the radio and mute do nothing until step 5. Its full screen and frame timings are Godot's.
+- Pictures: `docs/pictures/stage-4-step-3.jpg` (`--part=journal`, `--part=ride`, with `--hud`).
+
 ## 5. How it is measured
 
 The limits stay. New ones:

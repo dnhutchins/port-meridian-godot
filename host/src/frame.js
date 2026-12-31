@@ -77,7 +77,7 @@ function __signals(c) {
   emitLevel = 0;
 }
 // ---- trains: a car of each kind recorded once, moved like a vehicle's part
-const __cars = new Map(); let __rails = [], __railsAt = 0, __smoke = [], __smokeAt = 0;
+const __cars = new Map(), __lineNo = new Map(); let __rails = [], __railsAt = 0, __smoke = [], __smokeAt = 0;
 function __carOf(col, head, tail, night) {
   const k = [col, head, tail, night].join(); let M = __cars.get(k); if (M) return M;
   const cam = activeCamera, lo = __lo, len = RAIL.carLen - 6; __lo = true; __rigid = true; camFree = true; activeCamera = Object.assign(Object.create(cam), { x: 0, y: 0, z: 0 }); __host.rigBegin();
@@ -86,7 +86,8 @@ function __carOf(col, head, tail, night) {
 }
 function __trains(c) {
   const R = Math.max(DRAW_FAR, farReach), t = sigTime(), night = env.night > .3; if (--__railsAt <= 0) { __railsAt = 30; __rails = W.railLinesNear({ x: c.x - R, y: c.y - R, w: 2 * R, h: 2 * R }, 0, true); }
-  __rails.forEach((L, li) => {
+  __rails.forEach(L => {
+    let li = __lineNo.get(L.key); if (li === undefined) __lineNo.set(L.key, li = __lineNo.size % 1000);   // (the line's own number: its place in the list changes as you go, and you may be riding on it)
     for (const tr of W.railTrains(L, t)) {
       const mid = W.railPoint(L, tr.s, tr.off), d = Math.hypot(mid.x - c.x, mid.y - c.y); if (d > R || !inFrustumFar(mid.x, mid.y, 900, R)) continue; const n = RAIL.cars, len = n * RAIL.carLen;
       for (let k = 0; k < n; k++) {
@@ -315,6 +316,12 @@ function __coming(c) {
   for (const H of W.highwaysNear({ x: c.x - DRAW_FAR, y: c.y - DRAW_FAR, w: 2 * DRAW_FAR, h: 2 * DRAW_FAR }, 0)) if (!H.ramp && H.pts.some((p, i) => i % 6 === 0 && Math.hypot(p.x - c.x, p.y - c.y) < DRAW_FAR - 500 && !W.isLoadedAt(p.x, p.y))) n++;
   return __away = n;
 }
+// With a ticket in your pocket: the railways round the other station, which would all be laid out in the step you arrive in (0.35 s after a skipped trip)
+var __aheadTo = null, __aheadGen = null;
+function __railAhead() {
+  const R = status.rail; if (!R) return; if (__aheadTo !== R.to) { const S = W.stationByKey(R.to); if (!S) return; __aheadTo = R.to; __aheadGen = W.__lookAhead({ x: S.x - 3000, y: S.y - 3000, w: 6000, h: 6000 }); }
+  if (__aheadGen) { const t0 = performance.now(); do if (__aheadGen.next().done) { __aheadGen = null; break; } while (performance.now() - t0 < 2); }
+}
 // is there open water near enough to be worth mirroring what is on the screen? Looked at twice a second
 // The far ground's height depends on the railways, lakes and lanes there. One not laid out yet would be laid out all at once in the middle of
 // a step (0.7 s for a railway); so it is done beforehand, a little a step, and the block of ground comes when it is ready.
@@ -476,6 +483,7 @@ var __lights;
 // the radar every other step, or the map in its place while that is open: its list of places anew every two seconds, as render() has it
 const __mapCtx = document.getElementById('bigMapCanvas').getContext('2d'); let __mapEnd = 0, __mapOne = false; globalThis.__mapTime = () => { if (__mapOne) { __mapOne = false; return true; } return performance.now() < __mapEnd; };   // (big-map.js: lakes and tiles, as many as there is time for, one at least)
 function __radar() {
+  __railAhead();
   if (!bigMap.mapOpen) { if (__mapCtx.n) __mapCtx.reset(); if (++__hudN & 1) { mctx.reset(); drawMinimap(); } return; }
   if (elapsed - bm.poiAt > 2) { const S = bm.sel; bm.pois = gatherPois(); bm.poiAt = elapsed; if (S && S.kind !== 'pin') bm.sel = bm.pois.find(q => q.kind === S.kind && Math.abs(q.x - S.x) < 1 && Math.abs(q.y - S.y) < 1) || S; renderBmSide(); }
   __mapOne = true; __mapEnd = performance.now() + 5; __mapCtx.reset(); drawBigMap();
@@ -589,7 +597,7 @@ function __driveStep(dt) {
   if (D.t >= D.T) { sim.clock = D.clock; __drive = null; }
 }
 globalThis.__game = {
-  marks: __marks, map: __mapCtx, get mapOpen() { return bigMap.mapOpen; }, get gps() { return bigMap.gps; }, bm, over: ctx, radar: mctx, get pads() { return padPrompts(); },
+  get rail() { return status.rail; }, get menu() { return menuOpen; }, status: () => status, marks: __marks, map: __mapCtx, get mapOpen() { return bigMap.mapOpen; }, get gps() { return bigMap.gps; }, bm, over: ctx, radar: mctx, get pads() { return padPrompts(); },
   tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, walkStart: __walkStart, get walkSaid() { return __walkSaid; }, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
   get view() { return { room: [...__roomAt, ISO.fade, cameraMode === 'third' && !me?.inside ? 1 : 0], c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },
   get perf() { return perfRing[(perfI + PERF_N - 1) % PERF_N]; },

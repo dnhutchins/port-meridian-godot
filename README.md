@@ -23,6 +23,7 @@ GODOT=/path/to/godot ./run.sh
 | Key | |
 | --- | --- |
 | W A S D, mouse, E, Space | as in the browser game; E also opens doors, and held in the air it bails out; V changes the view; a gamepad works too |
+| J | the journal: your garage, and every one-key action; at a station's ticket machine E opens the departures, and by your train boards it |
 | N or Tab | the map: drag, wheel, click a place, double-click for a route, right-click for a pin |
 | F1 | the HUD, on or off |
 | F3 | the lines for testers: frame and step times (hidden until asked for) |
