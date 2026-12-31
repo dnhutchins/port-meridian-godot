@@ -1,6 +1,6 @@
 # Stage 4: Free Roam, released
 
-Written 2026-12-31, against v25.18 of the browser game. Status: **agreed by the owner on 2026-12-31 with the recommendations; under way.** The licence (question 5) is still open, until step 6. The release at its end waits for stages 2 and 3 to be accepted on the owner's machine.
+Written 2026-12-31, against v25.18 of the browser game. Status: **agreed by the owner on 2026-12-31 with the recommendations; under way.** The licence (question 5) is MIT, decided on 2026-12-31. The release at its end waits for stages 2 and 3 to be accepted on the owner's machine.
 
 ## 1. In short
 
@@ -127,7 +127,7 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 
 - **The package,** `port-meridian-0.1-linux.tar.gz`: one folder with the game, `HOW-TO-PLAY.txt`, `add-to-menu.sh` for the desktop's menu, the icon (the browser game's) and `LICENCES`. It needs glibc 2.34 (2022) and Vulkan. The browser's comparison pictures are no longer in it.
 - **The version** stands in `godot/project.godot`; with the build's commit it is in `data/version.txt`, on the title beside the city's own (v25.18), and in every report.
-- **Licences** (`release/licences.sh`): Godot's own words come out of the engine, .NET's, ClearScript's and V8's from their packages, with fonts, music and models. A missing one stops the build. **The game's own licence is still open** (`release/GAME-LICENCE.txt`); until the owner has said, it reserves everything.
+- **Licences** (`release/licences.sh`): Godot's own words come out of the engine, .NET's, ClearScript's and V8's from their packages, with fonts, music and models. A missing one stops the build. **The game's own is MIT** (`LICENSE`; the owner on 2026-12-31: others may change and share it).
 - **For strangers:** the testers' keys (F2, F4, F6 to F10) only work while F3's lines show: a touch of F9 took the wheel out of your hands. The first start says which quality was chosen for the card. Without a Vulkan driver the game says so and ends; before, Godot would have fallen back to a way of drawing that this game can't use.
 - **Tried** in the cloud: unpacked into a folder with a space in its name, with an empty home; menu entry in and out.
 - **Not done here:** nobody who has never seen it has started it yet, and it hasn't been published as a release. Both are the owner's.
@@ -170,7 +170,7 @@ The limits stay. New ones:
 
 ## 6. Decided by the owner
 
-On 2026-12-31, as recommended: HUD and menus as in the browser, Windows last, saves by a line in the browser's console, music fetched by GitHub at the build. The licence is still to be said. The questions as they were put:
+On 2026-12-31, as recommended: HUD and menus as in the browser, Windows last, saves by a line in the browser's console, music fetched by GitHub at the build. On the licence, later that day: others may change and share it, so MIT. The questions as they were put:
 
 1. **HUD and menus as the browser has them?** The same arrangement, colours and words, drawn sharply at your screen's size. *Recommended: yes.* It is known to work, and a new design can come later without touching anything else.
 2. **Windows in this stage?** *Recommended: as step 7, after Linux is accepted, and it doesn't hold up the release.* The cure for the half-second pauses (`V8Tasks.cs`) knows only the Linux library, so Windows may stutter until it is done again there. I can build and start it on GitHub's Windows machines, but not see it: somebody with Windows has to play it.

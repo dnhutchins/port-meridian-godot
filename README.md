@@ -47,3 +47,7 @@ Kept are your money, garage and statistics, and the last city you played; as in 
 Options go after `--`: `--far` or `--normal` (the view distance; without either the game chooses by your graphics card), `--seed=name`, `--fps`.
 
 The plan is [`docs/GODOT-PLAN.md`](docs/GODOT-PLAN.md); how this stage works and what was measured, [`docs/STAGE-0-DESIGN.md`](docs/STAGE-0-DESIGN.md).
+
+## Licence
+
+[MIT](LICENSE): use it, change it, share it, as long as the copyright line and the licence go with it. That covers everything here that was made for the game, with its vehicle and people models and the copy of the browser game in `game/`. Parts by others keep their own: the fonts in `godot/fonts/` (SIL Open Font Licence, [`LICENSES.txt`](godot/fonts/LICENSES.txt)), the radio's music (CC0, [`SOUNDTRACK_LICENSES.md`](game/SOUNDTRACK_LICENSES.md); not in the repository), and Godot, .NET, ClearScript and V8, whose texts are in the package's folder `LICENCES`.

@@ -48,4 +48,5 @@ IF SOMETHING IS WRONG
 
   Saves from the browser's Port Meridian: SAVES FROM THE BROWSER on the title says how.
 
-The version is on the title. Licences of everything inside: the folder LICENCES.
+The version is on the title. You may change the game and share it (MIT licence); the words of
+that, and the licences of everything else inside, are in the folder LICENCES.

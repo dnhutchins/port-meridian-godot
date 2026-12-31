@@ -333,6 +333,12 @@ public partial class Main : Node3D
             string file = ProjectSettings.GlobalizePath($"user://{what}-{DateTime.Now:yyyyMMdd-HHmmss}.txt"); File.WriteAllText(file, s); return s + "\nwritten to " + file;
         }
     }
+    /// Brakes until the car stands, then out of it: E does nothing while it rolls.
+    async System.Threading.Tasks.Task<bool> GetOut()
+    {
+        for (int i = 0; i < 10 && steps[^1].H[28] >= 0 && !game.Failed; i++) { game.Asks.Enqueue(a => a.key("Space", true)); await Wait(2); game.Asks.Enqueue(a => a.key("Space", false)); game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await Wait(1.5); }
+        return steps[^1].H[28] < 0;
+    }
     async System.Threading.Tasks.Task<string> StartJourneyAsync(double km, double kmh, int rounds)
     {
         if (journey != null || log != null || steps.Count == 0) return null; if (steps[^1].H[28] < 0) { game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await Wait(2); }
@@ -348,15 +354,15 @@ public partial class Main : Node3D
     async System.Threading.Tasks.Task<string> Ride(Func<string, System.Threading.Tasks.Task> shot = null)
     {
         async System.Threading.Tasks.Task<string> Now() { string s = null; game.Asks.Enqueue(a => s = (string)a.railSays()); while (s == null && !game.Failed) await Next(); return s ?? ""; } async System.Threading.Tasks.Task Key(string c) { game.Asks.Enqueue(a => a.key(c, true)); await Steps(3); game.Asks.Enqueue(a => a.key(c, false)); await Steps(6); }
-        if (steps[^1].H[28] >= 0) { await Key("KeyE"); await Steps(90); } game.Asks.Enqueue(a => a.station()); await Settle(200); if (shot != null) await shot("hall"); await Key("KeyE"); if (shot != null) await shot("departures"); await Key("Digit1"); game.Asks.Enqueue(a => a.platform()); await Steps(60);
-        while (!(await Now()).EndsWith(" in") && !game.Failed) await Steps(20); if (shot != null) await shot("platform"); await Key("KeyE"); await Steps(60); if (!(await Now()).StartsWith("aboard")) return null; if (shot != null) await shot("aboard");
+        if (!await GetOut()) return null; game.Asks.Enqueue(a => a.station()); await Settle(200); if (shot != null) await shot("hall"); await Key("KeyE"); if (shot != null) await shot("departures"); await Key("Digit1"); game.Asks.Enqueue(a => a.platform()); await Steps(60);
+        double since = GameThread.Now; while (!(await Now()).EndsWith(" in") && !game.Failed) { if (GameThread.Now - since > 400) { GD.Print("no train came: " + await Now()); return null; } await Steps(20); } if (shot != null) await shot("platform"); await Key("KeyE"); await Steps(60); if (!(await Now()).StartsWith("aboard")) return null; if (shot != null) await shot("aboard");
         while ((await Now()).StartsWith("aboard") && !game.Failed) await Steps(10); game.Times.Clear(); var l = new List<float>(); var f = new List<float>(); int k = 0; double from = GameThread.Now; while ((await Now()).StartsWith("ride") && !game.Failed) { while (game.Times.TryDequeue(out var ms)) l.Add((float)ms); f.AddRange(frames.TakeLast(1)); if (shot != null && ++k % 25 == 10 && k < 90) await shot("ride-" + k / 25); await Steps(shot != null ? 12 : 1); }
         await Steps(30); if (shot != null) await shot("there"); while (game.Times.TryDequeue(out var ms)) l.Add((float)ms); l.Sort(); return l.Count < 100 ? null : $"a ride of {GameThread.Now - from:F0} s: steps {At(l, .5):F1} ms in the middle, 99 in 100 {At(l, .99):F1}, longest {l[^1]:F0}";
     }
     async void AutoRide() { await Settle(120); busy = false; await Wait(1); var s = await Ride(); GD.Print(s ?? "no ride"); GetTree().Quit(s == null || game.Failed ? 1 : 0); }
     async System.Threading.Tasks.Task<string> StartWalkAsync(double seconds)
     {
-        while (Warming && !game.Failed) await Next(); if (journey != null || log != null || steps.Count == 0) return null; if (steps[^1].H[28] >= 0) { game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await Wait(2); }
+        while (Warming && !game.Failed) await Next(); if (journey != null || log != null || steps.Count == 0) return null; await GetOut();
         string said = null; game.Asks.Enqueue(a => { try { said = (string)a.walk(seconds); } catch (Exception e) { said = e.Message; } }); while (said == null) await Next(); Say(said); if (!said.Contains("on foot")) { GD.Print(said); return null; }
         var j = new Journey("walk", ["street, midday", "inside, day", "street, rain, night", "inside, night"]); double t = GameThread.Now; while (GameThread.Now - t < 12) await Next();   // (the middle of town has to come first: not counted)
         game.Times.Clear(); game.Longs.Clear(); journey = j; while (steps[^1].H[34] >= 0 && !game.Failed) { while (game.Times.TryDequeue(out var ms)) j.Step(ms); await Next(); } journey = null;
@@ -529,7 +535,7 @@ public partial class Main : Node3D
     {
         while (steps.Count == 0 && !game.Failed) await Next(); double t0 = GameThread.Now, told = 0, most = 0; int turn = 0, city = 0; var towns = new[] { "harbor-falcon-42", "alder-point-7", "cobalt-harbor-19" }; var all = new List<float>(); var third = new List<float>(); var said = new List<string>(); double T() => (GameThread.Now - t0) / 60;
         void Look(string what) { while (game.Times.TryDequeue(out var ms)) third.Add(ms); double mb = System.Environment.WorkingSet >> 20; most = Math.Max(most, mb); if (T() - told < 1) return; told = T(); GD.Print($"{T():F0} min, {towns[Math.Max(0, city - 1)]}, {what}: {mb:F0} MB (the game's engine {game.HeapHeld >> 20} + {game.HeapOutside >> 20}, the far towns' {game.WorkerHeld >> 20}, C# {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20}), {world.Count} meshes, gaps {heard?.Gaps ?? 0}"); }
-        async System.Threading.Tasks.Task For(string what, double secs) { double t = GameThread.Now; while (GameThread.Now - t < secs && !game.Failed) { Look(what); await Next(); } } async System.Threading.Tasks.Task Until(string what, System.Threading.Tasks.Task done) { while (!done.IsCompleted && !game.Failed) { Look(what); await Next(); } }
+        async System.Threading.Tasks.Task For(string what, double secs) { double t = GameThread.Now; while (GameThread.Now - t < secs && !game.Failed) { Look(what); await Next(); } } int none = 0; async System.Threading.Tasks.Task Until(string what, System.Threading.Tasks.Task<string> done) { while (!done.IsCompleted && !game.Failed) { Look(what); await Next(); } if (!game.Failed && await done == null) { none++; GD.Print("  nothing came of: " + what); await For("standing", 5); } }
         while (T() < minutes && !game.Failed)
         {
             if (city < towns.Length && T() >= minutes * city / towns.Length) { if (third.Count > 0) { third.Sort(); said.Add($"{towns[city - 1]}: steps {At(third, .5):F1} ms in the middle, 99 in 100 {At(third, .99):F1}, longest {third[^1]:F0}"); third.Clear(); } if (!hud.Title.Open) { game.Asks.Enqueue(a => a.key("Escape", true)); game.Asks.Enqueue(a => a.key("Escape", false)); await Wait(.5); game.Asks.Enqueue(a => a.press("gTitle", -1)); } string s = towns[city++]; game.Asks.Enqueue(a => a.seed(s, true)); await For("a new city", 25); while (game.Times.TryDequeue(out _)) { } }
@@ -540,7 +546,7 @@ public partial class Main : Node3D
                 case 1: await Until("walking", StartWalkAsync(150)); break; case 2: await Until("far away", StartJourneyAsync(20, 400, 1)); break; case 3: await Until("by train", Ride()); break;
             }
         }
-        third.Sort(); if (third.Count > 0) said.Add($"{towns[Math.Max(0, city - 1)]}: steps {At(third, .5):F1} ms in the middle, 99 in 100 {At(third, .99):F1}, longest {third[^1]:F0}"); GD.Print($"{T():F0} minutes, {city} cities, {turn} turns: {most:F0} MB at most, gaps {heard?.Gaps ?? 0}\n" + string.Join("\n", said)); GetTree().Quit(game.Failed || most > 4096 ? 1 : 0);
+        third.Sort(); if (third.Count > 0) said.Add($"{towns[Math.Max(0, city - 1)]}: steps {At(third, .5):F1} ms in the middle, 99 in 100 {At(third, .99):F1}, longest {third[^1]:F0}"); GD.Print($"{T():F0} minutes, {city} cities, {turn} turns, {none} of them nothing: {most:F0} MB at most, gaps {heard?.Gaps ?? 0}\n" + string.Join("\n", said)); GetTree().Quit(game.Failed || most > 4096 || city < towns.Length || none > turn / 3 ? 1 : 0);
     }
     /// `--cities`: from the start to the title, from PLAY to the city, and six cities one after another: how long each takes, and the memory.
     async void Cities()

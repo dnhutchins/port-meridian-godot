@@ -7,10 +7,11 @@ P="${NUGET_PACKAGES:-$HOME/.nuget/packages}"; V=$(grep -o 'ClearScript.V8" Versi
 { cat "$N/License.txt"; find "$N/licenses" -type f | sort | while read -r f; do echo; echo "=== ${f#"$N/licenses/"}"; echo; cat "$f"; done; } > "$OUT/ClearScript-and-V8.txt"
 D=$(dirname "$(readlink -f "$(command -v dotnet)")"); { cat "$D/LICENSE.txt"; echo; cat "$D/ThirdPartyNotices.txt"; } > "$OUT/dotnet.txt"
 J=$(ls -d "$P"/newtonsoft.json/*/ | tail -1); cat "$J"/LICENSE.md > "$OUT/Newtonsoft.Json.txt"
-cp game/SOUNDTRACK_LICENSES.md "$OUT/Music.md"; cp godot/fonts/LICENSES.txt "$OUT/Fonts.txt"; cp game/apps/client/public/models/CREDITS.md "$OUT/Models.md"
+cp LICENSE "$OUT/Port-Meridian.txt"; cp game/SOUNDTRACK_LICENSES.md "$OUT/Music.md"; cp godot/fonts/LICENSES.txt "$OUT/Fonts.txt"; cp game/apps/client/public/models/CREDITS.md "$OUT/Models.md"
 cat > "$OUT/README.txt" <<END
 What Port Meridian for Linux is made of, and on what terms its parts are used
 
+  Port Meridian itself                 Port-Meridian.txt          MIT
   Godot Engine 4.8 and what is in it   Godot.txt                  MIT, and others named there
   .NET 10 runtime                      dotnet.txt                 MIT, and others named there
   ClearScript, V8, ICU                 ClearScript-and-V8.txt     MIT, BSD, Unicode
@@ -22,4 +23,4 @@ What Port Meridian for Linux is made of, and on what terms its parts are used
 
 $(cat release/GAME-LICENCE.txt)
 END
-for f in Godot ClearScript-and-V8 dotnet Newtonsoft.Json Music Fonts Models README; do s=$(cat "$OUT/$f".* | wc -c); [ "$s" -gt 700 ] || { echo "the licence of $f is missing"; exit 1; }; done; ls -s "$OUT"
+for f in Port-Meridian Godot ClearScript-and-V8 dotnet Newtonsoft.Json Music Fonts Models README; do s=$(cat "$OUT/$f".* | wc -c); [ "$s" -gt 700 ] || { echo "the licence of $f is missing"; exit 1; }; done; ls -s "$OUT"

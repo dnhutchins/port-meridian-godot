@@ -1,2 +1,3 @@
-The game itself: its owner hasn't said yet what others may do with it. Until then you may not
-copy it further or change it without asking.
+You may use, change, share and sell the game, as long as its copyright line and the MIT licence's
+words (Port-Meridian.txt) go with it. The parts by others keep their own licences, listed above.
+The game's source: https://github.com/dnhutchins/port-meridian-godot
