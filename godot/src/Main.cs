@@ -341,7 +341,7 @@ public partial class Main : Node3D
     }
     async System.Threading.Tasks.Task<string> StartJourneyAsync(double km, double kmh, int rounds)
     {
-        if (journey != null || log != null || steps.Count == 0) return null; if (steps[^1].H[28] < 0) { game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await Wait(2); }
+        while (Warming && !game.Failed) await Next(); if (journey != null || log != null || steps.Count == 0) return null; if (steps[^1].H[28] < 0) { game.Asks.Enqueue(a => a.key("KeyE", true)); await Wait(.2); game.Asks.Enqueue(a => a.key("KeyE", false)); await Wait(2); }
         var j = new Journey("journey", ["motorway", "to the city", "city, night", "flight"]); game.Times.Clear(); game.Longs.Clear();
         for (int n = 0; n < rounds && !game.Failed; n++)
         {
@@ -378,7 +378,7 @@ public partial class Main : Node3D
         var said = new System.Threading.Tasks.TaskCompletionSource<string>(); game.Asks.Enqueue(a => { try { said.SetResult((string)a.drive(seconds)); } catch (Exception e) { said.SetResult(e.Message); } });
         while (!said.Task.IsCompleted) await Next(); way = said.Task.Result; Say(way); if (!way.Contains("km in")) return null;
         await Wait(.5); game.Times.Clear(); game.Longs.Clear(); log = new Log(); while (steps[^1].H[34] >= 0) { while (game.Times.TryDequeue(out var ms)) log.G.Add(ms); await Next(); }
-        var s = log.End(this, way); log = null; GD.Print(s); Say(s); noteUntil = GameThread.Now + 60; return s;
+        var s = log.End(this, way + (steps[^1].H[55] > .1 ? "; in the rain" : "; dry")); log = null; GD.Print(s); Say(s); noteUntil = GameThread.Now + 60; return s;
     }
     async void StartDrive(double seconds) => await StartDriveAsync(seconds);
 

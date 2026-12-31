@@ -149,7 +149,20 @@ The limit is 4 GB, 4,096 MB. About 2.2 GB of it belonged to neither engine nor C
 2. **The same text is one shader** (`World.Made`): the trees had 7 for 3 texts.
 3. **The far towns' engine clears up when it has had nothing to do for two seconds,** on its own thread. It holds 156 MB round a city; the owner's held 342.
 
-In the cloud the C library holds 2.15 GB in place of 2.63 (1 and 2 together, owner's settings, but the processor's own driver). What the owner's driver saves isn't known. The picture is the same: at four places by day and night only litter and smoke in the wind differ, as they do between two runs of the old build. What a value in place of a program costs the graphics card isn't measured either; the drive's 9.3 ms is what to compare with.
+In the cloud the C library holds 2.15 GB in place of 2.63 (1 and 2 together, owner's settings, but the processor's own driver). The picture is the same: at four places by day and night only litter and smoke in the wind differ, as they do between two runs of the old build. 
+
+**On the owner's machine** (2026-12-31, build `fe7afea`, the same screen and settings; whether it rained on the drive the report didn't say then):
+
+| | Frame, 99 in 100 | Longest frame | Card, middle | Step, 99 in 100 | Longest step | Memory |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drive | 18.2 ms | 24.4 | 9.4 | 27.5 | 48.6 | **3,167 MB** |
+| Journey, 100 km | 17.9 | 28 (157, see below) | 5.5 to 9.6 | 27.0 | 88 | **3,328 MB** |
+
+- **Memory is under the limit** by 768 MB on the journey, 896 less than before; on the drive 965 less. After the first minute the journey doesn't grow by more than the cities it passes. The limit on kept heights isn't in this build yet.
+- **The card is as fast** with a value in place of a program.
+- **The drive keeps every line of its report.**
+- **The 157 ms frame** (135 before) was the test's fault: the journey, alone of the three, didn't wait until the game had got everything ready behind its dark curtain, and counted those frames. It waits now. That is read from the code and the times (3.6 s after the start, the card's memory going from 526 to 1,278 MB), not yet seen in a new run.
+- **Five steps over 50 ms on the flight, 88 the longest,** all on the way down into the first city at 1,020 km/h, where everything is made anew at once. No frame there took longer than 28 ms. Two more, 57 at most, fell at the journey's start, and one of 85 ms outside the measured way (the car is set down somewhere else there).
 
 The journey's report now says what was done before each long frame. The 135 ms are unexplained until the next run.
 
