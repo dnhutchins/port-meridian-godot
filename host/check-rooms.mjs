@@ -12,7 +12,8 @@ const A = globalThis.__api, turn = () => new Promise(r => setImmediate(r)), run 
 A.start(); for (let i = 0; i < 1500; i++) { A.step(1 / 60); await turn(); if (i > 200 && !A.state().todo && A.state().models > 10) break; }
 for (const k of ['house', 'apartment', 'cabin', 'motel', 'office', 'store', 'mart', 'boutique', 'diner', 'bank', 'warehouse', 'factory', 'garage', 'shed', 'church', 'civic', 'barn', 'greenhouse', 'showroom']) {
   const at = A.door(k); if (at === 'none') { console.log(`${k}: none in this town`); continue; } await run(8); const here = globalThis.__pm.W.isLoadedAt(globalThis.__game.view.me.x, globalThis.__game.view.me.y); A.weather('rain'); const t = performance.now(); A.key('KeyE', true); A.step(1 / 60); const into = performance.now() - t; await run(2); A.key('KeyE', false);
-  A.key('KeyW', true); const most = await run(60); A.key('KeyW', false); const r = rooms(), ok = F.h[240] > .5 && r.length > 0 && F.people >= 1 && F.lights >= 1; if (!ok) bad++;
+  A.key('KeyW', true); const most = await run(60); A.key('KeyW', false); const r = rooms(), ok = F.h[240] > .5 && r.length > 0 && F.people >= 1 && F.lights === globalThis.__game.view.me.inside?.I?.lights.length;   // (a very small shop or a low warehouse has no lamp in the original either)
+  if (!ok) bad++;
   console.log(`${ok ? '' : 'WRONG '}${k}: ${at}; ${r.length} meshes of ${r.reduce((a, m) => a + m[1], 0) / 3 | 0} triangles, ${F.people} people, ${F.lights} lamps; going in ${into.toFixed(0)} ms, longest step after ${most.toFixed(0)}`);
   A.leave(); await run(6); const m = globalThis.__game.view.me, why = F.h[240] > .5 ? 'did not come out' : rooms().length ? 'the room stayed' : here && !globalThis.__pm.W.isLoadedAt(m.x, m.y) ? 'the place outside is gone' : ''; if (why) { bad++; console.log('  WRONG: ' + why); } A.weather('clear');
 }
