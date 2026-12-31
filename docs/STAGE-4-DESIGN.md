@@ -120,6 +120,7 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - **The radio:** 18 pieces in three stations. The build on GitHub fetches them (`host/music.mjs`) and refuses one that isn't what it was (`music.json`). Nothing is fetched while you play. On foot it is dull and quieter, as in the browser.
 - **Volumes** in the pause: all, effects, radio. In the browser only the radio had one, on the HUD.
 - **Cost:** a second of effects takes 50 ms of a processor's time in the cloud, on its own thread.
+- **An hour** in the cloud, against a real sound system (PulseAudio with a silent output), the car driving itself without a picture: 2 gaps, so the goal of none isn't proven yet. One came at the start, from tables made too late (cured since), one after 19 minutes while other work ran on the same four cores. After a gap the synth now keeps 10 ms more ready, up to 85. The hour hasn't been run again with both, nor on the owner's machine (`--hear=folder --seconds=3600` counts them).
 - **There are no footsteps,** in the browser either.
 
 ### In between: memory (2026-12-31)
