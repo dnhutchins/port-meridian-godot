@@ -99,6 +99,18 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - Of the quick page the radio and mute do nothing until step 5. Its full screen and frame timings are Godot's.
 - Pictures: `docs/pictures/stage-4-step-3.jpg` (`--part=journal`, `--part=ride`, with `--hud`).
 
+### As built: step 4 (title, pause, settings, saves)
+
+- The page's own code runs the title and the pause, with keyboard, mouse and gamepad; `Pages.cs` draws the two cards. Esc stops the game: nothing moves, nothing is sent. The MAP button and the gamepad's Menu are as in the browser.
+- **Settings:** quality, view distance (from the next start), weather, density, full screen (on at the first start), held to the screen's rate, mouse speed, HUD, size of HUD and menus. All kept. A change of density builds the city again when you go on, not at every press. Volumes come with the sound.
+- **Saves** (`Store.cs`): a file for each thing the browser keeps. It is written beside the old one, brought to the disk, then takes its place; the one before stays as `.old`. By a thread of its own, so that no step waits.
+- **From the browser:** a line for its console, and the file it makes dropped on the window. Views and looks don't come along, saves and weather do.
+- **Not kept, as in the browser:** where you stood in Free Roam.
+- **A fault of the original, cured on the way in** (`patches.mjs`, "a new city: the last one goes"): a new city in the same session kept the last one's overpasses, tunnels and expressways in the ground, unseen, its garden people, and 160 MB. The browser's game has it still.
+- **Measured** (cloud): the title 0.5 s after the start, a city to choose after 11 (limit 5; the owner's machine is faster), from PLAY to the city 6 s (limit 15), a new city 11 to 13 s. Seven cities one after another: 1.6 GB, then 1.8 to 2.1, no growth. In Node 393 MB after the first and 370 after the sixth, before the cure 592 and 1,375.
+- **Checked:** `check-start`; the built game started twice as a player does (`--try`), with the window's mouse and keys; killed 30 times in the middle of saving (`host/kill-saves.sh`), whole each time; `--cities`. The console line makes its file in a real Chromium. **Not checked:** a file really dropped on the window.
+- Beside the browser: `docs/pictures/stage-4-step-4.jpg`.
+
 ### In between: memory (2026-12-31)
 
 The owner's three runs of 2026-12-30 (RTX 3080 Ti, 3840 x 1600, far, high; the build of stage 3):

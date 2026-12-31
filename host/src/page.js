@@ -17,7 +17,7 @@ const words = h => String(h).replace(/\[/g, '[lb]').replace(/<span class="(\w+)o
   .replace(/<span class="warn">([\s\S]*?)<\/span>/g, '[color=#ff8a6b]$1[/color]').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 // Lists and buttons (the map's side, later the journal) go over whole (how 3): each tag as [number, tag, classes, colour, text or what is in it]. A press comes
 // back with the number (press), and the page's code hears of it as of a click on that tag.
-const SHAPED = new Set(['bmCats', 'bmSel', 'bmList', 'actMenuBody']), plain = s => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const SHAPED = new Set(['bmCats', 'bmSel', 'bmList', 'actMenuBody', 'introFeatures', 'pauseStats']), plain = s => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 function shape(html) {
   const all = [], root = { kids: [] }; let at = root;
   for (const [, end, tag, rest, text] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)([^>]*)>|([^<]+)/gi)) {
@@ -30,6 +30,12 @@ function shape(html) {
 // what the mouse does to an element: its own listeners hear it, then its on... property
 export function happen(id, type, e = {}) { const el = $(id), q = { preventDefault: nothing, stopPropagation: nothing, target: el, ...e }; for (const f of el.__on[type] || []) f(q); el['on' + type]?.(q); }
 export function press(id, n) { const q = $(id).__shape?.all[n]; if (n >= 0 && !q) return; happen(id, 'click', q && { target: Object.assign(q, { closest(sel) { const k = sel.match(/^\[data-(\w+)\]$/)?.[1]; for (let p = q; p?.dataset; p = p.up) if (k ? k in p.dataset : sel[0] === '.' ? p.cls.split(' ').includes(sel.slice(1)) : p.tag === sel) return p; return null; } }) }); }
+// The title and the pause screen: which buttons they have, in the order a gamepad goes through them (padFocusMove in game.js; those with a g are Godot's own, frame.js),
+// and what is hidden when the page opens
+const PAGES = { startOverlay: ['saveNoteYes', 'saveNoteNo', 'seedRandom', 'seedDaily', 'startButton', 'altButton', 'gBring', 'gLeave'], pauseOverlay: ['resumeButton', 'mapButton', 'gCopy', 'newCity', 'gTitle', 'gQuit', 'gQuality', 'viewToggle', 'weatherToggle', 'gDensity', 'gFull', 'gSync', 'gMouse', 'gHud', 'gSize'] };
+const HIDDEN = new Set(['altButton', 'saveNote', 'pauseOverlay', 'gpsBar', 'bigMap', 'actMenu', 'homeTip', 'gameRow']), IN = { saveNoteYes: 'saveNote', saveNoteNo: 'saveNote' };
+const buttons = page => (PAGES[page] || []).map($), focused = () => [...buttons('startOverlay'), ...buttons('pauseOverlay')].filter(b => b.classList.contains('padfocus'));
+export const type = (id, text) => { const el = $(id); el.value = text; };
 export const boxOf = (id, w, h) => { $(id).__box = [w, h]; };
 function element(id = '', tag = '') {
   const names = new Set(), kids = [], on = {}; let ctx = null;
@@ -38,24 +44,28 @@ function element(id = '', tag = '') {
     width: 480, height: 270, get clientWidth() { return el.__box ? el.__box[0] : g.innerWidth; }, get clientHeight() { return el.__box ? el.__box[1] : g.innerHeight; }, __on: on, offsetWidth: 100, offsetHeight: 100,
     classList: { add: (...n) => n.forEach(x => names.add(x)), remove: (...n) => n.forEach(x => names.delete(x)), contains: n => names.has(n), toggle(n, v = !names.has(n)) { v ? names.add(n) : names.delete(n); return v; } },
     addEventListener(t, f) { (on[t] ||= []).push(f); }, appendChild: c => (kids.push(c), c), append: (...c) => { kids.push(...c); }, insertBefore: c => c,
-    getAttribute: () => null, hasAttribute: () => false, querySelector: () => element(), querySelectorAll: () => [], contains: () => false, closest: () => null,
-    click() { for (const f of on.click || []) f({ preventDefault: nothing, stopPropagation: nothing, target: el }); },
+    getAttribute: () => null, hasAttribute: () => false, querySelector: () => element(), querySelectorAll: q => q === 'button' ? buttons(id) : [], contains: () => false, closest: () => null,
+    click() { const e = { preventDefault: nothing, stopPropagation: nothing, target: el }; for (const f of on.click || []) f(e); el.onclick?.(e); }, get offsetParent() { return names.has('hidden') || IN[id] && $(IN[id]).classList.contains('hidden') ? null : el; },
     getContext: t => t === 'webgl2' ? card : ctx ||= new Recorder(el), getBoundingClientRect: () => ({ left: 0, top: 0, width: g.innerWidth, height: g.innerHeight, right: g.innerWidth, bottom: g.innerHeight }), toDataURL: () => ''
   };
   for (const k of ['removeEventListener', 'prepend', 'before', 'after', 'insertAdjacentHTML', 'insertAdjacentElement', 'remove', 'replaceChildren', 'setAttribute', 'removeAttribute', 'focus', 'blur', 'scrollIntoView', 'play', 'pause', 'load']) el[k] = nothing;
+  if (HIDDEN.has(id)) names.add('hidden');
   if (id) {
-    let text = '', html = '', width = ''; const show = () => say(id, 1, names.has('show') || names.has('hidden') === false && !names.has('show') && id !== 'toast' && id !== 'bigText' ? 1 : 0), C = el.classList;
+    let text = '', html = '', width = '', typed = '', lit = false; const show = () => say(id, 1, id === 'dailyBadge' ? names.has('on') ? 1 : 0 : names.has('show') || names.has('hidden') === false && !names.has('show') && id !== 'toast' && id !== 'bigText' ? 1 : 0), C = el.classList;
     Object.defineProperties(el, { textContent: { get: () => text, set(v) { v = String(v); if (v !== text) { text = v; say(id, 0, v); } } }, innerHTML: { get: () => html, set(v) { v = String(v); if (v !== html) { html = v; if (SHAPED.has(id)) { el.__shape = shape(v); say(id, 3, el.__shape.text); } else { el.__html = v; say(id, 0, words(v)); } } } }, className: { get: () => [...names].join(' '), set(v) { names.clear(); for (const n of String(v).split(/\s+/)) if (n) names.add(n); show(); } } });
-    Object.defineProperty(el.style, 'width', { get: () => width, set(v) { if (v !== width) { width = v; say(id, 2, v); } } }); for (const k of ['add', 'remove', 'toggle']) { const f = C[k]; C[k] = (...a) => { const r = f(...a); show(); return r; }; }
+    Object.defineProperty(el.style, 'width', { get: () => width, set(v) { if (v !== width) { width = v; say(id, 2, v); } } }); for (const k of ['add', 'remove', 'toggle']) { const f = C[k]; C[k] = (...a) => { const r = f(...a); if (a[0] === 'padfocus') { if (names.has('padfocus') !== lit) say(id, 5, (lit = !lit) ? 1 : 0); } else show(); return r; }; }
+    Object.defineProperty(el, 'value', { get: () => typed, set(v) { v = String(v); if (v !== typed) { typed = v; say(id, 0, v); } } });
   }
   return el;
 }
 const byId = new Map(), $ = id => { if (!byId.has(id)) byId.set(id, element(id)); return byId.get(id); };
 const kept = new Map();
-g.localStorage = { getItem: k => kept.has(k) ? kept.get(k) : null, setItem: (k, v) => { kept.set(k, String(v)); }, removeItem: k => { kept.delete(k); }, key: i => [...kept.keys()][i], get length() { return kept.size; } };
-if (host.View) kept.set('pm.view.v25', JSON.stringify(host.View));   // asked for; otherwise the game decides by the graphics card's name (reach.js)
+// what the browser keeps in its storage lies in files here (Store.cs): all of it is read at the start, and each change is handed over
+for (const [k, v] of Object.entries(JSON.parse(host.Kept?.() || '{}'))) kept.set(k, v);
+g.localStorage = { getItem: k => kept.has(k) ? kept.get(k) : null, setItem: (k, v) => { v = String(v); if (kept.get(k) !== v) { kept.set(k, v); if (host.Keep?.(k, v) === false) throw new Error('not written'); } }, removeItem: k => { if (kept.delete(k)) host.Keep?.(k, null); }, key: i => [...kept.keys()][i], get length() { return kept.size; } };
+if (host.View && (host.ViewAsked !== false || !kept.has('pm.view.v25'))) kept.set('pm.view.v25', JSON.stringify(host.View));   // asked for; otherwise the game decides by the graphics card's name (reach.js)
 const card = { getExtension: () => null, getParameter: () => host.Card, RENDERER: 1 };
-g.location = { hash: '#seed=' + host.Seed + '&game=free-roam', search: '', href: 'http://game/', origin: 'http://game', reload: nothing };
+g.location = { hash: (host.Seed ? '#seed=' + host.Seed + '&' : '#') + 'game=free-roam', search: '', href: 'http://game/', origin: 'http://game', reload: nothing };
 g.history = { replaceState: nothing };
 
 export const pad = { connected: false, id: 'Gamepad', buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })), axes: [0, 0, 0, 0] };
@@ -64,6 +74,7 @@ g.document = Object.assign(element('document'), {
   body: element('body'), documentElement: element('html'), head: element('head'), getElementById: $, createElement: t => element('', t), createElementNS: (n, t) => element('', t),
   createTextNode: () => element(), hasFocus: () => true, visibilityState: 'visible', title: '', addEventListener: listen, pointerLockElement: null, exitPointerLock: nothing
 });
+g.document.querySelector = q => q === '#startOverlay .padfocus' ? focused()[0] || null : element(); g.document.querySelectorAll = q => q === '.padfocus' ? focused() : [];
 g.window = g; g.innerWidth = 1280; g.innerHeight = 720; g.devicePixelRatio = 1; g.addEventListener = listen; g.removeEventListener = nothing;
 g.matchMedia = () => ({ matches: false, addEventListener: nothing, addListener: nothing });
 g.requestAnimationFrame = () => 0; g.cancelAnimationFrame = nothing; g.screen = { width: 1280, height: 720 };

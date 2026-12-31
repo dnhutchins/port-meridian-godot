@@ -596,7 +596,28 @@ function __driveStep(dt) {
   sim.clock = D.t < D.T / 2 ? 13 * 60 : 22 * 60;
   if (D.t >= D.T) { sim.clock = D.clock; __drive = null; }
 }
+// ---- the title and the pause screen: what is Godot's in them, and what differs from a page
+var __built; const __do = what => globalThis.host.Write?.('', 4, what), __on = (id, f) => document.getElementById(id).addEventListener('click', f);
+for (const [id, what] of [['gQuality', 'quality'], ['gFull', 'full'], ['gSync', 'sync'], ['gMouse', 'mouse'], ['gHud', 'hud'], ['gSize', 'size'], ['gQuit', 'quit'], ['gLeave', 'quit'], ['gBring', 'bring']]) __on(id, () => __do(what));
+__on('gCopy', () => { __do('copy ' + W.worldSeed()); toast('City seed copied: ' + W.worldSeed()); });
+// back to the title: the city stays as it is, and PLAY goes on where you stood
+__on('gTitle', () => { saveAll(); paused = false; gameStarted = false; keys = Object.create(null); $('pauseOverlay').classList.add('hidden'); $('startOverlay').classList.remove('hidden'); padFocusClear(); refreshTitle(); });
+// how built-up: chosen here, the city is built again when you go on (in the browser at every press)
+const __densityName = () => { $('densityName').textContent = densityPref.toUpperCase() + (densityPref === __built ? '' : ' (WHEN YOU GO ON)'); };
+__on('gDensity', () => { densityPref = DENSITY_ORDER[(DENSITY_ORDER.indexOf(densityPref) + 1) % DENSITY_ORDER.length]; store.set('pm.density.v11', densityPref); __densityName(); });
+function __goOn() {
+  if (paused || !gameStarted || densityPref === __built) return; const keep = { x: me.x, y: me.y, a: me.a, foot: me.vehicle === null && !me.inside && !me.riding }; newOfflineSession(W.worldSeed());
+  if (keep.foot) { me.x = keep.x; me.y = keep.y; me.a = keep.a; snapCamera(); } toast(`City density: ${densityPref.toUpperCase()}.`);
+}
+// saves out of the browser's game: `text` is its storage as one object. What is here already is kept beside it (Store.cs)
+function __bring(text) {
+  if (gameStarted) return toast('Back to the title first: saves come in there.'); let all; try { all = JSON.parse(text); } catch { all = null; }
+  const keys = all && typeof all === 'object' ? Object.keys(all).filter(k => /^pm\.[\w.-]/.test(k) && !/^pm\.(view|post|hometip|token|server|name)\./.test(k) && typeof all[k] === 'string' && all[k].length < 4e6) : []; if (!keys.length) return toast('No Port Meridian saves in that file.');
+  globalThis.host.Aside?.(); for (const k of keys) store.setText(k, all[k]); sim?.dispose(); sim = null; wxPref = store.get('pm.weather.v11', 'live'); densityPref = store.get('pm.density.v11', 'full');
+  newOfflineSession(SAVES.lastPlayed(store) || W.worldSeed()); toast(`${keys.length} things brought over from the browser.`);
+}
 globalThis.__game = {
+  goOn: __goOn, bring: __bring, save: saveAll, get paused() { return paused; }, get started() { return gameStarted; }, get seed() { return W.worldSeed(); },
   get rail() { return status.rail; }, get menu() { return menuOpen; }, status: () => status, marks: __marks, map: __mapCtx, get mapOpen() { return bigMap.mapOpen; }, get gps() { return bigMap.gps; }, bm, over: ctx, radar: mctx, get pads() { return padPrompts(); },
   tiles: __tiles_, driveStart: __driveStart, journeyStart: __journeyStart, walkStart: __walkStart, get walkSaid() { return __walkSaid; }, driveStep: __driveStep, get drive() { return __drive; }, part: __part, layers: __layers,
   get view() { return { room: [...__roomAt, ISO.fade, cameraMode === 'third' && !me?.inside ? 1 : 0], c: activeCamera, focal: frameFocal / ch, center: frameCenter / ch, env, nightE: texNightEmit, gridK, fogEnd: env.fogEnd, farReach, v: currentVehicle, me, lights: __lights, sun: glFrame, mode: cameraMode, clock: clockString(), wx, flash: wxFlash, dry: lidDry, cab: inCab(currentVehicle), wind, shore: __nearWater(activeCamera), hills: 1 - farK, glows: __glows(activeCamera) }; },

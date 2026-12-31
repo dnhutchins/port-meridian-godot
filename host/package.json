@@ -4,6 +4,7 @@
  "check-rooms": "node --stack-size=4000 --max-semi-space-size=64 check-rooms.mjs",
  "check-vehicles": "node --stack-size=4000 --max-semi-space-size=64 check-vehicles.mjs",
  "check-journal": "node --stack-size=4000 --max-semi-space-size=64 check-journal.mjs",
+ "check-start": "node --expose-gc --stack-size=4000 --max-semi-space-size=64 check-start.mjs",
  "check-map": "node --stack-size=4000 --max-semi-space-size=64 check-map.mjs",
  "check-hud": "node --stack-size=4000 --max-semi-space-size=64 check-hud.mjs" },
   "devDependencies": { "esbuild": "^0.28.0" } }

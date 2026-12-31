@@ -71,6 +71,9 @@ jobs:
       - name: The journal, the garage and a ride by train
         run: npm run check-journal
         working-directory: host
+      - name: Title, pause, settings and what is kept
+        run: npm run check-start
+        working-directory: host
       - name: The built game, played a little without a picture
         run: |
           set -o pipefail
@@ -81,6 +84,13 @@ jobs:
           set -o pipefail
           timeout 300 build/port-meridian/port-meridian.x86_64 --headless -- --check --far | tee far.log
           ! grep -q "worker unavailable\|worker stopped" far.log
+      - name: Started twice as a player does, and killed while saving
+        run: |
+          G=$PWD/build/port-meridian/port-meridian.x86_64; D=$(mktemp -d)
+          for i in 1 2; do timeout 120 $G --headless -- --try --saves=$D --normal; done
+          host/kill-saves.sh $G
+      - name: Six cities one after another
+        run: timeout 400 build/port-meridian/port-meridian.x86_64 --headless -- --cities --normal
       - uses: actions/upload-artifact@v4
         with:
           name: port-meridian-linux

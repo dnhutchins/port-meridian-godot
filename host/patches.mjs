@@ -42,8 +42,11 @@ const PATCHES = [
   ['full screen', "case 'KeyF': toggleFullscreen(); break;", "case 'KeyF': globalThis.host.Write?.('', 4, 'full'); break;", 1],
   ['the lines for testers', "case 'F3': if (!repeat) perfShow = !perfShow; break;", "case 'F3': if (!repeat) globalThis.host.Write?.('', 4, 'times'); break;", 1],
   ['the ground is always drawn whole', /case 'KeyG': highQuality = !highQuality;[^\n]*break;/, "case 'KeyG': toast('The ground goes by the quality here: F5.'); break;", 1],
-  // no pause yet (stage 4, step 4): opened, it would hold the game without anything to be seen
-  ['no pause yet', /function setPaused\([^)]*\) ?\{/, "if(p&&gameStarted){if(lastInput==='pad')openBigMap();else toast('The pause screen and the settings are still to come.');}return;"],   // (the gamepad's Menu opens the map until there is a pause)
+  // what is said of a page and a browser
+  ['saving has stopped', "Saving has stopped working in this browser (private mode, or its storage is full): progress from now on won\\'t be kept.", 'Saving has stopped working (is the disk full?): progress from now on is not kept.', 1],
+  ['the view, from the next start', '`View distance: ${viewPref.toUpperCase()} from the next time the page is opened.`', '`View distance: ${viewPref.toUpperCase()} from the next start of the game.`', 1],
+  ['the same, beside the button', "' (AFTER A RELOAD)'", "' (NEXT START)'", 1],
+  ['how built-up the city that stands here is', 'function buildClientWorld(seed, density = densityPref) {', '__built=density;'],
   ['soft smoke of tyres and engines', `    const pts = []; for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2, h = Math.cos(ang) * s, vz = Math.sin(ang) * s; pts.push({ x: p.x + rx * h, y: p.y + ry * h, z: p.z + vz }); }
     worldPolyT(pts, [p.rgb[0], p.rgb[1], p.rgb[2], a], 1, null, 0);`, '    __host.puff(p.x, p.y, p.z, s * 1.25, rx, ry, p.rgb, a);', 1],
   ['no painted pools under the floodlights', 'if(on)for(const M of ap.masts){', 'if(false)for(const M of ap.masts){', 1],   // (they are real lights: __statics)
@@ -215,6 +218,8 @@ function stepUnit(u){`, 1],
   ['the same, asked for', "  placeOvers(S);yield 'overs';", "  yield* placeOvers(S);yield 'overs';", 1],
   ['left behind, a little at a time', "if(far){if(u.state==='ready')drop.push(u);units.delete(u.key);}", "if(far){if(u.state==='ready'){const w=u.S?3:1;if(gone&&gone+w>3)continue;gone+=w;drop.push(u);}units.delete(u.key);}", 1],
   ['the same, counted', 'const t0=now(),want=wantedUnits(foci,load),drop=[];', 'let gone=0;'],
+  // a new city in the same session: the last one's overpasses, tunnels and expressways stayed in the ground, unseen, and nobody was told that its towns are gone (its people stayed, and 160 MB with each city)
+  ['a new city: the last one goes', '  units.clear();LAYOUTS.clear();freeSlots.length=0;\n', "  for(const u of[...units.values()])if(u.state==='ready')for(const fn of unitListeners.slice())fn('unload',u);\n  units.clear();LAYOUTS.clear();freeSlots.length=0;__out=null;for(const m of[OGRID,TGRID,XGRID])m.clear();\n", 1],
   ['out of the world: the next slice', 'export function streamWorld(foci,{load=12000,keep=15000,budget=6,ahead=0}={}){\n', 'let __out=null;\nexport function streamWorld(foci,{load=12000,keep=15000,budget=6,ahead=0}={}){\n  if(__out){const o0=now();do{sliceT0=now();if(__out.next().done){__out=null;break;}}while(now()-o0<budget);if(__out)return{pending:1,steps:1,nearest:Infinity};}\n', 1]
 ];
 // A town as it is seen from far off: the same function, but one that pauses

@@ -1,17 +1,20 @@
 // One step of the game, called by the host: input in, state out.
-import { boxOf, happen, press, padWords, fire, hearWorkers, pad, runTimers } from './page.js';
+import { type, boxOf, happen, press, padWords, fire, hearWorkers, pad, runTimers } from './page.js';
 import { tidy } from './canvas.js';
 import { HOURS, place, PLACES } from './places.js';
 import { beginStep, layerBegin, layerEnd, LIGHT_FLOATS, loose, looseFrom, LOOSE_FLOATS, out, puff, rigBegin, rigEnd, showLayer } from './renderer.js';
 globalThis.__host = { layerBegin, layerEnd, looseFrom, showLayer, rigBegin, rigEnd, puff };
 const HIDE = 128, HEAD = 109 + 1 + HIDE + 2 + 6, head = new Float64Array(HEAD), MOST = host.FarLights || 48, lights = new Float32Array(MOST * LIGHT_FLOATS); let mapWas = [], radarAt = -1, marked = false; let game = null, steps = 0, held = null;
 const API = {
-  start() { __start(); game = globalThis.__game; document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
+  start() { __start(); game = globalThis.__game; if (host.Direct !== false) document.getElementById('startButton').click(); document.pointerLockElement = document.getElementById('game'); return true; },
   key(code, down) { fire(down ? 'keydown' : 'keyup', { code, key: code }); },
   look(dx, dy) { for (const el of [document.pointerLockElement]) if (el) fire('pointerlockchange'); fire('mousemove', { movementX: dx, movementY: dy }); },
   pad(on, buttons, axes) { pad.connected = on; for (let i = 0; i < 17; i++) { const v = buttons[i] || 0; pad.buttons[i].value = v; pad.buttons[i].pressed = v > .5; } for (let i = 0; i < 4; i++) pad.axes[i] = axes[i]; },
   // the map, and what else is a page of its own: the mouse on an element, a press on one of its buttons, how big it is
   mouse(id, type, x, y, button, delta) { const e = { button, deltaY: delta, offsetX: x, offsetY: y, clientX: x, clientY: y, movementX: 0, movementY: 0 }; if (type === 'mousemove' || type === 'mouseup') fire(type, e); else happen(id, type, e); },
+  // the title and the pause: a city's seed typed in (and played at once), the game saved, the window left alone, a browser's saves
+  seed(text, go) { type('seedInput', text); happen('seedInput', 'change'); if (go) press('startButton', -1); }, save() { game.save(); return true; }, blur() { fire('blur'); }, bring(text) { game.bring(text); },
+  padGone() { pad.connected = false; },
   mapSays() { const b = game.bm, p = game.gps; return [game.mapOpen ? 1 : 0, b.x, b.y, b.s, b.sel ? b.sel.x : 1e9, p ? p.x : 1e9].join(' '); },
   mapAt(x, y, s) { Object.assign(game.bm, { x, y, s }); }, press(id, n) { press(id, n); }, box(id, w, h) { boxOf(id, w, h); },
   resize(w, h) { innerWidth = w; innerHeight = h; fire('resize'); },
@@ -67,7 +70,8 @@ const API = {
   // onto the nearest road, along it
   toRoad() { const W = __pm.W, me = game.view.me, v = game.view.v, q = W.nearestRoadSample(me.x, me.y, 4000); if (!q) return 'no road'; const p = W.sampleRoad(W.roadPaths[q.ri], q.s), n = W.sampleRoad(W.roadPaths[q.ri], q.s + 30); me.x = p.x; me.y = p.y; if (v) { v.x = p.x; v.y = p.y; v.z = undefined; v.a = Math.atan2(n.y - p.y, n.x - p.x); } return 'on ' + W.roadPaths[q.ri].kind; },
   step(dt) {
-    const t0 = performance.now(); runTimers(); hearWorkers(1.5); const q = game.view.c || game.view.me; beginStep(q.x, q.y);
+    if (game.paused) { runTimers(); __pm.step(dt); if (host.Draw2D) padWords(game.pads); return; }   // (the last picture stays; the gamepad is still heard)
+    game.goOn(); const t0 = performance.now(); runTimers(); hearWorkers(1.5); const q = game.view.c || game.view.me; beginStep(q.x, q.y);
     game.over.reset(); if (held) place(__pm, ...held); game.driveStep(dt); __pm.step(dt);
     const V = game.view, c = V.c, e = V.env, h = head; let i = 0;
     const put = (...a) => { for (const v of a) h[i++] = v; };

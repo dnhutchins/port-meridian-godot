@@ -4,7 +4,7 @@ A planned move of [Port Meridian](https://github.com/dnhutchins/port-meridian), 
 
 ![Stage 0: the car park, the city from the air, a street by day and night](docs/pictures/stage-0.jpg)
 
-So far this is **stage 0, the proof**: Free Roam in Godot, on Linux. The world, traffic, vehicles, day and night are there. People, sound, the HUD, map, menus, saves and the story aren't. To play the whole game today, use the browser game.
+So far there is **Free Roam**, on Linux: the world, traffic, people, insides, vehicles and aircraft, trains, the map, the journal, title, pause, settings and saves. Sound, the radio and the story aren't there yet. To play the whole game today, use the browser game.
 
 ## Run it
 
@@ -30,9 +30,16 @@ GODOT=/path/to/godot ./run.sh
 | F2 | the walk: 10 minutes on foot by itself through the middle of town, by day and in rain at night, in and out of five buildings, then the numbers, also written to a file |
 | F4 | the long journey: 100 km of motorway, a city by night, back by air (25 minutes), then the numbers, also written to a file |
 | F9 | the test drive: 3 minutes by itself, then the numbers, also written to a file |
-| F10, F11, Esc | day or night, full screen, let the mouse go (again: quit) |
+| Esc | the pause: settings, all the keys, back to the title, quit |
+| F10, F11 | day or night, full screen |
 
 `port-meridian.x86_64 -- --compare` takes pictures of 32 scenes and puts each beside the browser game's (stage 1). `--look=neon` gives the city the Blackout's colours. The picture has four levels of quality: the graphics card's name chooses, F5 changes it, `--quality=low` (medium, high, best) sets it for one start. `--costs` measures what each part of the picture costs your card.
+
+### Saves
+
+Kept are your money, garage and statistics, and the last city you played; as in the browser, Free Roam doesn't remember where you stood. They lie in `~/.local/share/port-meridian/saves`, the settings beside that folder.
+
+**From the browser's game:** press SAVES FROM THE BROWSER on the title. It puts a line on your clipboard; in the browser's game press F12, choose Console, paste it. It saves a file, `port-meridian-saves.json`: drop that onto the game's window while the title is open. What you had is copied into a folder beside your saves first.
 
 In the game, F6 makes it rain, F7 turns the wet street's reflections off and on, and F8 changes how light comes back from walls.
 

@@ -24,6 +24,7 @@ public partial class Main : Node3D
     {
         Mem.Setup();
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        { var cs = System.Array.Find(OS.GetCmdlineUserArgs(), a => a.StartsWith("--check-saves=")); if (cs != null) { var d = cs[14..]; if (OS.GetCmdlineUserArgs().Contains("--verify")) { System.Environment.Exit(Store.Verify(d)); } Store.Torture(d); } }
         foreach (var a in OS.GetCmdlineUserArgs()) { var p = a.TrimStart('-').Split('=', 2); opt[p[0]] = p.Length > 1 ? p[1] : ""; }
         for (var k = Key.A; k <= Key.Z; k++) Codes[k] = "Key" + (char)k; for (var k = Key.Key0; k <= Key.Key9; k++) Codes[k] = "Digit" + (char)k;
         foreach (var (k, c) in new[] { (Key.Space, "Space"), (Key.Shift, "ShiftLeft"), (Key.Ctrl, "ControlLeft"), (Key.Up, "ArrowUp"), (Key.Down, "ArrowDown"), (Key.Left, "ArrowLeft"), (Key.Right, "ArrowRight"), (Key.Tab, "Tab"), (Key.Equal, "Equal"), (Key.Minus, "Minus"), (Key.KpAdd, "NumpadAdd"), (Key.KpSubtract, "NumpadSubtract") }) Codes[k] = c;
@@ -39,16 +40,17 @@ public partial class Main : Node3D
         var ui = new CanvasLayer(); AddChild(ui); text = new Label { Position = new(18, 150) }; text.AddThemeFontSizeOverride("font_size", 13); text.AddThemeConstantOverride("outline_size", 5); text.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, .8f)); ui.AddChild(text);
         title = new Label { Position = new(14, 40) }; title.AddThemeFontSizeOverride("font_size", 26); ui.AddChild(title);
         if (opt.ContainsKey("fps")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-        string card = RenderingServer.GetVideoAdapterName(); bool pictures = opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("costs"); level = opt.GetValueOrDefault("quality") ?? (pictures ? "best" : Quality.Saved() ?? Quality.For(card)); if (Array.IndexOf(Quality.Names, level) < 0) { GD.PushError("no such quality: " + level); level = "medium"; }
+        string card = RenderingServer.GetVideoAdapterName(); bool pictures = opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("costs"); direct = opt.Keys.Any(k => k is "compare" or "shots" or "costs" or "check" or "ride" or "walk" or "journey" or "drive" or "direct" or "cities"); titled = opt.GetValueOrDefault("part") == "title" || opt.ContainsKey("cities"); if (!direct) { set = Settings.Load(opt.GetValueOrDefault("saves") is { Length: > 0 } own ? own : ProjectSettings.GlobalizePath("user://")); GetTree().AutoAcceptQuit = false; GetWindow().FilesDropped += f => { foreach (var x in f) Bring(x); }; if (set.Full && !opt.ContainsKey("window")) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen); if (!set.Sync) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); hudScale = (float)set.Size; }
+        level = opt.GetValueOrDefault("quality") ?? (pictures ? "best" : set.Quality ?? Quality.For(card)); if (Array.IndexOf(Quality.Names, level) < 0) { GD.PushError("no such quality: " + level); level = "medium"; }
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
-        game = new GameThread(data, opt.GetValueOrDefault("seed", "harbor-falcon-42"), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") || level is "low" or "medium" ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots) { Neon = opt.GetValueOrDefault("look") == "neon" }; hud = new Hud(game) { Do = Do }; ui.AddChild(hud); ui.MoveChild(hud, 0); lamps = new Lamps(this, GetWorld3D().Scenario); rain = new Rain(this, GetWorld3D().Scenario); world = new World(GetWorld3D().Scenario); Bounced(opt.GetValueOrDefault("light", "screen"));
+        game = new GameThread(data, opt.GetValueOrDefault("seed", direct ? "harbor-falcon-42" : ""), opt.ContainsKey("far") ? "far" : opt.ContainsKey("normal") || level is "low" or "medium" ? "normal" : null, RenderingServer.GetVideoAdapterName(), Spots) { Neon = opt.GetValueOrDefault("look") == "neon", Direct = direct && !titled, ViewAsked = direct || opt.ContainsKey("far") || opt.ContainsKey("normal"), Saves = direct && !opt.ContainsKey("saves") ? null : new Store(opt.GetValueOrDefault("saves") is { Length: > 0 } sd ? sd : ProjectSettings.GlobalizePath("user://saves")) }; hud = new Hud(game) { Do = Do }; hud.Title.Open = !direct || titled; hud.Shown = set.Hud; Labels(); ui.AddChild(hud); ui.MoveChild(hud, 0); lamps = new Lamps(this, GetWorld3D().Scenario); rain = new Rain(this, GetWorld3D().Scenario); world = new World(GetWorld3D().Scenario); Bounced(opt.GetValueOrDefault("light", "screen"));
         if (opt.ContainsKey("compare")) { DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); var w = GetWindow(); var z = opt.GetValueOrDefault("size", "1920x1080").Split('x'); size = new(int.Parse(z[0]), int.Parse(z[1])); w.ContentScaleMode = Window.ContentScaleModeEnum.Viewport; w.ContentScaleAspect = Window.ContentScaleAspectEnum.Keep; w.ContentScaleSize = size; }
         if (opt.ContainsKey("compare") || opt.ContainsKey("shots") || opt.ContainsKey("check")) { game.FixedStep = 1 / 60.0; Picture(false); }   // nothing is drawn but the pictures: without a graphics card that is most of the time
         if (RenderingServer.GetVideoAdapterName().Contains("llvmpipe")) { GetViewport().Msaa3D = Viewport.Msaa.Disabled; RenderingServer.DirectionalShadowAtlasSetSize(2048, false); env.SsaoEnabled = env.GlowEnabled = false; }   // drawn by the processor
         if (opt.ContainsKey("costs")) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
         Resized(); GetWindow().SizeChanged += Resized; game.Start();
         if (opt.ContainsKey("mem")) new System.Threading.Thread(() => { while (true) { System.Threading.Thread.Sleep(10000); Console.WriteLine($"{GameThread.Now:F0} s, {world?.Count} meshes, {game.Ops.Count} to come: C# {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20}, the game's engine {game.HeapHeld >> 20} + {game.HeapOutside >> 20}, the far towns' {game.WorkerHeld >> 20}\n{Mem.Report()}"); } }) { IsBackground = true }.Start();
-        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.ContainsKey("ride")) AutoRide(); else if (opt.ContainsKey("costs")) Costs(); else if (opt.TryGetValue("walk", out var foot)) AutoWalk(double.TryParse(foot, out var secs) ? secs : 600); else if (opt.TryGetValue("journey", out var far)) AutoJourney(double.TryParse(far, out var km) ? km : 100); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
+        if (opt.ContainsKey("compare")) Compare(opt["compare"]); else if (opt.ContainsKey("shots")) Shots(opt["shots"]); else if (opt.ContainsKey("check")) Check(); else if (opt.ContainsKey("ride")) AutoRide(); else if (opt.ContainsKey("cities")) Cities(); else if (opt.ContainsKey("try")) Try(); else if (opt.ContainsKey("costs")) Costs(); else if (opt.TryGetValue("walk", out var foot)) AutoWalk(double.TryParse(foot, out var secs) ? secs : 600); else if (opt.TryGetValue("journey", out var far)) AutoJourney(double.TryParse(far, out var km) ? km : 100); else if (opt.TryGetValue("drive", out var d)) AutoDrive(double.Parse(d));
     }
     string level; Quality quality;
     void Use(Quality q)
@@ -70,15 +72,23 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         double now = GameThread.Now; if (lastFrame > 0) { frames.Add((float)((now - lastFrame) * 1000)); if (frames.Count > 4000) frames.RemoveRange(0, 2000); log?.Frame((float)((now - lastFrame) * 1000), this); journey?.Frame((float)((now - lastFrame) * 1000), this); } lastFrame = now;
-        if (!game.Running || game.Failed) { title.Text = game.Failed ? game.Status : "PORT MERIDIAN\n" + game.Status + "..."; if (!game.Running) return; } else title.Text = Warming && warmFrom > 0 ? "PORT MERIDIAN\ngetting ready..." : "";
+        if (!game.Running || game.Failed) { title.Text = game.Failed ? game.Status : direct ? "PORT MERIDIAN\n" + game.Status + "..." : ""; hud.Title.Busy(game.Status.ToUpperInvariant() + " …"); hud.Title.Fade((float)delta); if (!game.Running) return; } else title.Text = direct && Warming && warmFrom > 0 ? "PORT MERIDIAN\ngetting ready..." : "";
         if (!world.Ready) { world.Setup(game.Textures, game); game.Textures = default; Use(Quality.Of(level)); if (opt.TryGetValue("light", out var way)) Bounced(way); }
         Input_(); double t0 = GameThread.Now; world.Take(game, busy ? 200 : 2.5); double t1 = GameThread.Now;
         while (game.Steps.TryDequeue(out var s)) { steps.Add(s); double late = now - s.Time + 1 / 60.0; delay = late > delay ? delay + (late - delay) * .25 : delay + (late - delay) * .01; }
-        delay = Math.Clamp(delay, .018, .12);
+        delay = Math.Clamp(delay, .018, .12); Cover(now);
         while (steps.Count > 40) { game.Spare.Enqueue(steps[0]); steps.RemoveAt(0); }
         if (steps.Count > 0) Draw(now); double t2 = GameThread.Now;
         takeNow = (t1 - t0) * 1000; takeMs += (t1 - t0) * 1000 * .05 - takeMs * .05; prepMs += (t2 - t1) * 1000 * .05 - prepMs * .05; Readout(); Sweep(); hud.Show((float)Math.Min(.1, now - hudAt), cam, sceneX, sceneY); hudAt = now;
-        if (hud.Page != mapWas) { mapWas = hud.Page; if (mapWas) { held = Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured; Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; } else if (held) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Captured; }   // the pointer, while there is something to point at
+        if (hud.Page != mapWas) { mapWas = hud.Page; if (mapWas) { held = Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured; Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; } else if (held || !direct) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Captured; }   // the pointer, while there is something to point at
+    }
+    // ---- a city that is being built holds the game for some seconds: until most of what stands round you is there, a dark curtain, and the title says why
+    ColorRect cover; double steppedAt, coverFrom; float covered; double lastStep = -1;
+    void Cover(double now)
+    {
+        if (steps.Count > 0 && steps[^1].H[0] != lastStep || hud.Pause.Open) { lastStep = steps.Count > 0 ? steps[^1].H[0] : -1; steppedAt = now; } if (direct) { hud.Title.Busy(""); return; } if (cover == null) { cover = new ColorRect { Color = new Color(.02f, .025f, .03f, 0), MouseFilter = Control.MouseFilterEnum.Ignore }; cover.SetAnchorsPreset(Control.LayoutPreset.FullRect); title.GetParent().AddChild(cover); title.GetParent().MoveChild(cover, 0); }
+        bool still = now - steppedAt > .6; if (still && coverFrom == 0) coverFrom = now; if (coverFrom > 0 && !still && (steps[^1].H[31] <= 12 && game.Ops.Count <= 4 || now - steppedAt > 0 && now - coverFrom > 14)) coverFrom = 0;
+        covered = Mathf.MoveToward(covered, coverFrom > 0 || Warming ? 1 : 0, coverFrom > 0 ? .2f : .04f); cover.Color = cover.Color with { A = covered }; hud.Title.Busy(still ? "BUILDING THE CITY …" : ""); if (covered > .5f && !hud.Title.Open) title.Text = "building the city ...";
     }
     /// C# clears up its young objects whenever it thinks fit: left alone it waits for a mountain of them, and every thread stands still
     /// for up to a quarter of a second. So it is told to after every few megabytes, when there is next to nothing to do.
@@ -183,11 +193,12 @@ public partial class Main : Node3D
 
     // ---- input
     double lookX, lookY;
+    bool padWas;
     void Input_()
     {
         lock (game.Lock)
         {
-            game.LookX += lookX; game.LookY += lookY; lookX = lookY = 0; var pads = Godot.Input.GetConnectedJoypads(); game.PadOn = pads.Count > 0; if (!game.PadOn) return; int j = pads[0];
+            game.LookX += lookX * set.Mouse; game.LookY += lookY * set.Mouse; lookX = lookY = 0; var pads = Godot.Input.GetConnectedJoypads(); game.PadOn = pads.Count > 0; if (!game.PadOn) { if (padWas) { padWas = false; game.Asks.Enqueue(a => a.padGone()); } return; } padWas = true; int j = pads[0];
             JoyButton[] map = [JoyButton.A, JoyButton.B, JoyButton.X, JoyButton.Y, JoyButton.LeftShoulder, JoyButton.RightShoulder, JoyButton.Invalid, JoyButton.Invalid, JoyButton.Back, JoyButton.Start, JoyButton.LeftStick, JoyButton.RightStick, JoyButton.DpadUp, JoyButton.DpadDown, JoyButton.DpadLeft, JoyButton.DpadRight, JoyButton.Guide];
             for (int i = 0; i < 17; i++) game.PadButtons[i] = i is 6 or 7 ? Math.Max(0, Godot.Input.GetJoyAxis(j, i == 6 ? JoyAxis.TriggerLeft : JoyAxis.TriggerRight)) : Godot.Input.IsJoyButtonPressed(j, map[i]) ? 1 : 0;
             for (int i = 0; i < 4; i++) game.PadAxes[i] = Godot.Input.GetJoyAxis(j, (JoyAxis)i);
@@ -199,15 +210,16 @@ public partial class Main : Node3D
         else if (e is InputEventMouseButton { Pressed: true } && !hud.Page) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Captured;
         else if (e is InputEventKey { Echo: false } k)
         {
+            if (hud.Title.Open && k.PhysicalKeycode is not (Key.F1 or Key.F3 or Key.F5 or Key.F11)) { if (k.Pressed && !hud.Title.Typing && k.PhysicalKeycode is Key.Enter or Key.KpEnter && game.Running) game.Asks.Enqueue(a => a.press("startButton", -1)); return; }   // (letters go into the seed)
             if (k.Pressed) switch (k.PhysicalKeycode)
                 {
-                    case Key.Escape: if (hud.Page) { game.Asks.Enqueue(a => a.key("Escape", true)); game.Asks.Enqueue(a => a.key("Escape", false)); } else if (Godot.Input.MouseMode == Godot.Input.MouseModeEnum.Captured) Godot.Input.MouseMode = Godot.Input.MouseModeEnum.Visible; else GetTree().Quit(); return;
-                    case Key.F1: hud.Shown = !hud.Shown; return;
+                    case Key.Escape: if (!hud.Title.Open) { game.Asks.Enqueue(a => a.key("Escape", true)); game.Asks.Enqueue(a => a.key("Escape", false)); } return;
+                    case Key.F1: Do("hud"); return;
                     case Key.F3: Do("times"); return;
                     case Key.F9: StartDrive(180); return;
                     case Key.F2: _ = StartWalkAsync(600); return;
                     case Key.F4: _ = StartJourneyAsync(100, 400, 1); return;
-                    case Key.F5: level = Quality.Names[(Array.IndexOf(Quality.Names, level) + 1) % Quality.Names.Length]; Use(Quality.Of(level)); Quality.Save(level); Say("quality: " + level + ((level is "low" or "medium") == game.View > 1 ? " (how far you see changes at the next start)" : "")); return;
+                    case Key.F5: Do("quality"); return;
                     case Key.F7: rain.Mirrors = !rain.Mirrors; Say("screen-space reflections in the wet: " + (rain.Mirrors ? "on" : "off")); return;
                     case Key.F6: wetBy = !wetBy; game.Asks.Enqueue(a => a.weather(wetBy ? "rain" : "clear")); return;
                     case Key.F8: Bounced(bounced switch { "screen" => "field", "field" => "plain", _ => "screen" }); Say("light that comes back: " + bounced); return;
@@ -217,7 +229,37 @@ public partial class Main : Node3D
             if (Codes.TryGetValue(k.PhysicalKeycode, out var code)) { bool down = k.Pressed; game.Asks.Enqueue(a => a.key(code, down)); }
         }
     }
-    void Do(string what) { if (what == "times") { f3 = !f3; textAt = 0; } else if (what == "full") DisplayServer.WindowSetMode(DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen); }
+    bool direct, titled; Settings set = new();
+    /// What the game's buttons and keys ask of the window (page.js and frame.js: host.Write with a 4).
+    void Do(string what)
+    {
+        bool full = DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Fullscreen;
+        switch (what)
+        {
+            case "times": f3 = !f3; textAt = 0; break;
+            case "full": full = !full; DisplayServer.WindowSetMode(full ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed); set.Full = full; break;
+            case "sync": set.Sync = !set.Sync; DisplayServer.WindowSetVsyncMode(set.Sync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled); break;
+            case "mouse": set.Mouse = Next(set.Mouse, .25, .5, .75, 1, 1.25, 1.5, 2, 3); break;
+            case "hud": hud.Shown = set.Hud = !hud.Shown; break;
+            case "size": set.Size = Next(set.Size, .8, 1, 1.2, 1.4); hudScale = (float)set.Size; Resized(); break;
+            case "quality": level = Quality.Names[(Array.IndexOf(Quality.Names, level) + 1) % Quality.Names.Length]; Use(Quality.Of(level)); set.Quality = level; set.Save(); Labels(); Say("quality: " + level + ((level is "low" or "medium") == game.View > 1 ? " (how far you see changes at the next start)" : "")); break;
+            case "quit": _ = Leave(); return;
+            case "bring": DisplayServer.ClipboardSet(BrowserLine); hud.Text("toast", "A line of text is on your clipboard. In the browser's game press F12, choose Console, paste it. Then drop the file it saves onto this window."); return;
+            default: if (what.StartsWith("copy ")) DisplayServer.ClipboardSet(what[5..]); return;
+        }
+        set.Save(); Labels(); static double Next(double v, params double[] l) { int i = Array.FindIndex(l, q => q > v + .01); return l[i < 0 ? 0 : i]; }
+    }
+    void Labels() { static string On(bool b) => b ? "ON" : "OFF"; foreach (var (id, v) in new[] { ("qualityName", level?.ToUpperInvariant()), ("fullName", On(set.Full)), ("syncName", On(set.Sync)), ("mouseName", $"{set.Mouse * 100:F0}%"), ("hudName", On(set.Hud)), ("sizeName", $"{set.Size * 100:F0}%") }) hud?.Text(id, v); }
+    // what the browser's game keeps, all of it, as a file
+    const string BrowserLine = "(()=>{const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith('pm.'))o[k]=localStorage.getItem(k)}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)]));a.download='port-meridian-saves.json';a.click()})()";
+    void Bring(string file) { string s; try { if (new FileInfo(file).Length > 20 << 20) return; s = File.ReadAllText(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; } game.Asks.Enqueue(a => a.bring(s)); }
+    public override void _Notification(int what) { if (what == NotificationWMCloseRequest) { if (direct) GetTree().Quit(); else _ = Leave(); } else if (what == NotificationApplicationFocusOut && game is { Running: true }) game.Asks.Enqueue(a => a.blur()); }
+    bool leaving;
+    /// Saved, on the disk, gone. A city that is just being built is not waited for longer than three seconds: there is nothing in it yet.
+    async System.Threading.Tasks.Task Leave()
+    {
+        if (leaving) return; leaving = true; bool saved = false; if (game.Running && !game.Failed) { game.Asks.Enqueue(a => { try { a.save(); } finally { saved = true; } }); double t = GameThread.Now; while (!saved && GameThread.Now - t < 3) await Next(); } game.Saves?.Flush(3000); set.Save(); GetTree().Quit();
+    }
     bool wetBy;   // F6: rain, or none
     void Say(string s) { note = s; noteUntil = GameThread.Now + 8; }
 
@@ -380,6 +422,10 @@ public partial class Main : Node3D
             Clock(840); Cam(""); await Settle(120); if (steps[^1].H[28] < 0) { Tap("KeyE"); await Steps(90); } Tap("KeyJ"); await Steps(20); await Shot("journal-1"); Tap("Digit2"); await Steps(20); await Shot("journal-2"); Tap("KeyJ"); game.Asks.Enqueue(a => a.workshop()); await Settle(120); Tap("KeyJ"); await Steps(6); Tap("Digit1"); await Steps(20); await Shot("journal-3"); Tap("KeyB"); await Steps(20); await Shot("journal-4"); Tap("KeyJ"); await Steps(20); Tap("KeyE"); await Steps(90); game.Asks.Enqueue(a => a.station()); await Settle(200); Tap("KeyE"); await Steps(20); await Shot("journal-5");
         }
         if (opt.GetValueOrDefault("part", "") == "ride") { Clock(840); Cam(""); await Settle(120); GD.Print(await Ride(n => Shot("train-" + n)) ?? "no ride"); }
+        if (opt.GetValueOrDefault("part", "") == "title")
+        {   // the title, a city typed in, the game, the pause (with --hud --saves=a folder)
+            await Settle(120); await Shot("title-1"); game.Asks.Enqueue(a => a.press("seedDaily", -1)); await Settle(200); await Shot("title-2"); game.Asks.Enqueue(a => a.seed("harbor-falcon-42", true)); await Settle(200); Tap("Escape"); for (int i = 0; i < 30; i++) await Next(); await Shot("title-3"); Tap("Escape"); await Steps(10);
+        }
         if (opt.GetValueOrDefault("part", "") == "map")
         {   // the map (with --hud): as it opens, far out, among the houses, with a route
             Clock(840); Cam(""); await Settle(120); Tap("KeyN"); await Steps(60); await Next(); await Shot("map-1"); game.Asks.Enqueue(a => { for (int i = 0; i < 6; i++) a.mouse("bigMapCanvas", "wheel", 400, 360, 0, 120); }); await Steps(40); await Shot("map-2"); game.Asks.Enqueue(a => { for (int i = 0; i < 22; i++) a.mouse("bigMapCanvas", "wheel", 485.2, 235.9, 0, -120); }); await Steps(60); await Shot("map-3");
@@ -444,6 +490,25 @@ public partial class Main : Node3D
             GD.Print("watching"); string go = Path.Combine(from, "go"); while (!File.Exists(go)) { await Next(); OS.DelayMsec(100); } File.Delete(go); world.Reload(from); sky.Shader.Code = File.ReadAllText(Path.Combine(from, "sky.gdshader")); foreach (var l in sheets.Values) l.Dispose(); sheets.Clear(); goto again;
         }
         GD.Print($"written to {dir}: left the browser game, then {string.Join(", ", ways)}"); GetTree().Quit();
+    }
+    /// `--try --saves=a folder`: a start as a player has it, worked with the window's own mouse and keys: a city typed in, played, stopped, a setting, QUIT. The second time in the
+    /// same folder that city must be there.
+    async void Try()
+    {
+        void Bad(string s) { GD.PushError(s); GetTree().Quit(1); } void Hand(Vector2 p) { foreach (bool d in new[] { true, false }) GetViewport().PushInput(new InputEventMouseButton { Position = p, GlobalPosition = p, ButtonIndex = MouseButton.Left, Pressed = d }, true); } void Press(Key k, long letter = 0) { foreach (bool d in new[] { true, false }) GetViewport().PushInput(new InputEventKey { PhysicalKeycode = k, Keycode = k, Unicode = letter, Pressed = d }, true); }
+        GetWindow().Size = new(1280, 720); while (!game.Running && !game.Failed) await Next(); while (steps.Count < 5 && !game.Failed) await Next(); await Wait(1.5); bool again = File.Exists(Path.Combine(game.Saves.Folder, "pm.last.v1.json")); if (!hud.Title.Open) { Bad("no title"); return; } if (again && hud.Title.Seed != "oak-7") { Bad("the second start has " + hud.Title.Seed); return; }
+        if (!again) { Hand(hud.Title.SeedAt); await Next(); if (!hud.Title.Typing) { Bad("no typing"); return; } hud.Title.All(); foreach (var c in "Oak-7") Press(c == '-' ? Key.Minus : c == '7' ? Key.Key7 : (Key)char.ToUpper(c), c); Press(Key.Enter); } else Hand(hud.Title.Where("startButton") ?? default);
+        double t = GameThread.Now; while (hud.Title.Open && GameThread.Now - t < 40) await Next(); await Wait(2); if (hud.Title.Open) { Bad("PLAY does nothing"); return; } Press(Key.Escape); await Wait(1); if (!hud.Pause.Open) { Bad("Escape doesn't stop the game"); return; } double was = set.Mouse; if (hud.Pause.Where("gMouse") is not { } m) { Bad("no button"); return; } Hand(m); await Wait(.5); if (set.Mouse == was) { Bad("a setting doesn't change"); return; }
+        Press(Key.Escape); await Wait(1); if (hud.Page) { Bad("Escape doesn't go on"); return; } Press(Key.Escape); await Wait(1); GD.Print($"tried: {(again ? "the same city again" : "a city typed in")}, stopped, mouse {set.Mouse}, and out"); Hand(hud.Pause.Where("gQuit") ?? default); await Wait(8); Bad("QUIT does nothing");
+    }
+    /// `--cities`: from the start to the title, from PLAY to the city, and six cities one after another: how long each takes, and the memory.
+    async void Cities()
+    {
+        static double Since() => (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds; double shown = Since(); while (!game.Running && !game.Failed) await Next(); while (steps.Count == 0 && !game.Failed) await Next(); GD.Print($"the title after {shown:F1} s, a city to choose after {Since():F1}"); var mem = new List<long>(); bool ok = true;
+        async System.Threading.Tasks.Task There() { double t = GameThread.Now; await Steps(60); while (!game.Failed && (steps[^1].H[31] > 12 || game.Ops.Count > 4) && GameThread.Now - t < 60) await Next(); }
+        double t0 = GameThread.Now; game.Asks.Enqueue(a => a.press("startButton", -1)); await There(); GD.Print($"from PLAY to the city {GameThread.Now - t0:F1} s"); async System.Threading.Tasks.Task Say(string s, double secs) { await Wait(20); long all = System.Environment.WorkingSet >> 20; mem.Add(all); GD.Print($"{s}: {secs:F1} s, {all} MB in all, the game's engine {game.HeapHeld >> 20} + {game.HeapOutside >> 20}, the far towns' {game.WorkerHeld >> 20}, C# {GC.GetGCMemoryInfo().TotalCommittedBytes >> 20}, {world.Count} meshes"); }
+        await Say("the first", 0); foreach (var s in new[] { "alder-point-7", "cobalt-harbor-19", "juniper-mile-3", "alder-point-7", "cobalt-harbor-19", "juniper-mile-3" }) { t0 = GameThread.Now; game.Asks.Enqueue(a => a.key("Escape", true)); game.Asks.Enqueue(a => a.key("Escape", false)); await Wait(.3); if (!hud.Pause.Open) { ok = false; GD.PushError("no pause"); } game.Asks.Enqueue(a => a.press("gTitle", -1)); game.Asks.Enqueue(a => a.seed(s, true)); await Wait(1); await There(); if (hud.Title.Open || game.Failed) { ok = false; GD.PushError("the title stays: " + s); } await Say(s, GameThread.Now - t0); }
+        if (mem[^1] > mem[3] * 1.2 + 100) { ok = false; GD.PushError("the memory grows with each city"); } GetTree().Quit(ok && !game.Failed ? 0 : 1);
     }
     /// The map worked with a real mouse and real keys, through the window: opened, zoomed, dragged, a place of the list, its route, a pin, closed.
     async System.Threading.Tasks.Task<string> MapUsed(Action<InputEvent> push)

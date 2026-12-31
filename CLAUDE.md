@@ -36,6 +36,7 @@ cd host && npm run check-people                             # after a change to 
 cd host && npm run check-rooms                              # after a change to insides: in and out of each kind (half a minute)
 cd host && npm run check-hud                                # after a change to the HUD, the radar or 2D drawing (half a minute)
 cd host && npm run check-journal                            # after a change to the journal, the garage or trains (a minute and a half); a ride in the built game: --headless -- --ride
+cd host && npm run check-start                              # after a change to the title, the pause, settings or saves (two minutes); the built game: `--try --saves=folder`, `--cities`, `host/kill-saves.sh`
 cd host && npm run check-map                                # after a change to the map (half a minute); `--check` of the built game works it with a real mouse
 cd host && npm run check-vehicles                           # after a change to vehicles, aircraft, keys or gamepad (a minute and a half)
 cd host && npm run check-wreck                              # after a change to props, fences or layers: what is knocked over is drawn once, and at once (1 minute)
@@ -54,6 +55,7 @@ GODOT=... ./build-linux.sh && build/port-meridian/port-meridian.x86_64 --headles
 - `--journey=100` is the long journey by itself (F4: 100 km of motorway, a city by night, back by air; 25 minutes); `--rounds=3` for memory over more than an hour. With `--headless` only the steps and the memory count.
 - **`worldVer` doesn't tell you that a town has come:** the browser game counts it up for a new game only. A tile or layer that depends on the world is marked by `__unitCame` (`frame.js`).
 - **HUD and 2D drawing:** the game's own code writes the page's texts and draws on its canvases. `page.js` sends each text over by its element's id, `canvas.js` writes the drawing calls down, `Hud.cs` and `Canvas.cs` show them. A text the page gains needs its id in `Hud.cs`; a new canvas call its number in `canvas.js`, `Canvas.cs` and `check-hud.mjs`. Lists and buttons go over as they are nested (`shape` in `page.js`), a press comes back by its number (`MapPage.cs`). Pictures: `--shots=folder --part=hud --hud`, `--part=map`.
+- **Title, pause, saves:** the page's code runs them; `Pages.cs` draws the cards. A button needs its id in `PAGES` (`page.js`), which is also the gamepad's order; Godot's own begin with a `g` (`frame.js`, `Main.Do`). `localStorage` is `Store.cs`. Pictures, checks and measuring runs (`direct` in `Main.cs`) skip the title and keep nothing.
 - **Shaders cost memory:** each program tens of MB with the driver (`docs/STAGE-4-DESIGN.md`, memory). What differs little is a uniform, not a `#define`. The same text is one shader (`World.Made`).
 - **People:** the game poses them (`people.js`, `gait.js`), `People.cs` and `people.gdshaderinc` draw them. `--shots=folder --part=you` walks, runs and gets into a car. A new prim or person call in `renderer.js` needs its name in the lists of `host/check-*.mjs`.
 - **Menus, map and pause are shut off** by patches (`no menus yet`, ...) until stage 4 draws them: opened unseen they hold the game.

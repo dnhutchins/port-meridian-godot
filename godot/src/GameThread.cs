@@ -67,6 +67,7 @@ public sealed class GameThread
     public Godot.Vector4I FacadeL = new(-1, -1, -1, -1), FacadeP = new(-1, -1, -1, -1), GrainL; public int FacadeN = -99;   // which layers are walls (wall.gdshaderinc)
     public long HeapBytes, HeapHeld, HeapOutside, WorkerHeld;   // what the game's objects take, what V8 holds for them, its arrays outside its heap; the far towns' engine
     public int OpCount;
+    public Store Saves; public bool Direct = true, ViewAsked = true;
     public double FixedStep;    // over 0: every step is this long, done as fast as it goes (pictures, checks)
 
     // input, written by Godot's thread
@@ -134,6 +135,8 @@ public sealed class GameThread
     public sealed class Host(GameThread g)
     {
         public string Seed => g.seed;
+        public bool Direct => g.Direct; public bool ViewAsked => g.ViewAsked;   // no title: pictures, checks, drives; the view distance given on the command line
+        public string Kept() => g.Saves?.All() ?? "{}"; public bool Keep(string k, string v) => g.Saves?.Keep(k, v) ?? true; public void Aside() => g.Saves?.Aside();
         public string View => g.view;       // "far", "normal", or nothing: the game decides by the card's name
         public string Card => g.card;
         public int FarLights => g.lights;

@@ -35,10 +35,6 @@ public sealed record Quality
         Strong = new(@"\brtx (?!2050|3050|4050)\d{4}|\brtx pro|radeon rx (6[6-9]|7[6-9]|9\d)\d\d|\bgtx 1080 ti", RegexOptions.IgnoreCase);
     public static string For(string card) => Weak.IsMatch(card) ? "low" : Strong.IsMatch(card) ? "high" : "medium";
 
-    static string Kept => ProjectSettings.GlobalizePath("user://quality.txt");
-    public static string Saved() { try { var s = File.ReadAllText(Kept).Trim(); return Array.IndexOf(Names, s) >= 0 ? s : null; } catch (IOException) { return null; } }
-    public static void Save(string name) { try { File.WriteAllText(Kept, name + "\n"); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.Print("the quality couldn't be saved: " + e.Message); } }
-
     /// Each part turned off, or down, by itself: what Main.Costs measures.
     public IEnumerable<(string, Quality)> Without()
     {
