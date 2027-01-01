@@ -2,27 +2,45 @@
 # The world itself is the C++ library's (PmWorld), on a thread of its own; everything else is here.
 #   -- --seed=name     another city            -- --check          its numbers against the game's, then out (no picture needed)
 #   -- --shot=folder   pictures, then out      -- --measure        a flight of 30 s over the land, then the numbers
+# Towns stand there too, except the big metros, such as the one in the middle (Port Meridian): they come in step 2.
 extends Node3D
 
 const TILE := 16000.0          # a square of ground, in the game's units (1.6 km)
 const REACH := 8               # so many squares to each side
 const FINE := 1.6              # nearer than so many squares it is fine: 10 m to a step, else 40
+const TOWN_REACH := 110000.0   # a town is made when it is nearer than this (11 km)
 const SPEEDS: Array[float] = [60.0, 250.0, 1000.0]
+
+const WALLS := """
+shader_type spatial;
+// windows by measure: a storey every 2.9 m, a window every 3.2. COLOR.a: 1 a wall with windows, .5 without, 0 a roof
+varying vec4 c;
+void vertex() { c = COLOR; }
+void fragment() {
+	vec3 w = pow(c.rgb, vec3(2.2)); float glass = 0.0;
+	if (c.a > 0.75 && UV.y > 0.0) { vec2 g = fract(UV / vec2(3.2, 2.9)), e = fwidth(UV / vec2(3.2, 2.9)) + 0.001; vec2 a = smoothstep(vec2(0.28, 0.3) - e, vec2(0.28, 0.3) + e, g) * (1.0 - smoothstep(vec2(0.72, 0.8) - e, vec2(0.72, 0.8) + e, g)); glass = mix(a.x * a.y, 0.22, clamp(max(e.x, e.y) * 1.5 - 0.3, 0.0, 1.0)); }
+	ALBEDO = mix(w, vec3(0.03, 0.04, 0.05), glass); ROUGHNESS = mix(0.9, 0.2, glass);
+}
+"""
 
 var seed_name := "harbor-falcon-42"
 var camera := Camera3D.new()
 var label := Label.new()
 var sun := DirectionalLight3D.new()
 var origin := Vector2.ZERO     # the middle everything is drawn round, in the game's units; it moves with you, so that nothing shakes far out
-var at := Vector3(-2500, 1800, 5000)   # where you are: x and y in the game's units, z up
+var at := Vector3(-58000, 42000, 4500)   # where you are: x and y in the game's units, z up
 var turn := Vector2(0.25, -0.16)
 var tiles: Dictionary[Vector2i, Dictionary] = {}
 var ground_look := StandardMaterial3D.new()
 var line_look := StandardMaterial3D.new()
 var water_look := StandardMaterial3D.new()
+var house_look := ShaderMaterial.new()
+var leaf := SphereMesh.new()
+var towns: Dictionary[Vector2i, Dictionary] = {}
 var options: Dictionary[String, String] = {}
 var speed := 1
 var made := 0
+var towns_made := 0
 var made_ms := 0.0
 var longest_ms := 0.0
 var town_names: Array = []
@@ -53,9 +71,20 @@ func _ready() -> void:
 	line_look.roughness = 0.9
 	line_look.cull_mode = BaseMaterial3D.CULL_DISABLED
 	water_look.albedo_color = Color(0.10, 0.19, 0.22)
-	water_look.roughness = 0.08
+	water_look.roughness = 0.3
 	water_look.metallic_specular = 0.6
 	water_look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var walls := Shader.new()
+	walls.code = WALLS
+	house_look.shader = walls
+	leaf.radius = 1.0
+	leaf.height = 2.2
+	leaf.radial_segments = 8
+	leaf.rings = 4
+	var green := StandardMaterial3D.new()
+	green.albedo_color = Color(0.17, 0.27, 0.10)
+	green.roughness = 1.0
+	leaf.material = green
 	_sky()
 	camera.fov = 62.0
 	camera.near = 0.5
@@ -122,6 +151,15 @@ func _work() -> void:
 		if job.is_empty():
 			continue
 		var t := Time.get_ticks_usec()
+		if job.has("town"):
+			job.made = world.town(job.key.x, job.key.y, job.middle.x, job.middle.y)
+			job.ms = (Time.get_ticks_usec() - t) / 1000.0
+			lock.lock()
+			done.push_back(job)
+			busy = false
+			current = Vector2i.MAX
+			lock.unlock()
+			continue
 		var x: float = job.key.x * TILE
 		var y: float = job.key.y * TILE
 		var middle := Vector2(x + TILE / 2, y + TILE / 2)
@@ -160,11 +198,19 @@ func _stream() -> void:
 			var tile: Dictionary = tiles.get(key, {})
 			if tile.is_empty() or (fine and not tile.fine):
 				list.push_back({ "key": key, "fine": fine, "away": away })
+	for t: Dictionary in town_names:
+		var key := Vector2i(t.i, t.j)
+		var away := Vector2(t.x, t.y).distance_to(Vector2(at.x, at.y))
+		if towns.has(key) and away > TOWN_REACH * 1.2:
+			towns[key].node.queue_free()
+			towns.erase(key)
+		elif not t.metro and not towns.has(key) and away < TOWN_REACH:
+			list.push_back({ "key": key, "town": true, "middle": Vector2(t.x, t.y).round(), "away": maxf(0.0, away / TILE - 1.0) })
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.away < b.away)
 	lock.lock()
 	var made_keys: Array[Vector2i] = [current]
 	for job: Dictionary in done:
-		made_keys.push_back(job.key)
+		made_keys.push_back(job.key)   # (a town and a square may share one: then the other waits a moment)
 	wanted = list.filter(func(a: Dictionary) -> bool: return a.key not in made_keys)
 	if not wanted.is_empty() and not busy:
 		wake.post()
@@ -181,6 +227,9 @@ func _take() -> void:
 	lock.unlock()
 	if job.is_empty():
 		return
+	if job.has("town"):
+		_town_in(job)
+		return
 	var old: Dictionary = tiles.get(job.key, {})
 	if not old.is_empty():
 		old.node.queue_free()
@@ -195,6 +244,30 @@ func _take() -> void:
 	made += 1
 	made_ms += job.ms
 	longest_ms = maxf(longest_ms, job.ms)
+
+
+# ---- a town: its houses, streets, lots and trees, each in one piece
+func _town_in(job: Dictionary) -> void:
+	var t: Dictionary = job.made
+	var node := Node3D.new()
+	node.position = _place(job.middle)
+	_surface(node, { Mesh.ARRAY_VERTEX: t.houses[0], Mesh.ARRAY_NORMAL: t.houses[1], Mesh.ARRAY_COLOR: t.houses[2], Mesh.ARRAY_TEX_UV: t.houses[3] }, house_look)
+	_flat(node, t.streets[0], line_look, t.streets[1])
+	_flat(node, t.lots[0], line_look, t.lots[1])
+	var crowns := MultiMesh.new()
+	crowns.transform_format = MultiMesh.TRANSFORM_3D
+	crowns.mesh = leaf
+	var n: int = t.trees.size() / 4
+	crowns.instance_count = n
+	for i: int in n:
+		var r: float = t.trees[i * 4 + 3] * 1.9
+		crowns.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * r), Vector3(t.trees[i * 4], t.trees[i * 4 + 1] + r * 1.35, t.trees[i * 4 + 2])))
+	var m := MultiMeshInstance3D.new()
+	m.multimesh = crowns
+	node.add_child(m)
+	add_child(node)
+	towns[job.key] = { "node": node, "middle": job.middle }
+	towns_made += 1
 
 
 func _flat(node: Node3D, places: PackedVector3Array, look: Material, colours := PackedColorArray()) -> void:
@@ -232,13 +305,13 @@ func _process(delta: float) -> void:
 	_move(delta)
 	if Vector2(at.x, at.y).distance_to(origin) > 20000.0:
 		origin = Vector2(at.x, at.y).round()
-		for t: Dictionary in tiles.values():
+		for t: Dictionary in tiles.values() + towns.values():
 			t.node.position = _place(t.middle)
 	camera.position = _place(Vector2(at.x, at.y)) + Vector3(0, at.z * 0.1, 0)
 	camera.rotation = Vector3(turn.y, -turn.x, 0)
 	_stream()
 	_take()
-	label.text = "%s   %s   %d m up   %d frames a second   %d squares, %d to come" % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size()]
+	label.text = "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   Escape: out." % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size()]
 
 
 func _town() -> String:
@@ -311,7 +384,7 @@ func _shots(folder: String) -> void:
 	if RenderingServer.get_video_adapter_name().contains("llvmpipe"):
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	DirAccess.make_dir_recursive_absolute(folder)
-	var views: Array[Array] = [["town", Vector3(-2500, 9000, 5200), Vector2(0.1, -0.42)], ["country", Vector3(24000, 16000, 2600), Vector2(0.9, -0.13)], ["far", Vector3(0, 30000, 12000), Vector2(0.5, -0.3)]]
+	var views: Array[Array] = [["city", Vector3(-58000, 40500, 3600), Vector2(-0.12, -0.3)], ["street", Vector3(-59600, 31200, 420), Vector2(-0.1, -0.06)], ["country", Vector3(-44000, 52000, 7000), Vector2(-0.55, -0.2)]]
 	if options.has("view"):
 		var v := options["view"].split_floats(",")
 		views = [["view", Vector3(v[0], v[1], v[2]), Vector2(v[3], v[4])]]
@@ -335,22 +408,36 @@ func _picture(on: bool) -> void:
 
 
 func _measure() -> void:
+	var view := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(view, true)
+	var said := PackedStringArray(["the native proof, %s: %s, %s, %d x %d" % [seed_name, RenderingServer.get_video_adapter_name(), OS.get_processor_name(), get_window().size.x, get_window().size.y]])
 	var t0 := Time.get_ticks_msec()
 	await _settled()
-	print("the land round you, %.1f km to each side, is there after %.1f s: %d squares, the longest %.0f ms" % [REACH * TILE / 10000.0, (Time.get_ticks_msec() - t0) / 1000.0, tiles.size(), longest_ms])
+	said.push_back("all that stands within %.0f km is there after %.1f s: %d squares of land, %d towns" % [REACH * TILE / 10000.0, (Time.get_ticks_msec() - t0) / 1000.0, tiles.size(), towns.size()])
 	var frames := PackedFloat64Array()
+	var card := PackedFloat64Array()
 	var last := Time.get_ticks_usec()
 	var from := last
+	var before := made
+	var towns_before := towns_made
 	turn = Vector2(0.8, -0.1)
 	at.z = 4000
 	while last - from < 30_000_000:
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		frames.push_back((now - last) / 1000.0)
+		card.push_back(RenderingServer.viewport_get_measured_render_time_gpu(view))
 		at += Vector3(sin(turn.x), -cos(turn.x), 0) * 2500.0 * (now - last) / 1e6
 		last = now
 	frames.sort()
-	print("30 s at 900 km/h: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f; %d squares made, %d still to come; %d MB in all" % [frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], made, wanted.size(), _memory()])
+	card.sort()
+	said.push_back("30 s at 900 km/h: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f; the card %.1f in the middle, 99 in 100 %.1f" % [frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], card[card.size() / 2], card[int(card.size() * 0.99)]])
+	said.push_back("made on the way: %d squares, %d towns; %d still to come; %d MB in all" % [made - before, towns_made - towns_before, wanted.size(), _memory()])
+	var text := "\n".join(said)
+	print(text)
+	var file := FileAccess.open("user://native-proof.txt", FileAccess.WRITE)
+	file.store_string(text + "\n")
+	print("written to " + ProjectSettings.globalize_path("user://native-proof.txt"))
 	get_tree().quit()
 
 

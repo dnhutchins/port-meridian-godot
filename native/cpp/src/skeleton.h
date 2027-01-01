@@ -56,6 +56,7 @@ public:
 	std::vector<Lake *> lakes_near(const Box &b, double pad = 0); std::vector<River *> rivers_near(const Box &b, double pad = 0); std::vector<RailLine *> rails_near(const Box &b, double pad = 0);
 	Water water(double x, double y, double pad = 0); Road *grade(Road *H);
 	std::vector<Street> grid_streets(const Settlement &S) const;
+	friend class Town;
 private:
 	int32_t sn; template <class K, class V> using Kept = std::unordered_map<K, std::unique_ptr<V>>;
 	Kept<int64_t, Metro> metros; Kept<int64_t, Settlement> towns; Kept<int64_t, Road> hways, lane_sk, segs; Kept<int64_t, Lake> lakes; Kept<const Lake *, River> rivers; Kept<int64_t, Station> stations; Kept<std::string, RailPath> paths; Kept<std::string, RailLine> lines;

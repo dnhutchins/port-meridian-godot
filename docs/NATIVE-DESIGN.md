@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is under way.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built; the owner's numbers and go are wanted before step 2.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 
@@ -98,7 +98,20 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 - **In Godot,** without a picture: the land 12.8 km to each side is there 2.0 s after the start; on a flight at 900 km/h the longest frame was 10 ms; 236 MB in all. That says little about the finished game yet, as nothing stands on the land.
 - **Godot reads numbers from text a hair wrong:** whatever has to be exact is kept as raw numbers.
 
-**Still to come in step 1:** one town's streets and buildings. They are the larger part of the generator (world.js from its "ROADS" on, and parcels.js). Only then is "go on only if it is as fast" answered. What is kept in memory isn't limited yet either.
+### As built: step 1, its second half (the towns), 2027-01-01
+
+![Lantern City and its neighbours in standard Godot](pictures/native-step-1-town.jpg)
+
+`cpp/src/town.cpp` and `parcels.cpp` are the generator from its "ROADS" on and `parcels.js`: how a town is laid out, its streets and how they are tied together, overpasses and tunnels, downtown blocks and parking decks, thirty kinds of plots from a terrace to a chemical plant, garages, stunt ramps, parked cars, and what fills the gaps.
+
+- **The same to the last bit:** 55 cities, towns, airfields and villages of three worlds, 1.09 million numbers (every street, building, lot, tree, lamp, ramp and parked car). None differs. `native/check/town.sh` compares 35 of them on every push. The game's memory of heights, which rounds places to a centimetre, is off for that.
+- **Time:** a city of 1,000 to 1,750 buildings takes 140 to 310 ms. The game takes 640 to 900 ms for five of them (with its memory of heights on, and without cutting the roads into pieces, which the C++ doesn't do yet), the C++ 195 to 242 for the same five: **three to four times as fast.**
+- **In Godot,** without a picture: 201 squares of land and 24 towns, all within 13 km, are there 4.0 s after the start. At 900 km/h the longest frame was 17.9 ms, 99 in 100 under 7.1; 291 MB in all.
+- **How much is C++:** the whole generator so far, some 800 long lines (183 KB); the viewer, 450 lines, is GDScript. The generator is the heaviest of the heavy parts, so this share will fall.
+
+**Is it as fast? Yes, in the cloud and as far as it goes.** What the picture costs a real card with this way of drawing is for the owner's machine to say (`./fly.sh --measure` in the package `port-meridian-native-proof`).
+
+**Left for step 2,** because the proof didn't need them: the metros (their avenues, the raised ring road; Port Meridian is one), the shapes of buildings (here they are boxes), insides, road pieces with their kerbs and markings, dirt tracks, street furniture, signals, traffic's road graph, race routes, and the countryside's own farms, woods and fences.
 
 ## 7. What the owner decides
 
