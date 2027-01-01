@@ -1,0 +1,68 @@
+# The native game, step 3: the picture
+
+Written 2027-01-01, after step 2. Status: **a proposal, waiting for the owner's yes.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
+
+## 1. In short
+
+- **The same picture as 0.1, not a new one.** It is the same engine and the same shaders, so "the same" can be measured, not only judged.
+- Seven parts, each with something to see. You look and measure after part 2 and at the end; the other parts show their pictures as they come.
+- It has to cost your card no more than 0.1 does: 9.4 ms in the middle and 12.2 for 99 in 100 on the test drive. The plain world costs 5.7 now.
+
+## 2. What today's picture is made of
+
+| | Now | In the native game |
+| --- | --- | --- |
+| Shaders: walls and the rooms behind windows, ground, wet, leaves, lamps, sky, haze | 633 lines, Godot's own | **move as they are** |
+| Textures: some fifty materials, painted by code at every start | JavaScript, 44 KB | **files**, painted once by today's code, so they are exactly the same; the ground's fine ones are files already |
+| The shape of everything that stands: each wall, window, sign, kerb, fence, lamp | JavaScript, some 230 KB | **C++.** It works out every corner of every wall; GDScript measured 13 to 50 times slower at such work |
+| Trees, lamps, rain, daylight, quality levels, and what is shown when | C#, 2,500 lines with everything else | **GDScript**, but for packing meshes and growing the trees, which are C++ |
+| Far towns, past where the town itself is drawn | JavaScript in a second engine | C++, on the threads that make the world already |
+
+That is about half as much to convert as step 2 was.
+
+## 3. What belongs to it, and what doesn't
+
+**In:** land, water, streets, buildings, lots, fences, furniture, trees, railways and stations, bridges and tunnels, signs, lamps, signals as things, smoke from stacks, turbines that turn, daylight, clouds, rain, lightning, far towns, the quality levels (F5). Parked vehicles and aircraft too, standing: a street without them can't be compared.
+
+**Not yet, step 4:** people, whatever drives or flies, trains, what is knocked over, rooms as you walk in them. **Not yet, step 5:** everything drawn over the picture. **Later:** the Blackout's neon colours, with the story.
+
+## 4. How it is checked
+
+1. **By numbers, before there is a picture.** As in step 2, the C++ is compared with today's code: every corner, colour and texture of what a building, a piece of road or a lot is made of.
+2. **By pictures, against 0.1's own.** 22 of 0.1's places for comparing, at their hours: 58 pairs, from a crossing at noon to a tunnel at night. Both are taken by the same Godot on the same machine, so a difference is a mistake or has a reason, and each one is written down. The limit: **less than 1 pixel in 100 that differs so that you could see it.** Clouds, smoke and rain are held at the same moment.
+3. **Nothing may pop.** The checks for lamps, and a flight and a drive in which whatever comes into view is watched: it has to fade in.
+4. **On your card:** the same route as 0.1's test drive, at the same height and speed, by day and in the rain at night.
+
+| The limits | 0.1 on your card | The native game |
+| --- | --- | --- |
+| The card's work, middle / 99 in 100 | 9.4 / 12.2 ms | no more |
+| A frame, 99 in 100 / longest | 18.2 / 24.4 ms | no more |
+| Memory in all | 3,167 MB | no more; the aim is 2,500 |
+| All within 13 km there | not measured the same way | 1.9 s now; not over 5 |
+
+## 5. The parts
+
+| Part | Done when |
+| --- | --- |
+| **1. Light and land** | 0.1's 58 pictures are taken and kept. Textures as files. Sun, sky, clouds, haze; the land with its grass and fields, water, streets with their markings, bridges and tunnels. The pairs with little building in them match |
+| **2. Buildings** | Walls and windows with rooms behind them, roofs and what stands on them, doors, steps, parking decks, factories, churches, the airport. The pairs at noon match but for what stands around. **You look and measure** |
+| **3. What stands around** | Lots, fences, street furniture, trees and hedges with leaves, poles, railways and stations, parked vehicles. All noon pairs match |
+| **4. Night** | Street lamps and their shadows, lit windows, signs, signals, lights of the airport and of far towns. All dusk and night pairs match; no lamp jumps |
+| **5. Weather** | Rain, wet streets that mirror, drops, lightning, smoke, turning turbines. All rain pairs match |
+| **6. Far away** | Far towns in the game's own shapes, mountains, each thing fading where the next takes over, the quality levels. Nothing pops |
+| **7. The drive** | 0.1's test drive, by day and in the rain at night, and a long flight, on your card. **You look and measure; your yes ends step 3** |
+
+Buildings come second because they are the largest piece and decide the cost: if 2 is too dear, it is known before the rest is built.
+
+## 6. What could go wrong
+
+- **Too many things to hand over each frame.** 0.1 drew some 3,700 single things when standing in a street. GDScript may only touch whole tiles and towns; what is near or far, lit or dark is the shader's business, as it mostly is now.
+- **Close up, more corners.** The plain world has simple boxes; 0.1's has sills, doors and letters. Memory and the time to make a town will rise. Detail is made for what is near, as now, on the threads.
+- **Cloud pictures prove the shapes, not the speed.** There is no graphics card here. Hence your two measurements.
+- **Shaders compiled in the middle of play** make a hitch. 0.1 makes one of each while it loads; the native game does the same, and the drive counts any that slipped through.
+
+## 7. What you decide
+
+1. **The same picture first** (recommended), and better only after it is the same? Otherwise nothing can be checked against anything.
+2. **The order** of the parts as above?
+3. **Car showrooms and motels.** In 0.1 their doors lead into small shops, so nobody sees the cars, and hardly anybody the rooms. Recommended: put right in step 4, when you can go in. The cities stay the same; only those insides change.
