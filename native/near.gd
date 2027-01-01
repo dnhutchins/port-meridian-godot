@@ -68,6 +68,8 @@ func _work() -> void:
 # Every frame: where you are, what has come since, and which shaders what is close by needs. `spend`: how long it may take (ms)
 func follow(at: Vector3, dark: float, sight: float, origin: Vector2, spend: float) -> void:
 	lock.lock()
+	if is_nan(eye[0]) or Vector2(eye[0], eye[1]).distance_to(Vector2(at.x, at.y)) > 1.0:
+		waits = true   # somewhere else: nothing is settled until the thread has looked round from here
 	eye = PackedFloat64Array([at.x, at.y, at.z, dark, sight])
 	lock.unlock()
 	var t := Time.get_ticks_usec()
