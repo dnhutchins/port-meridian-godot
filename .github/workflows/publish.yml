@@ -1,0 +1,31 @@
+# Publishes a release: only when release/publish.json changes (and the owner has said so). It names a version, a run of "check" that
+# passed and its commit; the package of that run goes out as it is, nothing is built anew. Notes: release/notes-<version>.md.
+name: publish
+on:
+  push:
+    paths: [release/publish.json]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The package of a run that passed, for that commit and version
+        run: |
+          set -euo pipefail
+          V=$(jq -re .version release/publish.json); R=$(jq -re .run release/publish.json); C=$(jq -re .commit release/publish.json)
+          [[ "$V" =~ ^[0-9.]+$ && "$R" =~ ^[0-9]+$ && "$C" =~ ^[0-9a-f]{40}$ ]]; test -s "release/notes-$V.md"
+          test "$(gh api "repos/$GH_REPO/actions/runs/$R" -q '[.name,.conclusion,.head_sha]|join(" ")')" = "check success $C"
+          if gh api "repos/$GH_REPO/git/ref/tags/v$V" > /dev/null 2>&1; then echo "v$V is out already"; exit 1; fi
+          mkdir out; gh run download "$R" -n port-meridian-linux -D out; T="port-meridian-$V-linux.tar.gz"; test "$(ls out)" = "$T"
+          mkdir "$RUNNER_TEMP/x"; tar -xzf "out/$T" -C "$RUNNER_TEMP/x"; cd "$RUNNER_TEMP/x/port-meridian-$V"
+          test "$(cat data/version.txt)" = "$V ${C:0:8}"; grep "^Copyright" LICENCES/Port-Meridian.txt; test "$(ls data/music/*.mp3 data/music/*.ogg 2>/dev/null | wc -l)" -ge 18
+          mkdir "$RUNNER_TEMP/home"; HOME="$RUNNER_TEMP/home" timeout 120 ./port-meridian.x86_64 --headless -- --try --saves="$RUNNER_TEMP/home/saves" --normal
+          cd "$GITHUB_WORKSPACE/out"; sha256sum "$T" | tee SHA256SUMS.txt
+          cd ..; gh release create "v$V" "out/$T" out/SHA256SUMS.txt --target "$C" --title "Port Meridian $V for Linux" --notes-file "release/notes-$V.md"
