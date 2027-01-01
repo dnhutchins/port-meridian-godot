@@ -180,7 +180,9 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 | The card's own work, middle / 99 in 100 | 5.7 / 6.4 ms | 9.4 / 12.2 ms |
 | Memory in all | 1,674 MB | 3,167 MB |
 
-All within 13 km was there after 6.5 s, and nothing was still to come at the end of a flight at 900 km/h, which made 144 squares and 2 towns on the way. The frame is the screen's own (60 a second). The two aren't the same thing: the proof has no light effects, materials, traffic, people or rules yet, and flies high up where 0.1 drove through the streets. So 5.7 ms is what the plain world costs, seen whole from 400 m; step 3 has about 11 ms left of a frame at this size, and has to keep to that.
+Measured again the same day with step 2 done (the country, now with its houses and trees as far as 8 km, was in both): all within 13 km there after 1.9 s (6.5 before finished pieces came in several to a frame), a frame 16.7 / 17.7 / 19.9 ms, the card 5.7 / 6.4 ms, 1,301 MB.
+
+The first time, all within 13 km was there after 6.5 s, and nothing was still to come at the end of a flight at 900 km/h, which made 144 squares and 2 towns on the way. The frame is the screen's own (60 a second). The two aren't the same thing: the proof has no light effects, materials, traffic, people or rules yet, and flies high up where 0.1 drove through the streets. So 5.7 ms is what the plain world costs, seen whole from 400 m; step 3 has about 11 ms left of a frame at this size, and has to keep to that.
 
 ### As built: step 2, part 6 (the roads as one network, and a limit on memory), 2027-01-01
 
