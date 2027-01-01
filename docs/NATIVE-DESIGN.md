@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first two parts, the towns, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first three parts, the towns and the country between them, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 
@@ -135,7 +135,19 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 - **In Godot** the towns are shared out over several threads, each with a world of its own (two on a machine with four processors, six at most). Without a picture, 41 towns and the land within 13 km are there after 11.4 s here, on one thread 18.9; the longest frame in flight was 19 ms; 504 MB in all.
 - The viewer's colours and the simple shapes of the things are still for now: step 3 draws them as the game does.
 
-**Left in step 2:** the countryside's farms, woods and fences; the motorways' and railways' own pieces; insides; what the ground is at a place (kerbs, ramps, decks, tunnels), which walking and driving will ask; a limit on what is kept in memory.
+### As built: step 2, part 3 (the country between the towns), 2027-01-01
+
+![An interchange outside Port Meridian, a hamlet where a lane meets a highway, and a wind farm](pictures/native-step-2-country.jpg)
+
+- **The country** (`cpp/src/country.cpp`), 400 m at a time as in the game: fields with their hedges, farms with barn, silos, pens and orchards, hamlets, gas stations, diners and motels by the highway, billboards, woods, wind farms, poles and wires, dirt tracks, and the railway's columns.
+- **The roads between towns** in pieces like the streets: highways, country lanes, and interstates with their ramps.
+- **Compared:** 2,055 pieces of country and 21 roads of three worlds, 1.7 million numbers, none different, each with the game's own fingerprint. The towns were compared again, now with their kinds of fence too (two kinds of garden had the wrong one): 9.5 million numbers, none different.
+- **Time:** 694 pieces of country take 0.6 s, in JavaScript 2.7 to 5.
+- **In Godot** the houses and trees of the country are there as far as 8 km, and everything in it within about 2.5 km. Without a picture, all within 13 km is there after 11.1 s here (11.4 before the country was in it); the longest frame in flight was 23 ms; 599 MB in all.
+- **For now:** the turbines stand still, bridges have no columns, and where the banks of a ramp and its interstate meet, the edge of the road has a small kink. The ground close by is held down under the roads, because its 10 m triangles came through them.
+- Not here yet: how the roads of a town join those outside it, which traffic will ask for.
+
+**Left in step 2:** insides; what the ground is at a place (kerbs, ramps, decks, tunnels), which walking and driving will ask; the joins between a town's roads and those outside it; a limit on what is kept in memory.
 
 ## 7. What the owner decides
 

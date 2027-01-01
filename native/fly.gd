@@ -7,6 +7,7 @@ extends Node3D
 const TILE := 16000.0          # a square of ground, in the game's units (1.6 km)
 const REACH := 8               # so many squares to each side
 const FINE := 1.6              # nearer than so many squares it is fine: 10 m to a step, else 40
+const COUNTRY := 5.0          # so far its houses and trees are there
 const TOWN_REACH := 110000.0   # a town is made when it is nearer than this (11 km)
 const SPEEDS: Array[float] = [60.0, 250.0, 1000.0]
 
@@ -36,6 +37,7 @@ var line_look := StandardMaterial3D.new()
 var water_look := StandardMaterial3D.new()
 var house_look := ShaderMaterial.new()
 var leaf := SphereMesh.new()
+var far_leaf := SphereMesh.new()
 var block := BoxMesh.new()
 var towns: Dictionary[Vector2i, Dictionary] = {}
 var options: Dictionary[String, String] = {}
@@ -85,6 +87,11 @@ func _ready() -> void:
 	green.albedo_color = Color(0.17, 0.27, 0.10)
 	green.roughness = 1.0
 	leaf.material = green
+	far_leaf.radius = 1.0
+	far_leaf.height = 2.2
+	far_leaf.radial_segments = 5
+	far_leaf.rings = 1
+	far_leaf.material = green
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
 	paint.roughness = 0.8
@@ -172,7 +179,9 @@ func _work() -> void:
 		var middle := Vector2(x + TILE / 2, y + TILE / 2)
 		var cells := 160 if job.fine else 40
 		job.ground = world.ground(x, y, TILE, cells, middle.x, middle.y)
-		job.lines = world.lines(x, y, TILE, middle.x, middle.y)
+		job.lines = world.lines(x, y, TILE, not job.fine, middle.x, middle.y)
+		if job.level > 0:
+			job.country = world.country(x, y, TILE, job.fine, middle.x, middle.y)
 		job.water = world.water(x, y, TILE, 80 if job.fine else 40, middle.x, middle.y)
 		job.middle = middle
 		job.ms = (Time.get_ticks_usec() - t) / 1000.0
@@ -205,10 +214,10 @@ func _stream() -> void:
 			var away := (Vector2(key) + Vector2(0.5, 0.5)).distance_to(here)
 			if away > REACH:
 				continue
-			var fine := away < FINE
+			var level := 2 if away < FINE else (1 if away < COUNTRY else 0)
 			var tile: Dictionary = tiles.get(key, {})
-			if tile.is_empty() or (fine and not tile.fine):
-				list.push_back({ "key": key, "fine": fine, "away": away })
+			if tile.is_empty() or level > tile.level or (tile.level == 2 and away > FINE + 1.5):
+				list.push_back({ "key": key, "fine": level == 2, "level": level, "away": away })
 	for t: Dictionary in town_names:
 		var key := Vector2i(t.i, t.j)
 		var away := Vector2(t.x, t.y).distance_to(Vector2(at.x, at.y))
@@ -249,9 +258,11 @@ func _take() -> void:
 	_surface(node, { Mesh.ARRAY_VERTEX: g[0], Mesh.ARRAY_NORMAL: g[1], Mesh.ARRAY_COLOR: g[2], Mesh.ARRAY_INDEX: g[3] }, ground_look)
 	_flat(node, job.lines[0], line_look, job.lines[1])
 	_flat(node, job.water, water_look)
+	if job.has("country"):
+		_built(node, job.country, job.fine)
 	node.position = _place(job.middle)
 	add_child(node)
-	tiles[job.key] = { "node": node, "fine": job.fine, "middle": job.middle }
+	tiles[job.key] = { "node": node, "level": job.level, "middle": job.middle }
 	made += 1
 	made_ms += job.ms
 	longest_ms = maxf(longest_ms, job.ms)
@@ -262,14 +273,19 @@ func _town_in(job: Dictionary) -> void:
 	var t: Dictionary = job.made
 	var node := Node3D.new()
 	node.position = _place(job.middle)
-	_surface(node, { Mesh.ARRAY_VERTEX: t.houses[0], Mesh.ARRAY_NORMAL: t.houses[1], Mesh.ARRAY_COLOR: t.houses[2], Mesh.ARRAY_TEX_UV: t.houses[3] }, house_look)
-	_flat(node, t.streets[0], line_look, t.streets[1])
-	_flat(node, t.lots[0], line_look, t.lots[1])
-	_many(node, leaf, t.trees, false, 5000.0)
-	_many(node, block, t.things, true, 1100.0)
+	_built(node, t, true)
 	add_child(node)
 	towns[job.key] = { "node": node, "middle": job.middle }
 	towns_made += 1
+
+
+func _built(node: Node3D, t: Dictionary, near: bool) -> void:
+	if not t.houses[0].is_empty():
+		_surface(node, { Mesh.ARRAY_VERTEX: t.houses[0], Mesh.ARRAY_NORMAL: t.houses[1], Mesh.ARRAY_COLOR: t.houses[2], Mesh.ARRAY_TEX_UV: t.houses[3] }, house_look)
+	_flat(node, t.streets[0], line_look, t.streets[1])
+	_flat(node, t.lots[0], line_look, t.lots[1])
+	_many(node, leaf if near else far_leaf, t.trees, false, 5000.0 if near else 9000.0)
+	_many(node, block, t.things, true, 1100.0)
 
 
 # ---- many of one shape, as the library lays them out; further away than `seen` metres from the town's middle and its half they aren't drawn
@@ -402,7 +418,7 @@ func _shots(folder: String) -> void:
 	if RenderingServer.get_video_adapter_name().contains("llvmpipe"):
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	DirAccess.make_dir_recursive_absolute(folder)
-	var views: Array[Array] = [["metro", Vector3(1500, 13500, 4200), Vector2(-0.1, -0.3)], ["street", Vector3(-900, 1900, 330), Vector2(0.35, -0.12)], ["suburb", Vector3(-6800, 7300, 420), Vector2(-0.7, -0.3)]]
+	var views: Array[Array] = [["interchange", Vector3(-15900, 3100, 1150), Vector2(0.15, -0.3)], ["country", Vector3(-19592, -60600, 700), Vector2(0.25, -0.2)], ["wind", Vector3(-11900, -40500, 1100), Vector2(0.2, -0.06)]]
 	if options.has("view"):
 		var v := options["view"].split_floats(",")
 		views = [["view", Vector3(v[0], v[1], v[2]), Vector2(v[3], v[4])]]
