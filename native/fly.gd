@@ -3,6 +3,7 @@
 #   -- --seed=name     another city            -- --check          its numbers against the game's, then out (no picture needed)
 #                                                       (only on a graphics card; --anyway without one)
 #   -- --walk          five minutes of walking about by itself, then how it went (no picture needed)
+#   -- --far           200 km in eight hops: does memory stay level?
 #   -- --insides=folder  a picture of an inside of each kind, then out
 #   -- --shot=folder   pictures, then out      -- --measure        a flight of 30 s over the land, then the numbers
 extends Node3D
@@ -127,6 +128,8 @@ func _ready() -> void:
 		_shots(options["shot"])
 	elif options.has("insides"):
 		_insides(options["insides"])
+	elif options.has("far"):
+		_far()
 	elif options.has("walk"):
 		_stroll()
 	elif options.has("measure"):
@@ -557,6 +560,27 @@ func _stroll() -> void:
 	print("five minutes on foot: %.0f m, %d turns at walls, on %s" % [length * 0.1, turns, seen])
 	print("a step takes %.3f ms, the longest %.1f; never nearer to the ground than %.2f m with the eyes; %d pieces of world" % [all / 18000.0 / 1000.0, longest / 1000.0, low * 0.1, surface.pieces()])
 	get_tree().quit(0 if length > 1000.0 and low > 5.0 else 1)
+
+
+# --far: 200 km across the country in eight hops, everything made at each: what is behind must go again, from memory too
+func _far() -> void:
+	var said := PackedStringArray()
+	var longest := 0
+	var first := 0
+	for hop: int in 9:
+		at = Vector3(1500 + hop * 250000.0, 2500 + hop * 30000.0, 3000)
+		await get_tree().process_frame
+		await _settled()
+		while not surface.there(at.x, at.y, 2400.0):
+			var t := Time.get_ticks_usec()
+			surface.follow(at.x, at.y, 2500.0, 6000.0)
+			longest = maxi(longest, Time.get_ticks_usec() - t)
+			await get_tree().process_frame
+		if hop == 1:
+			first = _memory()
+		said.push_back("%d" % _memory())
+	print("200 km in eight hops: MB in all at each %s; %d pieces of world underfoot, the longest wait for them %.1f ms" % [" ".join(said), surface.pieces(), longest / 1000.0])
+	get_tree().quit(0 if _memory() < first * 1.5 else 1)
 
 
 # --insides=folder: a picture of an inside of each kind, from Port Meridian and the country

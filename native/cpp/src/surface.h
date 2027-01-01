@@ -3,8 +3,10 @@
 // A height left out (NAN) asks for whoever is at the bottom of it all.
 #pragma once
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <thread>
+#include <unordered_set>
 #include "town.h"
 namespace pm {
 struct Stand { double g, surf = 0, ceil = js::INF, conv = 0; const Building *roof = nullptr; enum What { LAND, BRIDGE, RAISED, TUNNEL, OVER, DECK, ROOF, STEP, STATION } what = LAND; double z() const { return g + surf; } };   // conv: how fast an escalator carries you along x
@@ -13,6 +15,8 @@ class Surface {
 public:
 	explicit Surface(const std::string &name); ~Surface(); double height(double x, double y) { return land->W.height(x, y); }
 	void load(double x, double y, double reach);                       // all that comes within reach, now
+	void drop(double x, double y, double keep);                        // what is that far or further goes, now
+	static size_t limit;                                               // a memory of the land larger than this (bytes) is given up for a fresh one
 	void follow(double x, double y, double reach, double keep);        // the same bit by bit, from the thread; what is further than keep goes
 	bool there(double x, double y, double reach); size_t count() const { return units.size(); } size_t made = 0;
 	double offset(double x, double y) const;                           // how far the street, a pavement or a lawn is above the land
@@ -20,15 +24,18 @@ public:
 	bool solid(double x, double y, double hl, double hw, double z, double margin = 2, bool big = false, bool plain = false); bool rail(double x, double y, double r, double z);   // a wall for a body whose floor is at z; the parapets, tunnel walls and columns of a road
 	const Building *roof(double x, double y) const, *wall(double x, double y, double r, double z) const, *hit(double x, double y, double hl = 12, double hw = 10) const; double roof_top(double x, double y) const; const Ramp *ramp(double x, double y, double pad = 24) const;
 	void fences(double x, double y, double r, const std::function<void(const FenceBit &)> &f) const; template <class F> void each(F &&f) const { for (auto &u : units) f(*u.second->T); }
+	// ---- the roads of all pieces as one network. A road has a number for as long as its piece is there; where pieces meet, their roads join
+	struct Join { double s; int to; double ts; bool end; double gap; }; struct Way { const Town *T = nullptr; const Street2 *r = nullptr; std::vector<Join> joins; }; const std::vector<Way> &roads() const { return net; }   // (a number without a road: T is null)
+	struct Spot { int road = -1; double s = 0, x = 0, y = 0; }; Spot near_road(double x, double y, double reach = 300) const; struct Leg { int road; double s0, s1; }; struct Route { double cost; std::vector<Leg> legs; }; std::optional<Route> route(int r0, double s0, int r1, double s1); std::vector<Pt> line(const Route &R, double step = 40) const;   // the cheapest way by road, and the line it takes
 private:
 	struct Area { Box R; double up; }; struct Entry { bool any = false; double x, y, nx, ny, ux, uy, zd, sh, sw, start, reach; int n; struct Block { Box R; double z0, z1; }; std::vector<Block> blocks; };
-	struct Unit { std::string key; Box box; std::unique_ptr<Town> T; Grid<Area> areas; Grid<const Street2::Over *> overs, tunnels; Grid<const Ramp *> ramps; Grid<const Lot *> fenced; Grid<std::array<double, 3>> piers; std::unordered_map<const Building *, Entry> entries; }; struct Want { std::string key; Box box; char kind; int64_t i, j; int k; double away; };
+	struct Unit { std::shared_ptr<Skeleton> home; std::string key; Box box; int64_t order = 0; std::vector<int> roads; std::unordered_set<int64_t> streets; std::unique_ptr<Town> T; Grid<Area> areas; Grid<const Street2::Over *> overs, tunnels; Grid<const Ramp *> ramps; Grid<const Lot *> fenced; Grid<std::array<double, 3>> piers; std::unordered_map<const Building *, Entry> entries; }; struct Want { std::string key; Box box; char kind; int64_t i, j; int k; double away; };
 	struct Hall { Station *st; double w, zt, zp; int n; struct Island { double lo, hi, c, gb; }; std::vector<Island> islands; struct Seg { double u0, v0, u1, v1, z0, z1; }; std::vector<Seg> walls; };
 	// The land itself, with what follows from it alone. There are two: you ask the one while the thread works out the other for where you are going, and
 	// then they change places, so that no question has to wait for a lane or a railway to be laid out first.
 	struct Land { Skeleton W; std::unordered_map<int64_t, std::vector<std::pair<Road *, const Road::Span *>>> decks; std::unordered_map<int64_t, std::vector<std::unique_ptr<Hall>>> halls; explicit Land(const std::string &n) : W(n) {} std::vector<Want> wanted(double x, double y, double reach); std::optional<double> bridge(double x, double y); const Hall *hall(double x, double y); void warm(double x, double y); }; std::unique_ptr<Land> land, spare; double cx = NAN, cy = NAN;
 	std::map<std::string, std::unique_ptr<Unit>> units; std::unordered_map<int64_t, std::vector<Unit *>> cells; const std::vector<Unit *> &at(double x, double y) const;
-	static std::unique_ptr<Unit> make(Skeleton &W, const Want &w); void put(std::unique_ptr<Unit> u); std::unique_ptr<Unit> take(const std::string &key);
+	static std::unique_ptr<Unit> make(const std::shared_ptr<Skeleton> &W, const Want &w); std::shared_ptr<Skeleton> own; int64_t orders = 0; std::vector<Way> net; std::vector<int> spare_numbers; struct Node { int road; double s; std::vector<std::pair<int, double>> adj; }; std::vector<Node> nodes; std::vector<std::vector<int>> by_road; bool mapped = false; void link(Unit &u), unlink(const std::vector<Unit *> &gone), map_roads(); template <class F> void streets_near(double x, double y, double rad, F &&f) const; void put(std::unique_ptr<Unit> u); std::unique_ptr<Unit> take(const std::string &key);
 	std::string name; std::thread hand; std::mutex lock; std::condition_variable wake; std::vector<std::unique_ptr<Unit>> ready, old; struct Goal { double x = NAN, y = NAN, reach = 0; } goal, warmed; bool fresh = false, warm = false, stop = false; void work();   // goal: where you are, for the thread; warmed: what the spare land is ready for
 	struct Under { const Street2::Over *F; double s, l, z, g; bool open, lid; }; static std::optional<Under> along(const Grid<const Street2::Over *> &G, double x, double y, double pad); std::optional<Under> over(double x, double y, double pad = 0) const, tunnel(double x, double y, double pad = 0) const;
 	struct Up { const Town *T; const Street2 *r; double s, l, z, rise; int k; bool solid() const { return rise < 48; } }; std::vector<Up> raised(double x, double y, double pad); std::optional<Up> raised_at(double x, double y, double z); bool raised_wall(double x, double y, double r, double z), tunnel_wall(double x, double y, double r, double z);

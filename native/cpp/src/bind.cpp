@@ -23,12 +23,15 @@ protected:
 		ClassDB::bind_method(D_METHOD("town", "i", "j", "ox", "oy"), &PmWorld::town); ClassDB::bind_method(D_METHOD("country", "x", "y", "size", "near", "ox", "oy"), &PmWorld::country); ClassDB::bind_method(D_METHOD("inside", "x", "y", "reach", "kind"), &PmWorld::inside); ClassDB::bind_method(D_METHOD("ground", "x", "y", "size", "cells", "ox", "oy"), &PmWorld::ground); ClassDB::bind_method(D_METHOD("lines", "x", "y", "size", "roads", "ox", "oy"), &PmWorld::lines); ClassDB::bind_method(D_METHOD("water", "x", "y", "size", "cells", "ox", "oy"), &PmWorld::water);
 	}
 public:
-	void start(const String &name) { ways.clear(); last.reset(); W = std::make_unique<pm::Skeleton>(name.utf8().get_data()); }
+	std::string called;   // (a world that has grown too large is given up for a fresh one)
+	void tidy() { if (W->weight() > pm::Surface::limit) { ways.clear(); last.reset(); W = std::make_unique<pm::Skeleton>(called); } }
+	void start(const String &name) { called = name.utf8().get_data(); ways.clear(); last.reset(); W = std::make_unique<pm::Skeleton>(name.utf8().get_data()); }
 	double height(double x, double y) { return W->height(x, y); }
 	PackedFloat64Array heights(const PackedFloat64Array &p) { PackedFloat64Array o; o.resize(p.size() / 2); for (int64_t i = 0; i < o.size(); i++) o.set(i, W->height(p[i * 2], p[i * 2 + 1])); return o; }
 	Array towns(const PackedFloat64Array &b) { Array out; static const char *K[] = { "city", "town", "airfield", "village" }; for (auto *S : W->settlements_near({ b[0], b[1], b[2], b[3] })) { Dictionary d; d["name"] = text(S->name); d["kind"] = K[(int)S->kind]; d["x"] = S->cx; d["y"] = S->cy; d["base"] = S->base; d["i"] = S->i; d["j"] = S->j; d["metro"] = S->metro != nullptr; out.push_back(d); } return out; }
 	// a square of ground: [places, directions, colours, numbers], with a skirt round it that hides the joint to a coarser neighbour
 	Array ground(double x, double y, double size, int n, double ox, double oy) {
+		tidy();
 		int N = n + 3; double st = size / n; std::vector<double> h((size_t)N * N); for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) h[j * N + i] = W->height(x + (i - 1) * st, y + (j - 1) * st);
 		if (st <= 100) {   // under a road between towns the ground is never above it: its triangles are too large for where two banks meet
 			std::vector<float> at((size_t)N * N, 1e9f), up((size_t)N * N); pm::Box B{ x, y, size, size }; for (auto *R : W->highways_near(B, 300)) { double reach = R->width / 2 + st * .8; for (auto &p : R->pts()) { if (!pm::in_rect(p.x, p.y, B, reach + st)) continue; double z = W->height(p.x, p.y) + .5; int i0 = std::max(0, (int)std::ceil((p.x - reach - x) / st) + 1), i1 = std::min(N - 1, (int)std::floor((p.x + reach - x) / st) + 1), j0 = std::max(0, (int)std::ceil((p.y - reach - y) / st) + 1), j1 = std::min(N - 1, (int)std::floor((p.y + reach - y) / st) + 1); for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { double dx = x + (i - 1) * st - p.x, dy = y + (j - 1) * st - p.y; float e = (float)(js::sqrt(dx * dx + dy * dy) - R->width / 2); size_t k = (size_t)j * N + i; if (e < st * .8 && e < at[k]) { at[k] = e; up[k] = (float)z; } } } }
@@ -69,6 +72,7 @@ public:
 	}
 	// a whole town: { name, streets: [places, colours], lots: the same, houses: [places, directions, colours, wall measures], trees: x y z size, ms }
 	Dictionary town(int64_t i, int64_t j, double ox, double oy) {
+		tidy();
 		Dictionary out; pm::Settlement *S = W->settlement(i, j); pm::Town T(*W, S); T.make(); double ms = 0; for (auto &t : T.times) ms += t.second; out["name"] = text(S->name); out["ms"] = ms; out["count"] = (int64_t)T.buildings.size(); Sheet o; draw(T, o, ox, oy, nullptr, true); o.into(out); return out;
 	}
 	void draw(pm::Town &T, Sheet &sheet, double ox, double oy, const pm::Box *only, bool near) {
@@ -138,12 +142,14 @@ class PmSurface : public RefCounted {
 	GDCLASS(PmSurface, RefCounted)
 	std::unique_ptr<pm::Surface> S;
 protected:
-	static void _bind_methods() { ClassDB::bind_method(D_METHOD("start", "name"), &PmSurface::start); ClassDB::bind_method(D_METHOD("follow", "x", "y", "reach", "keep"), &PmSurface::follow); ClassDB::bind_method(D_METHOD("there", "x", "y", "reach"), &PmSurface::there); ClassDB::bind_method(D_METHOD("stand", "x", "y", "z"), &PmSurface::stand); ClassDB::bind_method(D_METHOD("blocked", "x", "y", "z", "radius"), &PmSurface::blocked); ClassDB::bind_method(D_METHOD("pieces"), &PmSurface::pieces); }
+	static void _bind_methods() { ClassDB::bind_method(D_METHOD("start", "name"), &PmSurface::start); ClassDB::bind_method(D_METHOD("follow", "x", "y", "reach", "keep"), &PmSurface::follow); ClassDB::bind_method(D_METHOD("there", "x", "y", "reach"), &PmSurface::there); ClassDB::bind_method(D_METHOD("stand", "x", "y", "z"), &PmSurface::stand); ClassDB::bind_method(D_METHOD("blocked", "x", "y", "z", "radius"), &PmSurface::blocked); ClassDB::bind_method(D_METHOD("pieces"), &PmSurface::pieces); ClassDB::bind_method(D_METHOD("way", "x0", "y0", "x1", "y1"), &PmSurface::way); }
 public:
 	void start(const String &name) { S = std::make_unique<pm::Surface>(name.utf8().get_data()); }
 	void follow(double x, double y, double reach, double keep) { S->follow(x, y, reach, keep); } bool there(double x, double y, double reach) { return S->there(x, y, reach); } int64_t pieces() { return (int64_t)S->count(); }
 	// { z: what you stand on, ceiling (none: a very great height), on: what it is, carried: how fast along x }
 	Dictionary stand(double x, double y, double z) { static const char *ON[] = { "land", "bridge", "raised", "tunnel", "overpass", "deck", "roof", "step", "station" }; auto P = S->stand(x, y, z); Dictionary d; d["z"] = P.z(); d["ceiling"] = P.ceil < 1e9 ? P.ceil : 1e9; d["on"] = ON[P.what]; d["carried"] = P.conv; return d; }
+	// the cheapest way by road between two places, as a line; empty when there is none in what is loaded
+	PackedVector2Array way(double x0, double y0, double x1, double y1) { PackedVector2Array o; auto a = S->near_road(x0, y0), b = S->near_road(x1, y1); if (auto R = S->route(a.road, a.s, b.road, b.s)) for (auto &p : S->line(*R)) o.push_back(Vector2((float)p.x, (float)p.y)); return o; }
 	bool blocked(double x, double y, double z, double radius) { return S->solid(x, y, radius, radius, z) || S->rail(x, y, radius, z); }
 };
 static void begin(ModuleInitializationLevel l) { if (l == MODULE_INITIALIZATION_LEVEL_SCENE) { GDREGISTER_CLASS(PmWorld); GDREGISTER_CLASS(PmSurface); } }

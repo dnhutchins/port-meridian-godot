@@ -51,6 +51,7 @@ class Skeleton {
 public:
 	uint32_t seed = 0;
 	explicit Skeleton(const std::string &name);
+	size_t weight() const;   // about how many bytes all it has worked out takes up
 	double raw_terrain(double x, double y) const, biome(double x, double y) const, moisture(double x, double y) const;
 	double land(double x, double y), height(double x, double y);   // before the roads are graded in, and after
 	Settlement *settlement(int64_t i, int64_t j); double town_inset(Settlement *S, double x, double y);

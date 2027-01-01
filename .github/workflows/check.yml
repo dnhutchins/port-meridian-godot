@@ -128,7 +128,7 @@ jobs:
       - name: In standard Godot
         run: |
           curl -sSfL -o "$RUNNER_TEMP/g.zip" https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip; unzip -q "$RUNNER_TEMP/g.zip" -d "$RUNNER_TEMP"; G="$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"; cd native
-          timeout 120 "$G" --headless --path . --import; timeout 120 "$G" --headless --path . -- --check; timeout 180 "$G" --headless --path . -- --measure; timeout 120 "$G" --headless --path . -- --walk
+          timeout 120 "$G" --headless --path . --import; timeout 120 "$G" --headless --path . -- --check; timeout 180 "$G" --headless --path . -- --measure; timeout 120 "$G" --headless --path . -- --walk; timeout 240 "$G" --headless --path . -- --far
           ./package.sh "$G" "$RUNNER_TEMP/out/port-meridian-native-proof"; cd "$RUNNER_TEMP/out/port-meridian-native-proof"; timeout 60 ./godot --headless --path project -- --check; cd ..; tar -czf port-meridian-native-proof.tar.gz port-meridian-native-proof
       - uses: actions/upload-artifact@v4
         with: { name: port-meridian-native-proof, path: "${{ runner.temp }}/out/*.tar.gz", compression-level: 0, retention-days: 30 }

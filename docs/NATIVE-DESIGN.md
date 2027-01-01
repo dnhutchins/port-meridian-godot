@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built and measured on the owner's card; step 2, the whole generator, was started at the owner's word the same day: its first five parts, the towns, the country between them, the insides of buildings and what you stand on, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built and measured on the owner's card; step 2, the whole generator, is built too: ten worlds and a drive of 195 km are the game's to the last bit. Step 3, the picture, is next.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 
@@ -182,7 +182,16 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 
 All within 13 km was there after 6.5 s, and nothing was still to come at the end of a flight at 900 km/h, which made 144 squares and 2 towns on the way. The frame is the screen's own (60 a second). The two aren't the same thing: the proof has no light effects, materials, traffic, people or rules yet, and flies high up where 0.1 drove through the streets. So 5.7 ms is what the plain world costs, seen whole from 400 m; step 3 has about 11 ms left of a frame at this size, and has to keep to that.
 
-**Left in step 2:** the joins between a town's roads and those outside it (traffic asks for them); a limit on what the land itself keeps in memory.
+### As built: step 2, part 6 (the roads as one network, and a limit on memory), 2027-01-01
+
+- **Joins** (`Surface::link`): where a piece of world comes in, its roads join those that are there, as in the game: a highway at a town's gate, one part of a metro to the next, a ramp to the next stretch of interstate. When a piece goes, its joins go too.
+- **Ways:** the cheapest way by road between two places, across all pieces that are loaded (`PmSurface.way`). Traffic will ask for these.
+- **Compared** (`check/surface.sh`): every road and every join at 23 spots, and 880 routes: none different.
+- **Memory:** the land remembers all it has ever worked out, 0.45 MB for each kilometre and copy. Everything in it points at everything else, so it isn't trimmed: past 64 MB a copy is given up for a fresh one (0.3 s, on a thread), and pieces still in use keep the old one until they go. The comparison also passes with a limit of 1 MB, where that happens all the time. A flight of 200 km in eight hops with everything made at each (`-- --far`): 711 MB at the start, 760 at the end.
+
+**Step 2 is done.** What it had to show: the fingerprints of ten cities, and a long drive's. Ten worlds are compared (the three of the checks, and once by hand seven more with their city, the next town, and the road and country between: 15.5 million numbers), and a drive of 195 km from Port Meridian, 65 towns, 65 roads and 1,040 pieces of country (8.3 million): none different. Making a city takes 2 s, in JavaScript 8.
+
+**Left for later steps:** a cartridge's own places and rooms (the story); the map of roads is worked out anew whenever a piece comes or goes, which step 4 may have to spread out once there is traffic.
 
 ## 7. What the owner decides
 

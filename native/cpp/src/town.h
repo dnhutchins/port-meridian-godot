@@ -16,7 +16,7 @@ enum class Way { local, avenue, boulevard, bypass, highway, country, expressway,
 struct Street2 {
 	std::vector<Pt> pts; double width; Way kind; bool grid = false, foreign = false, ring = false, want_cul = false;
 	bool raised = false, loop = false, link = false, turn = false, on = false; int side = 0, twin = -1, dir = 0; bool ist = false, bare = false; std::vector<double> bridge;   /* ist: an interstate's carriageway; bridge: its height where it is carried over something, else -1e9; bare: only known to pass, in a piece of country */ double foot = 0; std::vector<double> z; std::vector<std::array<double, 3>> piers;   // a raised road: a height for each of its points, its columns
-	 std::string name; Pt cul{}; double cul_r = 0; int uid = 0, index = 0; double half = 0, len = 0; std::vector<double> cum;
+	 std::string name; Pt cul{}; double cul_r = 0; int uid = 0, index = 0, net = -1; double half = 0, len = 0; std::vector<double> cum;
 	struct Junction { double s; int to; double ts; bool end; double gap; }; std::vector<Junction> junctions; struct Taper { bool end; double len, h; }; std::vector<Taper> tapers;
 	struct Over { double s0, s1, sc, flat, hw; std::vector<std::array<double, 6>> pts; double x, y, sa = 0, sb = 0; int id = 0; }; std::vector<Over> overs, tunnels; struct Apart { int o; double x, y, R; }; std::vector<Apart> under; struct Sign { double s; int sig, axis; double stop; }; std::vector<Sign> signals, crossings; std::vector<std::pair<double, double>> pass_p, pass_m;   // pts: x y tx ty ground bed
 };
