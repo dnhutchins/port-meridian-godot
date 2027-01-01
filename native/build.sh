@@ -7,3 +7,5 @@ if [ "$(cat $D/.rev 2>/dev/null)" != $REV ]; then rm -rf $D; mkdir -p $D; curl -
 mkdir -p bin cpp/build; F="-std=c++20 -O2 -ffp-contract=off -fPIC -Wall -fno-diagnostics-show-caret -Wno-misleading-indentation"   # (ffp-contract: two sums in one step would round otherwise than JavaScript)
 for f in src/skeleton src/bind third_party/ieee754; do o=cpp/build/$(basename $f).o; s=$(ls cpp/$f.c*); g++ $F -Icpp/godot-cpp/include -Icpp/godot-cpp/gen/include -Icpp/godot-cpp/gdextension -c $s -o $o & done; for j in $(jobs -p); do wait "$j"; done
 g++ -shared -static-libgcc -static-libstdc++ -s cpp/build/*.o -Wl,--gc-sections $(ls $D/bin/libgodot-cpp*.a) -o bin/libpm.linux.x86_64.so; ls -lh bin
+# Godot 4.8 crashes when it ends right after meeting a library for the first time (--import in a fresh folder): so it is told of it beforehand
+mkdir -p .godot; [ -f .godot/extension_list.cfg ] || echo "res://pm.gdextension" > .godot/extension_list.cfg
