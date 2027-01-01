@@ -2,7 +2,6 @@
 # The world itself is the C++ library's (PmWorld), on a thread of its own; everything else is here.
 #   -- --seed=name     another city            -- --check          its numbers against the game's, then out (no picture needed)
 #   -- --shot=folder   pictures, then out      -- --measure        a flight of 30 s over the land, then the numbers
-# Towns stand there too, except the big metros, such as the one in the middle (Port Meridian): they come in step 2.
 extends Node3D
 
 const TILE := 16000.0          # a square of ground, in the game's units (1.6 km)
@@ -13,6 +12,7 @@ const SPEEDS: Array[float] = [60.0, 250.0, 1000.0]
 
 const WALLS := """
 shader_type spatial;
+render_mode cull_disabled;
 // windows by measure: a storey every 2.9 m, a window every 3.2. COLOR.a: 1 a wall with windows, .5 without, 0 a roof
 varying vec4 c;
 void vertex() { c = COLOR; }
@@ -28,8 +28,8 @@ var camera := Camera3D.new()
 var label := Label.new()
 var sun := DirectionalLight3D.new()
 var origin := Vector2.ZERO     # the middle everything is drawn round, in the game's units; it moves with you, so that nothing shakes far out
-var at := Vector3(-58000, 42000, 4500)   # where you are: x and y in the game's units, z up
-var turn := Vector2(0.25, -0.16)
+var at := Vector3(1500, 11500, 3600)   # where you are: x and y in the game's units, z up
+var turn := Vector2(-0.1, -0.2)
 var tiles: Dictionary[Vector2i, Dictionary] = {}
 var ground_look := StandardMaterial3D.new()
 var line_look := StandardMaterial3D.new()
@@ -204,7 +204,7 @@ func _stream() -> void:
 		if towns.has(key) and away > TOWN_REACH * 1.2:
 			towns[key].node.queue_free()
 			towns.erase(key)
-		elif not t.metro and not towns.has(key) and away < TOWN_REACH:
+		elif not towns.has(key) and away < TOWN_REACH:
 			list.push_back({ "key": key, "town": true, "middle": Vector2(t.x, t.y).round(), "away": maxf(0.0, away / TILE - 1.0) })
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.away < b.away)
 	lock.lock()
@@ -384,7 +384,7 @@ func _shots(folder: String) -> void:
 	if RenderingServer.get_video_adapter_name().contains("llvmpipe"):
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	DirAccess.make_dir_recursive_absolute(folder)
-	var views: Array[Array] = [["city", Vector3(-58000, 40500, 3600), Vector2(-0.12, -0.3)], ["street", Vector3(-59600, 31200, 420), Vector2(-0.1, -0.06)], ["country", Vector3(-44000, 52000, 7000), Vector2(-0.55, -0.2)]]
+	var views: Array[Array] = [["metro", Vector3(1500, 13500, 4200), Vector2(-0.1, -0.3)], ["ring", Vector3(-3800, 9500, 900), Vector2(0.55, -0.1)], ["houses", Vector3(-58500, 35500, 650), Vector2(0.5, -0.22)]]
 	if options.has("view"):
 		var v := options["view"].split_floats(",")
 		views = [["view", Vector3(v[0], v[1], v[2]), Vector2(v[3], v[4])]]

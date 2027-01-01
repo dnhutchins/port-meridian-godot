@@ -14,6 +14,7 @@ struct Box { double x, y, w, h; };
 inline bool in_rect(double x, double y, const Box &r, double pad = 0) { return x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad; }
 inline bool overlap(const Box &a, const Box &b, double pad = 0) { return a.x < b.x + b.w + pad && a.x + a.w > b.x - pad && a.y < b.y + b.h + pad && a.y + a.h > b.y - pad; }
 inline double rect_dist(const Box &r, double x, double y) { return js::hypot(js::max(js::max(r.x - x, 0), x - (r.x + r.w)), js::max(js::max(r.y - y, 0), y - (r.y + r.h))); }
+std::string shade(const std::string &colour, double by); std::vector<Pt> resample(const std::vector<Pt> &P, double step);
 inline int64_t hkey(int64_t a, int64_t b) { return a * 134217728 + b; }
 constexpr double SET_CELL = 30000, CITY_SCALE = 2.2;
 constexpr int METRO_B = 4;
@@ -33,7 +34,7 @@ enum class RoadKind { highway, country, lane, interstate, ramp };
 struct Road {
 	std::string key, name; RoadKind kind; int64_t i = 0, j = 0, num = 0; int dir = 0; double width = 0, half = 0; Box box; const Settlement *A = nullptr, *B = nullptr; Road *ends[2] = { nullptr, nullptr };
 	std::vector<Pt> raw, pts_; bool graded = false; std::vector<double> prof, cum; double len = 0; std::unordered_map<int64_t, std::array<int, 2>> grid;
-	struct Span { double s0, s1; int k0, k1; double sc; bool node; }; std::vector<Span> spans; std::vector<std::unique_ptr<Road>> ramps; int exit_no = 0; std::string dest;
+	struct Span { double s0, s1; int k0, k1; double sc; bool node; }; std::vector<Span> spans; std::vector<std::unique_ptr<Road>> ramps; int exit_no = 0; std::string dest; const Road *exit_road = nullptr; double exit_x = 0, exit_y = 0;
 	const std::vector<Pt> &pts();
 };
 struct Lake { int64_t ci, cj; int k; double x, y, R, L, z0; Pt out; bool dry; double m; };

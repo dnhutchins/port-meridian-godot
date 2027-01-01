@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built; the owner's numbers and go are wanted before step 2.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first part is built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 
@@ -112,6 +112,19 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 **Is it as fast? Yes, in the cloud and as far as it goes.** What the picture costs a real card with this way of drawing is for the owner's machine to say (`./fly.sh --measure` in the package `port-meridian-native-proof`).
 
 **Left for step 2,** because the proof didn't need them: the metros (their avenues, the raised ring road; Port Meridian is one), the shapes of buildings (here they are boxes), insides, road pieces with their kerbs and markings, dirt tracks, street furniture, signals, traffic's road graph, race routes, and the countryside's own farms, woods and fences.
+
+### As built: step 2, part 1 (the metros and the shapes of buildings), 2027-01-01
+
+![Port Meridian in standard Godot: the airport, the ring road round downtown, and the streets from lower down](pictures/native-step-2-metro.jpg)
+
+- **The metros** (`cpp/src/ring.cpp`): the avenues and the four patterns of streets between them, the raised road round downtown, its ramps and columns, and the stack with its link out to the motorway. With them come the station's hall, where you start, and the chemical plant the first town always has.
+- **The shapes of buildings** (`cpp/src/shapes.cpp`): the L's, U's, courtyards, stepped and slim towers, set-back tops, cut corners, and houses with a wing of their own. Shopfronts are known as far as the shapes need them.
+- **The same to the last bit.** 41 towns of three worlds on every push, seven of them parts of metros: 1.73 million numbers, none different. Eight more metro cells were compared by hand before the shapes were in, also without a difference.
+- **Time:** a metro's cell of 5,600 to 7,800 buildings takes 1.2 to 2.3 s, in JavaScript 3.5 to 8.0 (its roads not cut into pieces in either). Port Meridian: 1.3 s for 4.7.
+- **In Godot,** without a picture: Port Meridian and everything within 13 km, 41 towns in all, 12.6 s after the start, on one thread; on the flight the longest frame was 15.3 ms; 414 MB in all. The towns could be shared out over several threads: each needs only the land.
+- **A quirk kept:** looking for a place for the stack, the game reads one number past the end of a list, and a comparison with "no number" passes. Done properly, the stack would stand elsewhere (`stack_roads`).
+
+**Left in step 2:** road pieces with their kerbs, pavements and markings; dirt tracks and driveways; street furniture, crossings, signals; traffic's road graph and the race routes; the countryside's farms, woods and fences; motorway and railway units; insides; a limit on what is kept in memory; several threads.
 
 ## 7. What the owner decides
 
