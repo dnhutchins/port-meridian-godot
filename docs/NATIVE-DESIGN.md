@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first five parts, the towns, the country between them, the insides of buildings and what you stand on, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built and measured on the owner's card; step 2, the whole generator, was started at the owner's word the same day: its first five parts, the towns, the country between them, the insides of buildings and what you stand on, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 
@@ -170,7 +170,17 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 - **In the viewer** G puts you on your feet, and G again takes you up; Shift runs.
 - Not here: fences, trees, lamp posts and cars don't stop you yet, and walking is only for looking round; how the game walks, runs, jumps and drives is step 4.
 
-**The first try on the owner's machine (2027-01-01) didn't reach the graphics card:** the system offered only the processor's own renderer (llvmpipe), so its numbers (590 ms a frame, 760 s until all was there) say nothing about the card. Every earlier report from that machine was on the RTX 3080 Ti. `--measure` now stops at once in that case and writes down why; the numbers from a real card are still wanted. The slow frames did show that only one finished piece came in per frame; now a fifth of each frame goes to that.
+**The first try on the owner's machine (2027-01-01) didn't reach the graphics card:** the system offered only the processor's own renderer (llvmpipe), so its numbers (590 ms a frame, 760 s until all was there) say nothing about the card. Every earlier report from that machine was on the RTX 3080 Ti. `--measure` now stops at once in that case and writes down why. The slow frames did show that only one finished piece came in per frame; now a fifth of each frame goes to that.
+
+**On the owner's graphics card** (RTX 3080 Ti, Ryzen 9 5950X, 3840 x 1600, 2027-01-01):
+
+| | The proof | 0.1's test drive (2026-12-31) |
+| --- | --- | --- |
+| A frame, middle / 99 in 100 / longest | 16.7 / 17.6 / 19.4 ms | 16.7 / 18.2 / 24.4 ms |
+| The card's own work, middle / 99 in 100 | 5.7 / 6.4 ms | 9.4 / 12.2 ms |
+| Memory in all | 1,674 MB | 3,167 MB |
+
+All within 13 km was there after 6.5 s, and nothing was still to come at the end of a flight at 900 km/h, which made 144 squares and 2 towns on the way. The frame is the screen's own (60 a second). The two aren't the same thing: the proof has no light effects, materials, traffic, people or rules yet, and flies high up where 0.1 drove through the streets. So 5.7 ms is what the plain world costs, seen whole from 400 m; step 3 has about 11 ms left of a frame at this size, and has to keep to that.
 
 **Left in step 2:** the joins between a town's roads and those outside it (traffic asks for them); a limit on what the land itself keeps in memory.
 
