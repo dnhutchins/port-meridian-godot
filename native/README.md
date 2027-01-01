@@ -6,4 +6,4 @@ Port Meridian in standard Godot 4.8: GDScript, and a C++ library (`cpp/`) for th
 ./build.sh && godot --path .
 ```
 
-W A S D, mouse, Space and X fly; Shift changes the speed; E looks into the nearest building and out again; Escape ends it. `-- --seed=name` shows another city's land, `-- --check` and `-- --measure` test it, `check/land.sh` and `check/town.sh` compare it with the browser game's generator; `package.sh` makes a folder to try elsewhere.
+W A S D, mouse, Space and X fly; Shift changes the speed; G puts you on foot and takes you up again; E looks into the nearest building and out again; Escape ends it. `-- --seed=name` shows another city's land, `-- --check` and `-- --measure` test it, `check/land.sh`, `check/town.sh` and `check/surface.sh` compare it with the browser game's generator; `package.sh` makes a folder to try elsewhere.

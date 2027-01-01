@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first four parts, the towns, the country between them and the insides of buildings, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first five parts, the towns, the country between them, the insides of buildings and what you stand on, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 
@@ -159,7 +159,18 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 - **Copied as they are, for the owner to decide:** car showrooms and most motels count as shopfronts, so behind their doors are small shops, and the showroom with its cars and the motel rooms are seldom seen or never. A warehouse and a greenhouse have a house's wall colours, because the game looks for "house" in their names.
 - A cartridge's own rooms (the story's) are not asked for yet.
 
-**Left in step 2:** what the ground is at a place (kerbs, steps, ramps, decks, tunnels), which walking and driving will ask; the joins between a town's roads and those outside it; a limit on what is kept in memory.
+### As built: step 2, part 5 (what you stand on), 2027-01-01
+
+![On the pavement of an avenue in Port Meridian](pictures/native-step-2-on-foot.jpg)
+
+- **The world near you** (`cpp/src/surface.cpp`, in GDScript `PmSurface`): the towns, roads and pieces of country round a place, put together. They are made on a thread of their own, the nearest first, and go again when you are far away.
+- **What it answers:** how high you stand (street, pavement, a lowered kerb, lawn, car park, jump ramp, the steps to a door, an overpass, a tunnel, the raised road, an interstate's bridge, each floor of a parking deck, a station's hall, platform and escalators, a roof), the ceiling over you, and what stops you: walls, porches, columns, parapets, tunnel walls. Fences come in the bits they break into.
+- **Compared** (`check/surface.sh`): 23 spots of three worlds, 150,000 questions at six heights each place: 1.4 million numbers, none different. A question takes about 0.01 ms, in JavaScript 0.02 to 0.03.
+- **No waiting:** at first a step could take 200 ms, where a new area's lanes and railways had to be worked out first. The land is now kept twice: you ask the one while the thread gets the other ready for where you are going. Five minutes of walking (`-- --walk`): 0.02 ms a step, the longest 6.
+- **In the viewer** G puts you on your feet, and G again takes you up; Shift runs.
+- Not here: fences, trees, lamp posts and cars don't stop you yet, and walking is only for looking round; how the game walks, runs, jumps and drives is step 4.
+
+**Left in step 2:** the joins between a town's roads and those outside it (traffic asks for them); a limit on what the land itself keeps in memory.
 
 ## 7. What the owner decides
 

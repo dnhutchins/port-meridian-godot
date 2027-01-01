@@ -1,6 +1,7 @@
 # The proof (docs/NATIVE-DESIGN.md, step 1): the land of a city's world in standard Godot, flown over with a free camera.
 # The world itself is the C++ library's (PmWorld), on a thread of its own; everything else is here.
 #   -- --seed=name     another city            -- --check          its numbers against the game's, then out (no picture needed)
+#   -- --walk          five minutes of walking about by itself, then how it went (no picture needed)
 #   -- --insides=folder  a picture of an inside of each kind, then out
 #   -- --shot=folder   pictures, then out      -- --measure        a flight of 30 s over the land, then the numbers
 extends Node3D
@@ -59,6 +60,10 @@ var stop := false
 var room := Node3D.new()            # the inside you look into, if any: in a little space of its own, while the world is out of sight
 var room_size := Vector2.ZERO
 var room_kind := ""
+var surface := PmSurface.new()       # what is under your feet, when you walk
+var walking := false
+var falling := 0.0
+var on := ""
 var asked := {}                     # the door that was asked for
 
 
@@ -101,6 +106,7 @@ func _ready() -> void:
 	paint.vertex_color_use_as_albedo = true
 	paint.roughness = 0.8
 	block.material = paint
+	surface.start(seed_name)
 	_sky()
 	camera.fov = 62.0
 	camera.near = 0.5
@@ -118,6 +124,8 @@ func _ready() -> void:
 		_shots(options["shot"])
 	elif options.has("insides"):
 		_insides(options["insides"])
+	elif options.has("walk"):
+		_stroll()
 	elif options.has("measure"):
 		_measure()
 	else:
@@ -400,7 +408,7 @@ func _process(delta: float) -> void:
 	if not room_kind.is_empty():
 		label.text = "%s, %.0f by %.0f m.   E: out" % [room_kind, room_size.x, room_size.y]
 		return
-	label.text = "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   E: into the nearest building, and out.   Escape: out." % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size()]
+	label.text = "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   G: on foot, and up again.   E: into the nearest building, and out.   Escape: out.%s" % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size(), "\non foot: " + on if walking else ""]
 
 
 func _town() -> String:
@@ -414,6 +422,33 @@ func _town() -> String:
 	return best
 
 
+# ---- on foot: 1.75 m tall, half a metre wide; steps of up to 1.2 m are climbed, as in the game. (How the game walks, runs and jumps is step 4's.)
+func _walk(delta: float, way: Vector2) -> void:
+	surface.follow(at.x, at.y, 2500.0, 6000.0)
+	if not surface.there(at.x, at.y, 100.0):
+		on = "(still being made)"
+		return
+	var feet := at.z - 16.0
+	var go := way * (160.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 55.0) * minf(delta, 0.1)
+	for step: Vector2 in [go, Vector2(go.x, 0), Vector2(0, go.y)]:
+		var x := at.x + step.x
+		var y := at.y + step.y
+		if step != Vector2.ZERO and not surface.blocked(x, y, feet, 5.0) and surface.stand(x, y, feet).z < feet + 12.0:
+			at.x = x
+			at.y = y
+			break
+	var floor_here: Dictionary = surface.stand(at.x, at.y, feet)
+	on = floor_here.on
+	at.x += floor_here.carried * delta
+	if feet > floor_here.z + 0.5:
+		falling += 185.0 * delta
+		feet = maxf(floor_here.z, feet - falling * delta)
+	else:
+		falling = 0.0
+		feet = lerpf(feet, floor_here.z, minf(1.0, delta * 14.0))
+	at.z = feet + 16.0
+
+
 func _move(delta: float) -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not room_kind.is_empty():
 		return
@@ -421,6 +456,9 @@ func _move(delta: float) -> void:
 	var side := Vector3(cos(turn.x), sin(turn.x), 0)
 	var way := ahead * (float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
 	way += side * (float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)))
+	if walking:
+		_walk(delta, Vector2(way.x, way.y).limit_length(1.0) if Vector2(way.x, way.y) != Vector2.ZERO else Vector2.ZERO)
+		return
 	way.z += float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_X))
 	at += way * SPEEDS[speed] * 10.0 * delta
 
@@ -438,7 +476,10 @@ func _input(event: InputEvent) -> void:
 					asked = { "key": Vector2i.ZERO, "inside": Vector2(at.x, at.y), "reach": 600.0, "kind": "", "away": -1.0 }
 				else:
 					_leave()
-			KEY_SHIFT:
+			KEY_G:
+				walking = not walking
+				falling = 0.0
+			KEY_SHIFT when not walking:
 				speed = (speed + 1) % SPEEDS.size()
 
 
@@ -472,6 +513,44 @@ func _settled() -> void:
 			break
 	for i: int in 6:
 		await get_tree().process_frame
+
+
+# --walk: someone walks through Port Meridian without looking, turns where there is a wall, and must never fall out of the world
+func _stroll() -> void:
+	options["check"] = ""   # nothing else goes on
+	at = Vector3(2400, 2100, 400)
+	walking = true
+	var t0 := Time.get_ticks_msec()
+	while not surface.there(at.x, at.y, 2400.0):
+		surface.follow(at.x, at.y, 2500.0, 6000.0)
+		await get_tree().process_frame
+	print("the ground within 250 m is there after %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	var heading := 0.3
+	var length := 0.0
+	var turns := 0
+	var seen: Dictionary[String, int] = {}
+	var longest := 0
+	var all := 0
+	var low := 1e9
+	for i: int in 18000:
+		if i % 40 == 0:
+			await get_tree().process_frame
+		var was := Vector2(at.x, at.y)
+		var t := Time.get_ticks_usec()
+		_walk(1.0 / 60.0, Vector2.from_angle(heading))
+		t = Time.get_ticks_usec() - t
+		longest = maxi(longest, t)
+		all += t
+		var gone := was.distance_to(Vector2(at.x, at.y))
+		length += gone
+		seen[on] = seen.get(on, 0) + 1
+		low = minf(low, at.z - surface.stand(at.x, at.y, at.z - 16.0).z)
+		if gone < 0.3:
+			heading += 1.1
+			turns += 1
+	print("five minutes on foot: %.0f m, %d turns at walls, on %s" % [length * 0.1, turns, seen])
+	print("a step takes %.3f ms, the longest %.1f; never nearer to the ground than %.2f m with the eyes; %d pieces of world" % [all / 18000.0 / 1000.0, longest / 1000.0, low * 0.1, surface.pieces()])
+	get_tree().quit(0 if length > 1000.0 and low > 5.0 else 1)
 
 
 # --insides=folder: a picture of an inside of each kind, from Port Meridian and the country

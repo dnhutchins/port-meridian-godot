@@ -6,7 +6,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
-#include "town.h"
+#include "surface.h"
 using namespace godot;
 class PmWorld : public RefCounted {
 	GDCLASS(PmWorld, RefCounted)
@@ -133,6 +133,19 @@ public:
 		PackedVector3Array v; double st = size / n; pm::Box B{ x, y, size, size }; if (W->lakes_near(B, 100).empty() && W->rivers_near(B, 100).empty()) return v; for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { double a = x + i * st, b = y + j * st; auto q = W->water(a + st / 2, b + st / 2, st); if (!q.kind || q.kind == 3) continue; Vector3 p = place(a, b, q.z, ox, oy), r = place(a + st, b, q.z, ox, oy), s = place(a, b + st, q.z, ox, oy), t = place(a + st, b + st, q.z, ox, oy); for (Vector3 k : { p, r, s, r, t, s }) v.push_back(k); } return v;
 	}
 };
-static void begin(ModuleInitializationLevel l) { if (l == MODULE_INITIALIZATION_LEVEL_SCENE) GDREGISTER_CLASS(PmWorld); }
+// The world near a place, for whoever walks or drives in it. Heights are the game's units too; it loads by itself as `follow` is told where you are.
+class PmSurface : public RefCounted {
+	GDCLASS(PmSurface, RefCounted)
+	std::unique_ptr<pm::Surface> S;
+protected:
+	static void _bind_methods() { ClassDB::bind_method(D_METHOD("start", "name"), &PmSurface::start); ClassDB::bind_method(D_METHOD("follow", "x", "y", "reach", "keep"), &PmSurface::follow); ClassDB::bind_method(D_METHOD("there", "x", "y", "reach"), &PmSurface::there); ClassDB::bind_method(D_METHOD("stand", "x", "y", "z"), &PmSurface::stand); ClassDB::bind_method(D_METHOD("blocked", "x", "y", "z", "radius"), &PmSurface::blocked); ClassDB::bind_method(D_METHOD("pieces"), &PmSurface::pieces); }
+public:
+	void start(const String &name) { S = std::make_unique<pm::Surface>(name.utf8().get_data()); }
+	void follow(double x, double y, double reach, double keep) { S->follow(x, y, reach, keep); } bool there(double x, double y, double reach) { return S->there(x, y, reach); } int64_t pieces() { return (int64_t)S->count(); }
+	// { z: what you stand on, ceiling (none: a very great height), on: what it is, carried: how fast along x }
+	Dictionary stand(double x, double y, double z) { static const char *ON[] = { "land", "bridge", "raised", "tunnel", "overpass", "deck", "roof", "step", "station" }; auto P = S->stand(x, y, z); Dictionary d; d["z"] = P.z(); d["ceiling"] = P.ceil < 1e9 ? P.ceil : 1e9; d["on"] = ON[P.what]; d["carried"] = P.conv; return d; }
+	bool blocked(double x, double y, double z, double radius) { return S->solid(x, y, radius, radius, z) || S->rail(x, y, radius, z); }
+};
+static void begin(ModuleInitializationLevel l) { if (l == MODULE_INITIALIZATION_LEVEL_SCENE) { GDREGISTER_CLASS(PmWorld); GDREGISTER_CLASS(PmSurface); } }
 static void end(ModuleInitializationLevel) {}
 extern "C" GDExtensionBool GDE_EXPORT pm_start(GDExtensionInterfaceGetProcAddress a, GDExtensionClassLibraryPtr l, GDExtensionInitialization *i) { GDExtensionBinding::InitObject o(a, l, i); o.register_initializer(begin); o.register_terminator(end); o.set_minimum_library_initialization_level(MODULE_INITIALIZATION_LEVEL_SCENE); return o.init(); }
