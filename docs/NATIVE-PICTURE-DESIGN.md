@@ -1,6 +1,6 @@
 # The native game, step 3: the picture
 
-Written 2027-01-01, after step 2. Status: **a proposal, waiting for the owner's yes.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
+Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; part 1 is under way.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
 
 ## 1. In short
 
@@ -61,7 +61,7 @@ Buildings come second because they are the largest piece and decide the cost: if
 - **Cloud pictures prove the shapes, not the speed.** There is no graphics card here. Hence your two measurements.
 - **Shaders compiled in the middle of play** make a hitch. 0.1 makes one of each while it loads; the native game does the same, and the drive counts any that slipped through.
 
-## 7. What you decide
+## 7. Decided by the owner (2027-01-01: as recommended)
 
 1. **The same picture first** (recommended), and better only after it is the same? Otherwise nothing can be checked against anything.
 2. **The order** of the parts as above?

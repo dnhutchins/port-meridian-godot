@@ -1,0 +1,8 @@
+// A copy of 0.1 whose pictures have only the ground: what the later parts of step 3 bring is left out of its game.js, so that both can be held side by side.
+//   node bare.mjs <0.1>/data/game.js <a copy of it>/data/game.js      then   port-meridian.x86_64 -- --compare=folder --places=0,13 --hours=0,1,2 --ways=screen --size=960x540 --far --quality=best
+import { readFileSync, writeFileSync } from 'node:fs'; const [, , from, to] = process.argv; let t = readFileSync(from, 'utf8'); const put = (a, b, n = 1) => { const k = t.split(a).length - 1; if (k !== n) throw new Error(k + ' times: ' + a); t = t.replaceAll(a, () => b); };
+const cut = (name, b) => { const i = t.indexOf('function ' + name + '('); if (i < 0) throw new Error('no ' + name); const j = t.indexOf('{', t.indexOf(')', i)); t = t.slice(0, j + 1) + b + t.slice(j + 1); };
+cut('__tileFrame', 'return;'); cut('farBlockMesh', 'return null;'); cut('drawLots', 'return;'); cut('drawAirportGround', 'return;'); cut('__glows', 'return __glow.fill(0),__glow;');
+put('host.Mesh(id,', 'if(kind===1||kind===2)return id;host.Mesh(id,'.replace('host', 'host')); 
+t = t.replace(/host\.(Trees|Far|Statics)\(/g, '(()=>{})('); t = t.replace(/const __layers = \[[\s\S]*?\n    \];/, m => m + '\n    for(const Y of __layers)if(!["bridges","tunnels","water","surfaces"].includes(Y.name))Y.off=true;'); if (!t.includes('Y.off=true')) throw new Error('no layers');
+t = t.replace(/host\.Frame\(head, i, ([^)]*)\)/, (m, a) => { const p = a.split(',').map(s => s.trim()); p[3] = p[5] = p[7] = p[9] = p[11] = p[13] = p[15] = '0'; console.log(p.join(', ')); return `host.Frame(head, i, ${p.join(', ')})`; }); writeFileSync(to, t);

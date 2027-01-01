@@ -1,0 +1,168 @@
+# What is near (0.9 km) as the game draws it: squares of 140 m of land and of roads, and what is laid out round you as a whole. A thread of its own makes
+# the corners (PmPicture); here they become meshes. A square is exchanged for a finer or coarser one when that one is there, never before.
+extends Node3D
+
+const FORMAT := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
+const Look := preload("res://look.gd")
+
+var look: Look
+var seed_name := ""
+var view := 2.0
+var settled := false            # all that should be there is there
+var made := 0
+var reach := 880.0              # so far all this goes (m)
+var eye := PackedFloat64Array([NAN, NAN, 0, 0, 0])   # where you are (0.1 m), how dark it is and how far one sees
+var ground := 0.0                # how high the land is under the eye
+var things: Dictionary[String, Dictionary] = {}
+var done: Array[Dictionary] = []
+var lock := Mutex.new()
+var thread := Thread.new()
+var stop := false
+var lacks := 0.0
+var waits := true
+var lacking := 0.0               # how far off the nearest square is that isn't there yet (m): until then what is plain stands in for it
+
+
+func start(l: Look, name_: String, how_far: float) -> void:
+	look = l
+	seed_name = name_
+	view = how_far
+	reach = 440.0 * view
+	thread.start(_work)
+
+
+func _exit_tree() -> void:
+	stop = true
+	if thread.is_started():
+		thread.wait_to_finish()
+
+
+func _work() -> void:
+	var picture := PmPicture.new()
+	picture.start(seed_name, view)
+	while not stop:
+		lock.lock()
+		var e := eye.duplicate()
+		var full := done.size() > 24
+		lock.unlock()
+		if is_nan(e[0]) or full:
+			OS.delay_msec(4)
+			continue
+		var job := picture.step(e[0], e[1], e[2], e[3], e[4])
+		var under := picture.height(e[0], e[1])
+		lock.lock()
+		ground = under
+		lacks = picture.lacking() * 0.1
+		if job.is_empty() or job.kind == "wait":
+			waits = not job.is_empty() or e != eye
+		else:
+			done.push_back(job)
+			waits = true
+		lock.unlock()
+		if job.is_empty() or job.kind == "wait":
+			OS.delay_msec(4)
+
+
+# Every frame: where you are, what has come since, and which shaders what is close by needs. `spend`: how long it may take (ms)
+func follow(at: Vector3, dark: float, sight: float, origin: Vector2, spend: float) -> void:
+	lock.lock()
+	eye = PackedFloat64Array([at.x, at.y, at.z, dark, sight])
+	lock.unlock()
+	var t := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - t < spend * 1000.0:
+		lock.lock()
+		var job: Dictionary = {} if done.is_empty() else done.pop_front()
+		settled = done.is_empty() and job.is_empty() and not waits
+		if done.is_empty() and job.is_empty():
+			lacking = lacks
+		lock.unlock()
+		if job.is_empty():
+			break
+		_put(job, origin)
+	for thing: Dictionary in things.values():
+		if thing.square and thing.node:
+			var a := Vector2(maxf(maxf(thing.x - at.x, 0), at.x - thing.x - 1400.0), maxf(maxf(thing.y - at.y, 0), at.y - thing.y - 1400.0))
+			_close(thing, Vector3(a.x, a.y, maxf(0.0, at.z - thing.top)).length() < 400.0)
+
+
+func _put(job: Dictionary, origin: Vector2) -> void:
+	if job.kind == "gone":
+		for k: String in ["land", "roads"]:
+			_drop("%s%d,%d" % [k, job.key.x, job.key.y])
+		return
+	var square: bool = job.kind == "land" or job.kind == "roads"
+	var id := "%s%d,%d" % [job.kind, job.key.x, job.key.y] if square else String(job.kind)
+	_drop(id)
+	made += 1
+	var node: MeshInstance3D = null
+	var thing := { "x": job.x, "y": job.y, "square": square, "node": null, "clear": null, "lift": -1, "near": false, "top": 0.0 }
+	if job.has("flat"):
+		var limit := Vector4(reach * 10.0 + (200.0 if job.kind == "land" else 0.0) if square else 0.0, 0, 1, 0)
+		var mesh := ArrayMesh.new()
+		for k: String in ["flat", "lifted"]:
+			if not job[k].is_empty():
+				if k == "lifted":
+					thing.lift = mesh.get_surface_count()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job[k], [], {}, FORMAT)
+				mesh.surface_set_material(mesh.get_surface_count() - 1, look.grounds[0])
+		if mesh.get_surface_count():
+			node = _node(mesh, limit, not square)
+			thing.top = mesh.get_aabb().end.y * 10.0
+		thing.node = node
+		if not job.clear.is_empty():
+			var glass := ArrayMesh.new()
+			glass.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job.clear, [], {}, FORMAT)
+			glass.surface_set_material(0, look.grounds[1])
+			thing.clear = _node(glass, limit, false)
+	things[id] = thing
+	_place(thing, origin)
+	if not square:
+		_close(thing, true)
+
+
+func _node(mesh: Mesh, limit: Vector4, shadow: bool) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.set_instance_shader_parameter("inst", limit)
+	add_child(n)
+	return n
+
+
+# close by, how much nearer something is drawn than it is has to be worked out for every point of it
+func _close(thing: Dictionary, near: bool) -> void:
+	if near == thing.near:
+		return
+	thing.near = near
+	if thing.node and thing.lift >= 0:
+		thing.node.set_surface_override_material(thing.lift, look.grounds[2 if near else 0])
+	if thing.clear:
+		thing.clear.set_surface_override_material(0, look.grounds[3 if near else 1])
+
+
+func _drop(id: String) -> void:
+	if things.has(id):
+		for k: String in ["node", "clear"]:
+			if things[id][k]:
+				things[id][k].queue_free()
+		things.erase(id)
+
+
+# nothing is settled until the thread has looked again
+func fresh() -> void:
+	lock.lock()
+	waits = true
+	settled = false
+	lock.unlock()
+
+
+func _place(thing: Dictionary, origin: Vector2) -> void:
+	for k: String in ["node", "clear"]:
+		if thing[k]:
+			thing[k].position = Vector3((thing.x - origin.x) * 0.1, 0, (thing.y - origin.y) * 0.1)
+
+
+# the scene is drawn round another place now
+func moved(origin: Vector2) -> void:
+	for thing: Dictionary in things.values():
+		_place(thing, origin)

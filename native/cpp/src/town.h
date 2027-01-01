@@ -36,7 +36,7 @@ struct Lot { std::string k; Box R; bool mall = false, airport = false; std::stri
 struct Ramp { double x, y, h, ca, sa, len, wid, height, rad; std::string style, name; }; struct Mechanic { double d; std::string name; Box pad, bld; }; struct District { double x, y; std::string type, name; bool air = false; };
 struct Throat { int side; double x, y, w; };
 class Town {
-	friend class Surface;
+	friend class Surface; friend class Picture;
 public:
 	Town(Skeleton &W, Settlement *S); void make(); Town(Skeleton &W, int64_t num, const Box &box) : W(W), S(nullptr), num(num), rand{ W.seed_of(num, 1) }, B(box) { dt = civic = yard = air.R = { -1e9, -1e9, 0, 0 }; }
 	static std::unique_ptr<Town> country(Skeleton &W, int64_t cx, int64_t cy), road(Skeleton &W, Road *H);   // the same rules for what isn't a town: 400 m of country, and a road between towns

@@ -13,6 +13,11 @@ const REACH := 8               # so many squares to each side
 const FINE := 1.6              # nearer than so many squares it is fine: 10 m to a step, else 40
 const COUNTRY := 5.0          # so far its houses and trees are there
 const TOWN_REACH := 110000.0   # a town is made when it is nearer than this (11 km)
+const Look := preload("res://look.gd")
+const Near := preload("res://near.gd")
+const LENS := 1.08               # how long the lens is, for a picture one high; and where in it the horizon stands
+const HORIZON := 0.405
+const HOURS := { "noon": 780.0, "dusk": 1060.0, "night": 1380.0, "rain": 1380.0 }
 const SPEEDS: Array[float] = [60.0, 250.0, 1000.0]
 
 const WALLS := """
@@ -31,14 +36,19 @@ void fragment() {
 var seed_name := "harbor-falcon-42"
 var camera := Camera3D.new()
 var label := Label.new()
-var sun := DirectionalLight3D.new()
 var origin := Vector2.ZERO     # the middle everything is drawn round, in the game's units; it moves with you, so that nothing shakes far out
 var at := Vector3(1500, 11500, 3600)   # where you are: x and y in the game's units, z up
 var turn := Vector2(-0.1, -0.2)
 var tiles: Dictionary[Vector2i, Dictionary] = {}
-var ground_look := StandardMaterial3D.new()
-var line_look := StandardMaterial3D.new()
-var water_look := StandardMaterial3D.new()
+var ground_look: ShaderMaterial
+var street_look: ShaderMaterial
+var line_look: ShaderMaterial
+var plains: Array[ShaderMaterial] = []
+var plain_shader := Shader.new()
+var look := Look.new()
+var near := Near.new()             # all there is within 0.9 km, as the game draws it
+var hour := 780.0                   # minutes from midnight
+var weather := "clear"
 var house_look := ShaderMaterial.new()
 var leaf := SphereMesh.new()
 var far_leaf := SphereMesh.new()
@@ -78,17 +88,10 @@ func _ready() -> void:
 	if options.has("check"):
 		get_tree().quit(check())
 		return
-	ground_look.vertex_color_use_as_albedo = true
-	ground_look.vertex_color_is_srgb = true
-	ground_look.roughness = 1.0
-	line_look.vertex_color_use_as_albedo = true
-	line_look.vertex_color_is_srgb = true
-	line_look.roughness = 0.9
-	line_look.cull_mode = BaseMaterial3D.CULL_DISABLED
-	water_look.albedo_color = Color(0.10, 0.19, 0.22)
-	water_look.roughness = 0.3
-	water_look.metallic_specular = 0.6
-	water_look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	near.reach = 880.0
+	ground_look = _plain(1.0, true)
+	street_look = _plain(0.9, true)
+	line_look = _plain(0.9, false)
 	var walls := Shader.new()
 	walls.code = WALLS
 	house_look.shader = walls
@@ -111,10 +114,11 @@ func _ready() -> void:
 	block.material = paint
 	surface.start(seed_name)
 	no_card = _no_card()
-	_sky()
-	camera.fov = 62.0
-	camera.near = 0.5
-	camera.far = 16000.0
+	add_child(look)
+	add_child(near)
+	near.start(look, seed_name, look.view)
+	_time(options.get("hour", ""))
+	camera.far = 9000.0
 	add_child(camera)
 	add_child(room)
 	label.position = Vector2(16, 12)
@@ -126,6 +130,8 @@ func _ready() -> void:
 		threads.push_back(t)
 	if options.has("shot"):
 		_shots(options["shot"])
+	elif options.has("compare"):
+		_compare(options["compare"])
 	elif options.has("insides"):
 		_insides(options["insides"])
 	elif options.has("far"):
@@ -138,33 +144,27 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _sky() -> void:
-	var sky := Sky.new()
-	var look := ProceduralSkyMaterial.new()
-	look.sky_top_color = Color(0.24, 0.40, 0.62)
-	look.sky_horizon_color = Color(0.68, 0.74, 0.78)
-	look.ground_horizon_color = look.sky_horizon_color
-	look.ground_bottom_color = Color(0.3, 0.3, 0.28)
-	sky.sky_material = look
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = look.sky_horizon_color
-	env.fog_depth_begin = 3000.0
-	env.fog_depth_end = 12500.0
-	var w := WorldEnvironment.new()
-	w.environment = env
-	add_child(w)
-	sun.rotation_degrees = Vector3(-38, -130, 0)
-	sun.light_energy = 1.25
-	sun.light_color = Color(1.0, 0.95, 0.87)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 2500.0
-	add_child(sun)
+# What is further away than near.gd reaches is still plain (step 3, part 6, brings 0.1's): in colours only, and it leaves out what is near.
+const PLAIN := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 eye; uniform float from; uniform float rough; uniform vec4 tint : source_color;
+varying vec4 c; varying vec3 w;
+void vertex() { c = COLOR; w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() { if (distance(w.xz, eye.xz) < from) discard; ALBEDO = pow(c.rgb, vec3(2.2)) * tint.rgb; ROUGHNESS = rough; }
+"""
+
+
+func _plain(rough: float, leaves_out: bool, tint := Color.WHITE) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	if plain_shader.code.is_empty():
+		plain_shader.code = PLAIN
+	m.shader = plain_shader
+	m.set_shader_parameter("rough", rough)
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("from", near.reach - 12.0 if leaves_out else 0.0)
+	plains.push_back(m)
+	return m
 
 
 # ---- the threads that make the world: each takes the nearest thing that is wanted, makes it, puts it down for the picture's thread
@@ -211,7 +211,6 @@ func _work() -> void:
 		job.lines = world.lines(x, y, TILE, not job.fine, middle.x, middle.y)
 		if job.level > 0:
 			job.country = world.country(x, y, TILE, job.fine, middle.x, middle.y)
-		job.water = world.water(x, y, TILE, 80 if job.fine else 40, middle.x, middle.y)
 		job.middle = middle
 		job.ms = (Time.get_ticks_usec() - t) / 1000.0
 		lock.lock()
@@ -233,7 +232,12 @@ func _id(job: Dictionary) -> String:
 
 
 # ---- what should stand round you, and what may go
+var bare := false                  # only what is near: for comparing
+
+
 func _stream() -> void:
+	if bare:
+		return
 	var here := Vector2(at.x, at.y) / TILE
 	var middle := Vector2i(here.floor())
 	var list: Array[Dictionary] = []
@@ -291,8 +295,7 @@ func _take() -> bool:
 	var node := Node3D.new()
 	var g: Array = job.ground
 	_surface(node, { Mesh.ARRAY_VERTEX: g[0], Mesh.ARRAY_NORMAL: g[1], Mesh.ARRAY_COLOR: g[2], Mesh.ARRAY_INDEX: g[3] }, ground_look)
-	_flat(node, job.lines[0], line_look, job.lines[1])
-	_flat(node, job.water, water_look)
+	_flat(node, job.lines[0], street_look, job.lines[1])
 	if job.has("country"):
 		_built(node, job.country, job.fine)
 	node.position = _place(job.middle)
@@ -324,6 +327,7 @@ func _leave() -> void:
 
 
 func _outside(there: bool) -> void:
+	near.visible = there
 	for t: Dictionary in tiles.values() + towns.values():
 		t.node.visible = there
 
@@ -343,7 +347,7 @@ func _town_in(job: Dictionary) -> void:
 func _built(node: Node3D, t: Dictionary, near: bool) -> void:
 	if not t.houses[0].is_empty():
 		_surface(node, { Mesh.ARRAY_VERTEX: t.houses[0], Mesh.ARRAY_NORMAL: t.houses[1], Mesh.ARRAY_COLOR: t.houses[2], Mesh.ARRAY_TEX_UV: t.houses[3] }, house_look)
-	_flat(node, t.streets[0], line_look, t.streets[1])
+	_flat(node, t.streets[0], street_look, t.streets[1])
 	_flat(node, t.lots[0], line_look, t.lots[1])
 	_many(node, leaf if near else far_leaf, t.trees, false, 5000.0 if near else 9000.0)
 	_many(node, block, t.things, true, 1100.0)
@@ -399,13 +403,24 @@ func _process(delta: float) -> void:
 		return
 	_move(delta)
 	if Vector2(at.x, at.y).distance_to(origin) > 20000.0:
-		origin = Vector2(at.x, at.y).round()
+		origin = (Vector2(at.x, at.y) / 10000.0).round() * 10000.0   # (the noise on the ground is laid out in whole kilometres)
 		for t: Dictionary in tiles.values() + towns.values():
 			t.node.position = _place(t.middle)
+		near.moved(origin)
 	camera.position = _place(Vector2(at.x, at.y)) + Vector3(0, at.z * 0.1, 0)
 	camera.rotation = Vector3(turn.y, -turn.x, 0)
-	camera.projection = Camera3D.PROJECTION_PERSPECTIVE if room_kind.is_empty() else Camera3D.PROJECTION_ORTHOGONAL
+	if room_kind.is_empty():
+		camera.keep_aspect = Camera3D.KEEP_HEIGHT
+		camera.set_frustum(0.25 / LENS, Vector2(0, (HORIZON - 0.5) * 0.25 / LENS), 0.25, 9000.0)   # the horizon stands above the middle, as in 0.1
+	look.light(look.hour(hour, Look.WEATHER[weather], at.z - near.ground))
+	look.eye(camera.position, origin)
+	near.follow(at, look.state.night, look.state.to, origin, maxf(1.5, delta * 150.0))
+	for m: ShaderMaterial in plains:
+		m.set_shader_parameter("eye", camera.position)
+	for m: ShaderMaterial in [ground_look, street_look]:
+		m.set_shader_parameter("from", clampf(near.lacking, 0.0, near.reach - 12.0))
 	if not room_kind.is_empty():
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		var middle := room.position + Vector3(room_size.x / 2, 1.0, room_size.y / 2)
 		camera.size = maxf((room_size.x + room_size.y) * 0.56 + 2.5, 6.0)
 		camera.position = middle + Vector3(40, 40, 40)
@@ -472,6 +487,15 @@ func _move(delta: float) -> void:
 	at += way * SPEEDS[speed] * 10.0 * delta
 
 
+var time := "noon"
+
+
+func _time(name_: String) -> void:
+	time = name_ if HOURS.has(name_) else "noon"
+	hour = HOURS[time]
+	weather = "rain" if time == "rain" else "clear"
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		turn += Vector2(event.relative.x, -event.relative.y) * 0.0022
@@ -488,6 +512,9 @@ func _input(event: InputEvent) -> void:
 			KEY_G:
 				walking = not walking
 				falling = 0.0
+			KEY_T:   # the next hour: noon, dusk, night; with rain in the air
+				var names := HOURS.keys()
+				_time(names[(names.find(time) + 1) % names.size()])
 			KEY_SHIFT when not walking:
 				speed = (speed + 1) % SPEEDS.size()
 
@@ -516,7 +543,7 @@ func _settled() -> void:
 	while true:
 		await get_tree().process_frame
 		lock.lock()
-		var over := wanted.is_empty() and done.is_empty() and making.is_empty() and not tiles.is_empty()
+		var over: bool = wanted.is_empty() and done.is_empty() and making.is_empty() and not tiles.is_empty() and near.settled
 		lock.unlock()
 		if over:
 			break
@@ -628,6 +655,61 @@ func _shots(folder: String) -> void:
 		get_viewport().get_texture().get_image().save_png(folder.path_join(v[0] + ".png"))
 		print("%s: %d squares, the longest took %.0f ms, %.0f in all" % [v[0], tiles.size(), longest_ms, made_ms])
 	get_tree().quit()
+
+
+# The places of 0.1's own comparison (data/places.json), to be held against its pictures: --compare=folder --against=folder [--places=0,1 --hours=noon,dusk]
+# [--bare: only what is near] [--most=2: more points in 100 than that are an error]. A point counts as different when a colour is off by more than 24 of 255.
+func _compare(folder: String) -> void:
+	DirAccess.make_dir_recursive_absolute(folder)
+	var all: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/places.json"))
+	look.still = true
+	var bad := false
+	bare = options.has("bare")
+	label.visible = false
+	for i: String in options.get("places", "0,5,6").split(","):
+		var p: Array = all[int(i)]
+		for h: String in options.get("hours", "noon,dusk,night").split(","):
+			_time(h)
+			at = Vector3(p[1], p[2], surface.height(p[1], p[2]) + p[3])
+			turn = Vector2(p[4] + PI / 2, p[5])
+			await get_tree().process_frame
+			near.fresh()
+			_picture(false)
+			while not (near.settled if bare else false):
+				if bare:
+					await get_tree().process_frame
+				else:
+					await _settled()
+					break
+			_picture(true)
+			for k: int in 8:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var m := get_viewport().get_texture().get_image()
+			var name_ := "%s-%s" % [p[0], h]
+			m.save_png(folder.path_join(name_ + ".png"))
+			var other: String = options.get("against", "").path_join(name_ + ".jpg")
+			if FileAccess.file_exists(other):
+				var off := _unlike(m, Image.load_from_file(other))
+				print("%s: %.2f points in 100 are different, %.1f of 255 in the middle" % [name_, off.x, off.y])
+				bad = bad or off.x > float(options.get("most", "100"))
+	get_tree().quit(1 if bad else 0)
+
+
+func _unlike(a: Image, b: Image) -> Vector2:
+	a.convert(Image.FORMAT_RGB8)
+	b.convert(Image.FORMAT_RGB8)
+	if a.get_size() != b.get_size():
+		return Vector2(100, 255)
+	var p := a.get_data()
+	var q := b.get_data()
+	var off := 0
+	var sum := 0
+	for i: int in range(0, p.size(), 3):
+		var d := maxi(absi(p[i] - q[i]), maxi(absi(p[i + 1] - q[i + 1]), absi(p[i + 2] - q[i + 2])))
+		sum += d
+		off += 1 if d > 24 else 0
+	return Vector2(off * 300.0 / p.size(), sum * 3.0 / p.size())
 
 
 func _picture(on: bool) -> void:
