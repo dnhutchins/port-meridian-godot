@@ -85,6 +85,20 @@ Buildings come second because they are the largest piece and decide the cost: if
 - **Against 0.1 without lots, trees and street furniture** (points in 100 that are visibly different): at noon eleven of twelve places 0.1 to 0.7, the airport 1.3 (mostly the roads beyond 0.9 km, part 6); at night the crossing and the airport 0.2. For this the copy of 0.1 has its doubled shading taken out (see part 1, "on purpose").
 - **Near and far:** each square of 140 m has its buildings as from afar (to 0.9 km) and, within 300 m, their detail. New ones come in within a second. Beyond 0.9 km step 2's plain buildings stand in until part 6.
 - **Always there in time:** at 900 km/h over the city the nearest square missing was 869 m off (`check/ride.gd`, in the cloud). It was 243 m until the towns ahead were begun 400 m earlier.
-- **Memory** without a card: 1,250 MB after 200 km in eight hops, level. What the card's own memory adds is for the owner's machine to say.
+- **Memory** without a card: 1,250 MB after 200 km in eight hops, level. With the owner's card it is 2,242 MB (below).
 - `--measure` has three rides of 30 s now: the city's streets at 90 km/h at noon and at night, then 900 km/h over the land.
 - **Not there yet:** turning wind turbines (they stand, plain), the airport's and the roofs' points of light (part 4), rooms as you walk in (step 4).
+
+**Measured on the owner's machine** (RTX 3080 Ti, 1920 by 1080, 2027-01-01; the frame is the screen's own, 60 a second):
+
+| | Part 1, land and light | Part 2, with buildings | Limit |
+| --- | --- | --- | --- |
+| Card, streets at noon, middle / 99 in 100 | - | 6.0 / 6.9 ms | 9.4 / 12.2 |
+| Card, streets at night | - | 5.9 / 6.7 ms | 9.4 / 12.2 |
+| Card, 900 km/h over the land | 5.5 / 6.5 ms | 5.5 / 6.5 ms | 9.4 / 12.2 |
+| Frame, the worst of the rides, 99 in 100 / longest | 17.7 / 19.1 ms | 17.5 / 19.9 ms | 18.2 / 24.4 |
+| All within 13 km there after | 4.7 s | 2.5 s | 5 s |
+| Nearest square missing at 900 km/h | 874 m | 876 m | - |
+| Memory | 2,281 MB | 2,242 MB | 3,167 (aim 2,500) |
+
+Lots, trees, lamps and cars have 3.4 ms of the card (middle) and about 260 MB to the aim left between them. The time until all is there was measured once each and varies.
