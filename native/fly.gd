@@ -1,0 +1,363 @@
+# The proof (docs/NATIVE-DESIGN.md, step 1): the land of a city's world in standard Godot, flown over with a free camera.
+# The world itself is the C++ library's (PmWorld), on a thread of its own; everything else is here.
+#   -- --seed=name     another city            -- --check          its numbers against the game's, then out (no picture needed)
+#   -- --shot=folder   pictures, then out      -- --measure        a flight of 30 s over the land, then the numbers
+extends Node3D
+
+const TILE := 16000.0          # a square of ground, in the game's units (1.6 km)
+const REACH := 8               # so many squares to each side
+const FINE := 1.6              # nearer than so many squares it is fine: 10 m to a step, else 40
+const SPEEDS: Array[float] = [60.0, 250.0, 1000.0]
+
+var seed_name := "harbor-falcon-42"
+var camera := Camera3D.new()
+var label := Label.new()
+var sun := DirectionalLight3D.new()
+var origin := Vector2.ZERO     # the middle everything is drawn round, in the game's units; it moves with you, so that nothing shakes far out
+var at := Vector3(-2500, 1800, 5000)   # where you are: x and y in the game's units, z up
+var turn := Vector2(0.25, -0.16)
+var tiles: Dictionary[Vector2i, Dictionary] = {}
+var ground_look := StandardMaterial3D.new()
+var line_look := StandardMaterial3D.new()
+var water_look := StandardMaterial3D.new()
+var options: Dictionary[String, String] = {}
+var speed := 1
+var made := 0
+var made_ms := 0.0
+var longest_ms := 0.0
+var town_names: Array = []
+
+var thread := Thread.new()
+var lock := Mutex.new()
+var wake := Semaphore.new()
+var wanted: Array[Dictionary] = []
+var done: Array[Dictionary] = []
+var busy := false
+var current := Vector2i.MAX      # the square that is being made
+var stop := false
+
+
+func _ready() -> void:
+	for a: String in OS.get_cmdline_user_args():
+		var p := a.trim_prefix("--").split("=", true, 1)
+		options[p[0]] = p[1] if p.size() > 1 else ""
+	seed_name = options.get("seed", seed_name)
+	if options.has("check"):
+		get_tree().quit(check())
+		return
+	ground_look.vertex_color_use_as_albedo = true
+	ground_look.vertex_color_is_srgb = true
+	ground_look.roughness = 1.0
+	line_look.vertex_color_use_as_albedo = true
+	line_look.vertex_color_is_srgb = true
+	line_look.roughness = 0.9
+	line_look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	water_look.albedo_color = Color(0.10, 0.19, 0.22)
+	water_look.roughness = 0.08
+	water_look.metallic_specular = 0.6
+	water_look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_sky()
+	camera.fov = 62.0
+	camera.near = 0.5
+	camera.far = 16000.0
+	add_child(camera)
+	label.position = Vector2(16, 12)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	add_child(label)
+	thread.start(_work)
+	if options.has("shot"):
+		_shots(options["shot"])
+	elif options.has("measure"):
+		_measure()
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _sky() -> void:
+	var sky := Sky.new()
+	var look := ProceduralSkyMaterial.new()
+	look.sky_top_color = Color(0.24, 0.40, 0.62)
+	look.sky_horizon_color = Color(0.68, 0.74, 0.78)
+	look.ground_horizon_color = look.sky_horizon_color
+	look.ground_bottom_color = Color(0.3, 0.3, 0.28)
+	sky.sky_material = look
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = look.sky_horizon_color
+	env.fog_depth_begin = 3000.0
+	env.fog_depth_end = 12500.0
+	var w := WorldEnvironment.new()
+	w.environment = env
+	add_child(w)
+	sun.rotation_degrees = Vector3(-38, -130, 0)
+	sun.light_energy = 1.25
+	sun.light_color = Color(1.0, 0.95, 0.87)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 2500.0
+	add_child(sun)
+
+
+# ---- the world's own thread: takes the nearest square that is wanted, makes it, puts it down for the picture's thread
+func _work() -> void:
+	var world := PmWorld.new()
+	world.start(seed_name)
+	var names := world.towns(PackedFloat64Array([-90000, -90000, 180000, 180000]))
+	lock.lock()
+	town_names = names
+	lock.unlock()
+	while true:
+		wake.wait()
+		if stop:
+			return
+		lock.lock()
+		var job: Dictionary = {} if wanted.is_empty() else wanted.pop_front()
+		busy = not job.is_empty()
+		current = job.get("key", Vector2i.MAX)
+		lock.unlock()
+		if job.is_empty():
+			continue
+		var t := Time.get_ticks_usec()
+		var x: float = job.key.x * TILE
+		var y: float = job.key.y * TILE
+		var middle := Vector2(x + TILE / 2, y + TILE / 2)
+		var cells := 160 if job.fine else 40
+		job.ground = world.ground(x, y, TILE, cells, middle.x, middle.y)
+		job.lines = world.lines(x, y, TILE, middle.x, middle.y)
+		job.water = world.water(x, y, TILE, 80 if job.fine else 40, middle.x, middle.y)
+		job.middle = middle
+		job.ms = (Time.get_ticks_usec() - t) / 1000.0
+		lock.lock()
+		done.push_back(job)
+		busy = false
+		current = Vector2i.MAX
+		lock.unlock()
+
+
+func _exit_tree() -> void:
+	if thread.is_started():
+		stop = true
+		wake.post()
+		thread.wait_to_finish()
+
+
+# ---- what should stand round you, and what may go
+func _stream() -> void:
+	var here := Vector2(at.x, at.y) / TILE
+	var middle := Vector2i(here.floor())
+	var list: Array[Dictionary] = []
+	for dx: int in range(-REACH, REACH + 1):
+		for dy: int in range(-REACH, REACH + 1):
+			var key := middle + Vector2i(dx, dy)
+			var away := (Vector2(key) + Vector2(0.5, 0.5)).distance_to(here)
+			if away > REACH:
+				continue
+			var fine := away < FINE
+			var tile: Dictionary = tiles.get(key, {})
+			if tile.is_empty() or (fine and not tile.fine):
+				list.push_back({ "key": key, "fine": fine, "away": away })
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.away < b.away)
+	lock.lock()
+	var made_keys: Array[Vector2i] = [current]
+	for job: Dictionary in done:
+		made_keys.push_back(job.key)
+	wanted = list.filter(func(a: Dictionary) -> bool: return a.key not in made_keys)
+	if not wanted.is_empty() and not busy:
+		wake.post()
+	lock.unlock()
+	for key: Vector2i in tiles.keys():
+		if (Vector2(key) + Vector2(0.5, 0.5)).distance_to(here) > REACH + 1.5:
+			tiles[key].node.queue_free()
+			tiles.erase(key)
+
+
+func _take() -> void:
+	lock.lock()
+	var job: Dictionary = {} if done.is_empty() else done.pop_front()
+	lock.unlock()
+	if job.is_empty():
+		return
+	var old: Dictionary = tiles.get(job.key, {})
+	if not old.is_empty():
+		old.node.queue_free()
+	var node := Node3D.new()
+	var g: Array = job.ground
+	_surface(node, { Mesh.ARRAY_VERTEX: g[0], Mesh.ARRAY_NORMAL: g[1], Mesh.ARRAY_COLOR: g[2], Mesh.ARRAY_INDEX: g[3] }, ground_look)
+	_flat(node, job.lines[0], line_look, job.lines[1])
+	_flat(node, job.water, water_look)
+	node.position = _place(job.middle)
+	add_child(node)
+	tiles[job.key] = { "node": node, "fine": job.fine, "middle": job.middle }
+	made += 1
+	made_ms += job.ms
+	longest_ms = maxf(longest_ms, job.ms)
+
+
+func _flat(node: Node3D, places: PackedVector3Array, look: Material, colours := PackedColorArray()) -> void:
+	if places.is_empty():
+		return
+	var up := PackedVector3Array()
+	up.resize(places.size())
+	up.fill(Vector3.UP)
+	var parts := { Mesh.ARRAY_VERTEX: places, Mesh.ARRAY_NORMAL: up }
+	if not colours.is_empty():
+		parts[Mesh.ARRAY_COLOR] = colours
+	_surface(node, parts, look)
+
+
+func _surface(node: Node3D, parts: Dictionary, look: Material) -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	for k: int in parts:
+		arrays[k] = parts[k]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = look
+	node.add_child(m)
+
+
+func _place(p: Vector2) -> Vector3:
+	return Vector3((p.x - origin.x) * 0.1, 0, (p.y - origin.y) * 0.1)
+
+
+func _process(delta: float) -> void:
+	if options.has("check"):
+		return
+	_move(delta)
+	if Vector2(at.x, at.y).distance_to(origin) > 20000.0:
+		origin = Vector2(at.x, at.y).round()
+		for t: Dictionary in tiles.values():
+			t.node.position = _place(t.middle)
+	camera.position = _place(Vector2(at.x, at.y)) + Vector3(0, at.z * 0.1, 0)
+	camera.rotation = Vector3(turn.y, -turn.x, 0)
+	_stream()
+	_take()
+	label.text = "%s   %s   %d m up   %d frames a second   %d squares, %d to come" % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size()]
+
+
+func _town() -> String:
+	var best := ""
+	var near := 1e18
+	for t: Dictionary in town_names:
+		var d := Vector2(t.x, t.y).distance_to(Vector2(at.x, at.y))
+		if d < near:
+			near = d
+			best = t.name
+	return best
+
+
+func _move(delta: float) -> void:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	var ahead := Vector3(sin(turn.x) * cos(turn.y), -cos(turn.x) * cos(turn.y), sin(turn.y))
+	var side := Vector3(cos(turn.x), sin(turn.x), 0)
+	var way := ahead * (float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
+	way += side * (float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)))
+	way.z += float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_X))
+	at += way * SPEEDS[speed] * 10.0 * delta
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		turn += Vector2(event.relative.x, -event.relative.y) * 0.0022
+		turn.y = clampf(turn.y, -1.5, 1.5)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.physical_keycode:
+			KEY_ESCAPE:
+				get_tree().quit()
+			KEY_SHIFT:
+				speed = (speed + 1) % SPEEDS.size()
+
+
+# ---- checks, pictures, numbers
+func check() -> int:
+	# land.bin: for each city its name in 32 bytes, then 1500 times x, y and the height the browser game's own generator gives (as raw numbers: read
+	# from text, Godot's are off in the last digit)
+	var data := FileAccess.get_file_as_bytes("res://check/land.bin")
+	var block := 32 + 1500 * 24
+	var wrong := 0
+	var count := 0
+	for k: int in data.size() / block:
+		var world := PmWorld.new()
+		world.start(data.slice(k * block, k * block + 32).get_string_from_ascii())
+		var want := data.slice(k * block + 32, (k + 1) * block).to_float64_array()
+		for i: int in range(0, want.size(), 3):
+			count += 1
+			if world.height(want[i], want[i + 1]) != want[i + 2]:
+				wrong += 1
+	print("the land: %d heights, %d unlike the game's" % [count, wrong])
+	return 1 if wrong > 0 or count == 0 else 0
+
+
+func _settled() -> void:
+	while true:
+		await get_tree().process_frame
+		lock.lock()
+		var over := wanted.is_empty() and done.is_empty() and not busy and not tiles.is_empty()
+		lock.unlock()
+		if over:
+			break
+	for i: int in 6:
+		await get_tree().process_frame
+
+
+func _shots(folder: String) -> void:
+	if RenderingServer.get_video_adapter_name().contains("llvmpipe"):
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	DirAccess.make_dir_recursive_absolute(folder)
+	var views: Array[Array] = [["town", Vector3(-2500, 9000, 5200), Vector2(0.1, -0.42)], ["country", Vector3(24000, 16000, 2600), Vector2(0.9, -0.13)], ["far", Vector3(0, 30000, 12000), Vector2(0.5, -0.3)]]
+	if options.has("view"):
+		var v := options["view"].split_floats(",")
+		views = [["view", Vector3(v[0], v[1], v[2]), Vector2(v[3], v[4])]]
+	for v: Array in views:
+		at = v[1]
+		turn = v[2]
+		await get_tree().process_frame
+		_picture(false)   # nothing is drawn while the land is being made: without a graphics card that takes longer than making it
+		await _settled()
+		_picture(true)
+		for i: int in 4:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(folder.path_join(v[0] + ".png"))
+		print("%s: %d squares, the longest took %.0f ms, %.0f in all" % [v[0], tiles.size(), longest_ms, made_ms])
+	get_tree().quit()
+
+
+func _picture(on: bool) -> void:
+	RenderingServer.render_loop_enabled = on
+	RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS if on else RenderingServer.VIEWPORT_UPDATE_DISABLED)
+
+
+func _measure() -> void:
+	var t0 := Time.get_ticks_msec()
+	await _settled()
+	print("the land round you, %.1f km to each side, is there after %.1f s: %d squares, the longest %.0f ms" % [REACH * TILE / 10000.0, (Time.get_ticks_msec() - t0) / 1000.0, tiles.size(), longest_ms])
+	var frames := PackedFloat64Array()
+	var last := Time.get_ticks_usec()
+	var from := last
+	turn = Vector2(0.8, -0.1)
+	at.z = 4000
+	while last - from < 30_000_000:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		frames.push_back((now - last) / 1000.0)
+		at += Vector3(sin(turn.x), -cos(turn.x), 0) * 2500.0 * (now - last) / 1e6
+		last = now
+	frames.sort()
+	print("30 s at 900 km/h: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f; %d squares made, %d still to come; %d MB in all" % [frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], made, wanted.size(), _memory()])
+	get_tree().quit()
+
+
+func _memory() -> int:
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)
+	while f and not f.eof_reached():
+		var l := f.get_line()
+		if l.begins_with("VmRSS"):
+			return int(l.split("VmRSS:")[1]) / 1024
+	return 0

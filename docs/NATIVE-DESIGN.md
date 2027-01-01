@@ -86,6 +86,20 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 - *More and more slides into C++.* Each part there needs its measurement; the document keeps the list.
 - *It is large.* This is the biggest piece of work since the move itself, and for most of it there is nothing new to play. Step 1 is there so that stopping is cheap.
 
+### As built: step 1, its first half (the land), 2027-01-01
+
+![The land in standard Godot: two views over the metro's empty ground and one of the country](pictures/native-step-1-land.jpg)
+
+`native/` is the new game's project, for standard Godot 4.8. The C++ (`cpp/src/skeleton.cpp`) is the generator up to where a town's own streets begin: hills, moisture, towns with their footprints and airports' room, lakes and rivers, highways, interstates with their ramps, country lanes, railways, and the ground graded to all of them. `fly.gd` is the rest: the squares round you, the sky, the camera.
+
+- **The same to the last bit.** Five worlds, some 287,000 numbers each way (towns, roads, water, railways, 140,000 heights): none differs. `native/check/land.sh` compares them on every push.
+- **JavaScript's sine** comes from V8's own file (`cpp/third_party/ieee754.cc`, free to use). In 200,000 values each of sine, cosine, atan2, exp, pow and hypot none differs; the machine's own library misses 3% of the sines.
+- **Time** (cloud, one thread): 40,000 heights over 15 km take 73 to 82 ms, in JavaScript 520 to 552. 160,000 in town take 35 to 41 ms, in JavaScript 286 to 292.
+- **In Godot,** without a picture: the land 12.8 km to each side is there 2.0 s after the start; on a flight at 900 km/h the longest frame was 10 ms; 236 MB in all. That says little about the finished game yet, as nothing stands on the land.
+- **Godot reads numbers from text a hair wrong:** whatever has to be exact is kept as raw numbers.
+
+**Still to come in step 1:** one town's streets and buildings. They are the larger part of the generator (world.js from its "ROADS" on, and parcels.js). Only then is "go on only if it is as fast" answered. What is kept in memory isn't limited yet either.
+
 ## 7. What the owner decides
 
 1. **May the heavy parts be C++?** *Recommended: yes (way A).* Without it, the endless world has to go.

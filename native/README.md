@@ -1,0 +1,9 @@
+# The native game (in the making)
+
+Port Meridian in standard Godot 4.8: GDScript, and a C++ library (`cpp/`) for the parts that are measured to be too slow in it. No .NET, no JavaScript. The plan is [`docs/NATIVE-DESIGN.md`](../docs/NATIVE-DESIGN.md); so far there is the land, to fly over.
+
+```bash
+./build.sh && godot --path .
+```
+
+W A S D, mouse, Space and X fly; Shift changes the speed; Escape ends it. `-- --seed=name` shows another city's land, `-- --check` and `-- --measure` test it, `check/land.sh` compares it with the browser game's generator.

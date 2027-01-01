@@ -113,3 +113,17 @@ jobs:
           path: build/port-meridian-*-linux.tar.gz
           compression-level: 0
           retention-days: 30
+  # the native game (docs/NATIVE-DESIGN.md): the C++ library, its numbers against the browser game's, and standard Godot with no .NET
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install scons && native/build.sh
+      - run: native/check/land.sh harbor-falcon-42 alder-point-7 cobalt-harbor-19 juniper-mile-3 oak-7
+      - name: In standard Godot
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/g.zip" https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip; unzip -q "$RUNNER_TEMP/g.zip" -d "$RUNNER_TEMP"; G="$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"; cd native
+          timeout 120 "$G" --headless --path . --import; timeout 120 "$G" --headless --path . -- --check; timeout 180 "$G" --headless --path . -- --measure
