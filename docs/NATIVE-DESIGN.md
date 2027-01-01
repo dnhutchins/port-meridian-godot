@@ -170,6 +170,8 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 - **In the viewer** G puts you on your feet, and G again takes you up; Shift runs.
 - Not here: fences, trees, lamp posts and cars don't stop you yet, and walking is only for looking round; how the game walks, runs, jumps and drives is step 4.
 
+**The first try on the owner's machine (2027-01-01) didn't reach the graphics card:** the system offered only the processor's own renderer (llvmpipe), so its numbers (590 ms a frame, 760 s until all was there) say nothing about the card. Every earlier report from that machine was on the RTX 3080 Ti. `--measure` now stops at once in that case and writes down why; the numbers from a real card are still wanted. The slow frames did show that only one finished piece came in per frame; now a fifth of each frame goes to that.
+
 **Left in step 2:** the joins between a town's roads and those outside it (traffic asks for them); a limit on what the land itself keeps in memory.
 
 ## 7. What the owner decides

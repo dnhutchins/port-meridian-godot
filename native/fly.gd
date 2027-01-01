@@ -1,6 +1,7 @@
 # The proof (docs/NATIVE-DESIGN.md, step 1): the land of a city's world in standard Godot, flown over with a free camera.
 # The world itself is the C++ library's (PmWorld), on a thread of its own; everything else is here.
 #   -- --seed=name     another city            -- --check          its numbers against the game's, then out (no picture needed)
+#                                                       (only on a graphics card; --anyway without one)
 #   -- --walk          five minutes of walking about by itself, then how it went (no picture needed)
 #   -- --insides=folder  a picture of an inside of each kind, then out
 #   -- --shot=folder   pictures, then out      -- --measure        a flight of 30 s over the land, then the numbers
@@ -62,6 +63,7 @@ var room_size := Vector2.ZERO
 var room_kind := ""
 var surface := PmSurface.new()       # what is under your feet, when you walk
 var walking := false
+var no_card := false
 var falling := 0.0
 var on := ""
 var asked := {}                     # the door that was asked for
@@ -107,6 +109,7 @@ func _ready() -> void:
 	paint.roughness = 0.8
 	block.material = paint
 	surface.start(seed_name)
+	no_card = _no_card()
 	_sky()
 	camera.fov = 62.0
 	camera.near = 0.5
@@ -266,19 +269,19 @@ func _stream() -> void:
 			tiles.erase(key)
 
 
-func _take() -> void:
+func _take() -> bool:
 	lock.lock()
 	var job: Dictionary = {} if done.is_empty() else done.pop_front()
 	lock.unlock()
 	if job.is_empty():
-		return
+		return false
 	if job.has("inside"):
 		asked = {}
 		_enter(job.made)
-		return
+		return true
 	if job.has("town"):
 		_town_in(job)
-		return
+		return true
 	var old: Dictionary = tiles.get(job.key, {})
 	if not old.is_empty():
 		old.node.queue_free()
@@ -296,6 +299,7 @@ func _take() -> void:
 	made += 1
 	made_ms += job.ms
 	longest_ms = maxf(longest_ms, job.ms)
+	return true
 
 
 # ---- an inside: seen from above its front corner, as in the game
@@ -404,11 +408,13 @@ func _process(delta: float) -> void:
 		camera.position = middle + Vector3(40, 40, 40)
 		camera.look_at(middle)
 	_stream()
-	_take()
+	var t := Time.get_ticks_usec()   # what is finished comes in for a fifth of the frame, so that slow frames don't hold it up
+	while _take() and Time.get_ticks_usec() - t < maxf(2000.0, delta * 200000.0):
+		pass
 	if not room_kind.is_empty():
 		label.text = "%s, %.0f by %.0f m.   E: out" % [room_kind, room_size.x, room_size.y]
 		return
-	label.text = "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   G: on foot, and up again.   E: into the nearest building, and out.   Escape: out.%s" % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size(), "\non foot: " + on if walking else ""]
+	label.text = ("NO GRAPHICS CARD: the processor draws this, so it is very slow.  ./fly.sh --measure  says why.\n" if no_card else "") + "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   G: on foot, and up again.   E: into the nearest building, and out.   Escape: out.%s" % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size(), "\non foot: " + on if walking else ""]
 
 
 func _town() -> String:
@@ -605,7 +611,38 @@ func _picture(on: bool) -> void:
 	RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ALWAYS if on else RenderingServer.VIEWPORT_UPDATE_DISABLED)
 
 
+# ---- the picture drawn by the processor, because no graphics card was offered: that is worth knowing, and why
+func _no_card() -> bool:
+	return RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU
+
+
+func _why_no_card() -> String:
+	var said := PackedStringArray(["NO GRAPHICS CARD: the system offered only %s, which draws with the processor. Nothing was measured." % RenderingServer.get_video_adapter_name()])
+	var out := []
+	var code := OS.execute("nvidia-smi", ["--query-gpu=name,driver_version", "--format=csv,noheader"], out, true)
+	said.push_back("nvidia-smi: " + ("not found" if code == -1 or code == 127 else "%s (%d)" % ["".join(out).strip_edges(), code]))
+	var module := FileAccess.open("/proc/driver/nvidia/version", FileAccess.READ)
+	said.push_back("the driver in the kernel: " + (module.get_line() if module else "not loaded"))
+	for folder: String in ["/usr/share/vulkan/icd.d", "/etc/vulkan/icd.d"]:
+		said.push_back("%s: %s" % [folder, ", ".join(DirAccess.get_files_at(folder)) if DirAccess.dir_exists_absolute(folder) else "-"])
+	for v: String in ["VK_ICD_FILENAMES", "VK_DRIVER_FILES", "VK_LOADER_DRIVERS_SELECT", "VK_LOADER_DRIVERS_DISABLE"]:
+		if OS.has_environment(v):
+			said.push_back("%s is set" % v)
+	return "\n".join(said)
+
+
+func _write(text: String) -> void:
+	print(text)
+	var file := FileAccess.open("user://native-proof.txt", FileAccess.WRITE)
+	file.store_string(text + "\n")
+	print("written to " + ProjectSettings.globalize_path("user://native-proof.txt"))
+
+
 func _measure() -> void:
+	if _no_card() and not options.has("anyway"):
+		_write(_why_no_card())
+		get_tree().quit(1)
+		return
 	var view := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(view, true)
 	var said := PackedStringArray(["the native proof, %s: %s, %s, %d x %d" % [seed_name, RenderingServer.get_video_adapter_name(), OS.get_processor_name(), get_window().size.x, get_window().size.y]])
@@ -631,11 +668,7 @@ func _measure() -> void:
 	card.sort()
 	said.push_back("30 s at 900 km/h: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f; the card %.1f in the middle, 99 in 100 %.1f" % [frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], card[card.size() / 2], card[int(card.size() * 0.99)]])
 	said.push_back("made on the way: %d squares, %d towns; %d still to come; %d MB in all" % [made - before, towns_made - towns_before, wanted.size(), _memory()])
-	var text := "\n".join(said)
-	print(text)
-	var file := FileAccess.open("user://native-proof.txt", FileAccess.WRITE)
-	file.store_string(text + "\n")
-	print("written to " + ProjectSettings.globalize_path("user://native-proof.txt"))
+	_write("\n".join(said))
 	get_tree().quit()
 
 
