@@ -8,10 +8,10 @@ So far there is **Free Roam**, on Linux: the world, traffic, people, insides, ve
 
 ## Run it
 
-Take **port-meridian-linux** from the newest green run on the [Actions page](https://github.com/dnhutchins/port-meridian-godot/actions), unpack it and start it. Nothing else has to be installed; it wants a graphics card with Vulkan and a Linux of 2022 or later. [`HOW-TO-PLAY.txt`](release/HOW-TO-PLAY.txt) lies in the folder, `add-to-menu.sh` puts the game into the desktop's menu.
+**[Download version 0.1 for Linux](https://github.com/dnhutchins/port-meridian-godot/releases/tag/v0.1)**, unpack it and start it. (The newest state is **port-meridian-linux** in the newest green run on the [Actions page](https://github.com/dnhutchins/port-meridian-godot/actions), for who is signed in to GitHub.) Nothing else has to be installed; it wants a graphics card with Vulkan and a Linux of 2022 or later. [`HOW-TO-PLAY.txt`](release/HOW-TO-PLAY.txt) lies in the folder, `add-to-menu.sh` puts the game into the desktop's menu.
 
 ```bash
-unzip port-meridian-linux.zip && tar -xzf port-meridian-*-linux.tar.gz && ./port-meridian-*/port-meridian.x86_64
+tar -xzf port-meridian-*-linux.tar.gz && ./port-meridian-*/port-meridian.x86_64
 ```
 
 From a checkout, with Node 22, the .NET SDK 10 and Godot 4.8 (.NET):

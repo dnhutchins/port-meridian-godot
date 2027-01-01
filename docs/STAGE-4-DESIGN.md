@@ -132,7 +132,7 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - **Tried** in the cloud: unpacked into a folder with a space in its name, with an empty home; menu entry in and out.
 - **Heights kept** (`patches.mjs`, "no more heights kept than a million"): an endurance run that stood in one place for an hour grew by some 400 MB. It was no leak but the store of road and pavement heights, which may hold 150 squares of 40,000; the browser game has it too. Now a million in all, then the oldest squares go: three million heights asked for take 68 MB instead of 194, with the same values and as fast. `check-world` finds the same world.
 - **Two hours at a stretch** (`--soak=114 --far`, in the cloud, without a picture, against a silent sound system): 25 turns of driving, walking, flying and trains in three cities. 3,110 MB at most, and 1 gap in the sound, in minute 98 on a flight with nothing else running; what made it isn't known. Three turns came to nothing: twice no motorway near, once a train wasn't boarded, for a reason the test didn't say then. Rides do work in that city: the train there was boarded in a trace, and its line takes 7 minutes.
-- **Accepted by the owner** on 2027-01-01, after the drive and the journey with the package (numbers below). Nobody who has never seen it has started it yet, and it isn't published as a release.
+- **Accepted by the owner** on 2027-01-01, after the drive and the journey with the package (numbers below). Nobody who has never seen it has started it yet, and it is published: [v0.1](https://github.com/dnhutchins/port-meridian-godot/releases/tag/v0.1), the package of `54a24d9` as GitHub checked it (`publish.yml`).
 
 ### In between: memory (2026-12-31)
 
