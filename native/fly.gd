@@ -761,6 +761,7 @@ func _measure() -> void:
 	var from := last
 	var before := made
 	var towns_before := towns_made
+	var lacked := near.reach
 	turn = Vector2(0.8, -0.1)
 	at.z = 4000
 	while last - from < 30_000_000:
@@ -769,10 +770,12 @@ func _measure() -> void:
 		frames.push_back((now - last) / 1000.0)
 		card.push_back(RenderingServer.viewport_get_measured_render_time_gpu(view))
 		at += Vector3(sin(turn.x), -cos(turn.x), 0) * 2500.0 * (now - last) / 1e6
+		lacked = minf(lacked, near.lacking)
 		last = now
 	frames.sort()
 	card.sort()
 	said.push_back("30 s at 900 km/h: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f; the card %.1f in the middle, 99 in 100 %.1f" % [frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], card[card.size() / 2], card[int(card.size() * 0.99)]])
+	said.push_back("the land and the roads near you were always there as far as %.0f m" % lacked)
 	said.push_back("made on the way: %d squares, %d towns; %d still to come; %d MB in all" % [made - before, towns_made - towns_before, wanted.size(), _memory()])
 	_write("\n".join(said))
 	get_tree().quit()

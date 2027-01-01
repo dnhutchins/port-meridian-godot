@@ -1,6 +1,6 @@
 # The native game, step 3: the picture
 
-Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; part 1 is under way.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
+Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; part 1 is built (its section "As built", at the end), part 2 is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
 
 ## 1. In short
 
@@ -66,3 +66,14 @@ Buildings come second because they are the largest piece and decide the cost: if
 1. **The same picture first** (recommended), and better only after it is the same? Otherwise nothing can be checked against anything.
 2. **The order** of the parts as above?
 3. **Car showrooms and motels.** In 0.1 their doors lead into small shops, so nobody sees the cars, and hardly anybody the rooms. Recommended: put right in step 4, when you can go in. The cities stay the same; only those insides change.
+
+### As built: part 1 (light and land), 2027-01-01
+
+- **0.1's pictures:** 58, taken by 0.1 itself (`--far --quality=best`, 960 by 540) and kept in `native/compare/`. `compare/ground/` has some with only the ground, taken with a copy of 0.1 from which `check/bare.mjs` takes out what later parts bring: so each part can be compared point by point before the rest is there.
+- **The land, roads, bridges, overpasses, tunnels, tracks, parks, fields, crossings, and what grows** are `cpp/src/picture.cpp`, one function for each of the game's drawers. It writes polygons down and packs them exactly as `mesh.js` does, so 0.1's shaders draw them as they are (`native/shaders/`, copied). `check/picture.sh` compares them with what today's code makes, corner by corner and to the last bit: round six places of three worlds, 0 of 300,000 shapes wrong. It is about the speed of a blink: 180 meshes in 0.1 to 0.3 s.
+- **Round you:** `near.gd` and `PmPicture`, on a thread of their own, with their own loaded pieces of world: squares of 140 m, as detailed as their distance asks for (six steps, as in the game). Until a square is there the plain view stands in for it. At 900 km/h the nearest square missing was 400 to 800 m off here (`check/ride.gd`).
+- **Light:** `look.gd` has the sun, the sky, the haze and the exposure of any hour, height and weather, in GDScript. The materials are files: `data/textures.bin` (the game's 44 materials, made once by `check/bake.mjs`) and the ground's fine ones.
+- **Against 0.1, only the ground:** the crossing at noon, dusk and night 0.00 to 0.16 points in 100 different, the church 0.3, the lake 1.1, the motorway stack 1.9; what is over 0.3 is nearly all the roads beyond 0.9 km, which come with part 6.
+- **Three things are not as in 0.1, on purpose.** The columns under raised roads have all their sides (0.1 leaves out those that faced away when they were made). The walls of tunnel ramps are in the sun when it shines on them (0.1 sometimes lights them from behind, by where you came from). Dirt tracks, crossings and manholes are there from further off, so that they don't come up before you.
+- Bushes come with the trees, litter and stains on the road with part 3, the airport's ground with part 2, water's mirror of the shore with part 5.
+- Memory: 370 MB for this part alone after 440 km, level.

@@ -5,6 +5,8 @@ extends Node3D
 const FORMAT := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
 const Look := preload("res://look.gd")
 
+const GRASS := 620.0            # so far what grows is seen (0.1 m)
+
 var look: Look
 var seed_name := ""
 var view := 2.0
@@ -86,18 +88,23 @@ func follow(at: Vector3, dark: float, sight: float, origin: Vector2, spend: floa
 
 
 func _put(job: Dictionary, origin: Vector2) -> void:
+	if job.kind == "bare":
+		_drop("grass%d,%d" % [job.key.x, job.key.y])
+		return
 	if job.kind == "gone":
 		for k: String in ["land", "roads"]:
 			_drop("%s%d,%d" % [k, job.key.x, job.key.y])
 		return
 	var square: bool = job.kind == "land" or job.kind == "roads"
-	var id := "%s%d,%d" % [job.kind, job.key.x, job.key.y] if square else String(job.kind)
+	var id := "%s%d,%d" % [job.kind, job.key.x, job.key.y] if square or job.kind == "grass" else String(job.kind)
 	_drop(id)
 	made += 1
 	var node: MeshInstance3D = null
 	var thing := { "x": job.x, "y": job.y, "square": square, "node": null, "clear": null, "lift": -1, "near": false, "top": 0.0 }
 	if job.has("flat"):
 		var limit := Vector4(reach * 10.0 + (200.0 if job.kind == "land" else 0.0) if square else 0.0, 0, 1, 0)
+		if job.kind == "grass":
+			limit = Vector4(GRASS, -1, 1, 0)   # (it comes in softly)
 		var mesh := ArrayMesh.new()
 		for k: String in ["flat", "lifted"]:
 			if not job[k].is_empty():
