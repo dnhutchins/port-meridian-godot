@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **proposed; waits for the owner's answers (section 7).** Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is under way.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 

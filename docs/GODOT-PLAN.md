@@ -130,7 +130,7 @@ Sizes are in releases of the size this project usually makes, and are a judgemen
 
 **Stage 6: The Blackout (4 to 6).** Conversations and scenes, turn-based fights, 20 consoles, the terminal, the Underlay, ANNEX, all six chapters.
 
-**Before Windows and stage 5: native Godot** (asked for by the owner, 2027-01-01): no .NET, no JavaScript. Proposed in `NATIVE-DESIGN.md`; if agreed, it takes the place of stage 7.
+**Before Windows and stage 5: native Godot** (asked for by the owner, 2027-01-01): no .NET, no JavaScript. `NATIVE-DESIGN.md`, agreed 2027-01-01: GDScript, with C++ for the heavy parts. It takes the place of stage 7.
 
 **Stage 7: the rules in C# (5 to 8), optional.** One module at a time, each checked against the JavaScript before it replaces it: shapes, weather and props; physics; the generator; insides and parcels; the sim; the kits; the cartridges. Worth doing if carrying V8 proves to be trouble: memory (the starting metro alone takes roughly 260 MB in JavaScript today), pauses, debugging across two languages, or phones. Otherwise leave it.
 
