@@ -1,6 +1,6 @@
 # Stage 4: Free Roam, released
 
-Written 2026-12-31, against v25.18 of the browser game. Status: **agreed by the owner on 2026-12-31 with the recommendations; under way.** The licence (question 5) is MIT, decided on 2026-12-31. The release at its end waits for stages 2 and 3 to be accepted on the owner's machine.
+Written 2026-12-31, against v25.18 of the browser game. Status: **agreed by the owner on 2026-12-31 with the recommendations; steps 1 to 6 are built, and the owner accepted version 0.1 for Linux on 2027-01-01. Step 7, Windows, is next.** The licence (question 5) is MIT, decided on 2026-12-31. The release at its end waits for stages 2 and 3 to be accepted on the owner's machine.
 
 ## 1. In short
 
@@ -131,7 +131,7 @@ Size: 3 to 4 releases, as in the plan. A judgement, not a measurement.
 - **For strangers:** the testers' keys (F2, F4, F6 to F10) only work while F3's lines show: a touch of F9 took the wheel out of your hands. The first start says which quality was chosen for the card. Without a Vulkan driver the game says so and ends; before, Godot would have fallen back to a way of drawing that this game can't use.
 - **Tried** in the cloud: unpacked into a folder with a space in its name, with an empty home; menu entry in and out.
 - **Heights kept** (`patches.mjs`, "no more heights kept than a million"): an endurance run that stood in one place for an hour grew by some 400 MB. It was no leak but the store of road and pavement heights, which may hold 150 squares of 40,000; the browser game has it too. Now a million in all, then the oldest squares go: three million heights asked for take 68 MB instead of 194, with the same values and as fast. `check-world` finds the same world.
-- **Not done here:** nobody who has never seen it has started it yet, and it hasn't been published as a release. Both are the owner's.
+- **Accepted by the owner** on 2027-01-01, after the drive and the journey with the package (numbers below). Nobody who has never seen it has started it yet, and it isn't published as a release.
 
 ### In between: memory (2026-12-31)
 
