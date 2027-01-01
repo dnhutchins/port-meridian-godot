@@ -36,6 +36,7 @@ var line_look := StandardMaterial3D.new()
 var water_look := StandardMaterial3D.new()
 var house_look := ShaderMaterial.new()
 var leaf := SphereMesh.new()
+var block := BoxMesh.new()
 var towns: Dictionary[Vector2i, Dictionary] = {}
 var options: Dictionary[String, String] = {}
 var speed := 1
@@ -45,13 +46,12 @@ var made_ms := 0.0
 var longest_ms := 0.0
 var town_names: Array = []
 
-var thread := Thread.new()
+var threads: Array[Thread] = []     # each has a world of its own; they share nothing but the lists below
 var lock := Mutex.new()
 var wake := Semaphore.new()
 var wanted: Array[Dictionary] = []
 var done: Array[Dictionary] = []
-var busy := false
-var current := Vector2i.MAX      # the square that is being made
+var making: Dictionary[String, bool] = {}   # what the threads are at
 var stop := false
 
 
@@ -85,6 +85,10 @@ func _ready() -> void:
 	green.albedo_color = Color(0.17, 0.27, 0.10)
 	green.roughness = 1.0
 	leaf.material = green
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.roughness = 0.8
+	block.material = paint
 	_sky()
 	camera.fov = 62.0
 	camera.near = 0.5
@@ -93,7 +97,10 @@ func _ready() -> void:
 	label.position = Vector2(16, 12)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	add_child(label)
-	thread.start(_work)
+	for i: int in clampi(OS.get_processor_count() - 2, 1, 6):
+		var t := Thread.new()
+		t.start(_work)
+		threads.push_back(t)
 	if options.has("shot"):
 		_shots(options["shot"])
 	elif options.has("measure"):
@@ -131,13 +138,14 @@ func _sky() -> void:
 	add_child(sun)
 
 
-# ---- the world's own thread: takes the nearest square that is wanted, makes it, puts it down for the picture's thread
+# ---- the threads that make the world: each takes the nearest thing that is wanted, makes it, puts it down for the picture's thread
 func _work() -> void:
 	var world := PmWorld.new()
 	world.start(seed_name)
 	var names := world.towns(PackedFloat64Array([-90000, -90000, 180000, 180000]))
 	lock.lock()
-	town_names = names
+	if town_names.is_empty():
+		town_names = names
 	lock.unlock()
 	while true:
 		wake.wait()
@@ -145,8 +153,8 @@ func _work() -> void:
 			return
 		lock.lock()
 		var job: Dictionary = {} if wanted.is_empty() else wanted.pop_front()
-		busy = not job.is_empty()
-		current = job.get("key", Vector2i.MAX)
+		if not job.is_empty():
+			making[_id(job)] = true
 		lock.unlock()
 		if job.is_empty():
 			continue
@@ -156,8 +164,7 @@ func _work() -> void:
 			job.ms = (Time.get_ticks_usec() - t) / 1000.0
 			lock.lock()
 			done.push_back(job)
-			busy = false
-			current = Vector2i.MAX
+			making.erase(_id(job))
 			lock.unlock()
 			continue
 		var x: float = job.key.x * TILE
@@ -171,16 +178,20 @@ func _work() -> void:
 		job.ms = (Time.get_ticks_usec() - t) / 1000.0
 		lock.lock()
 		done.push_back(job)
-		busy = false
-		current = Vector2i.MAX
+		making.erase(_id(job))
 		lock.unlock()
 
 
 func _exit_tree() -> void:
-	if thread.is_started():
-		stop = true
+	stop = true
+	for t: Thread in threads:
 		wake.post()
-		thread.wait_to_finish()
+	for t: Thread in threads:
+		t.wait_to_finish()
+
+
+func _id(job: Dictionary) -> String:
+	return "%s%d,%d" % ["t" if job.has("town") else "s", job.key.x, job.key.y]
 
 
 # ---- what should stand round you, and what may go
@@ -208,11 +219,11 @@ func _stream() -> void:
 			list.push_back({ "key": key, "town": true, "middle": Vector2(t.x, t.y).round(), "away": maxf(0.0, away / TILE - 1.0) })
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.away < b.away)
 	lock.lock()
-	var made_keys: Array[Vector2i] = [current]
+	var at_it: Dictionary[String, bool] = making.duplicate()
 	for job: Dictionary in done:
-		made_keys.push_back(job.key)   # (a town and a square may share one: then the other waits a moment)
-	wanted = list.filter(func(a: Dictionary) -> bool: return a.key not in made_keys)
-	if not wanted.is_empty() and not busy:
+		at_it[_id(job)] = true
+	wanted = list.filter(func(a: Dictionary) -> bool: return not at_it.has(_id(a)))
+	for i: int in mini(wanted.size(), threads.size() - making.size()):
 		wake.post()
 	lock.unlock()
 	for key: Vector2i in tiles.keys():
@@ -254,20 +265,27 @@ func _town_in(job: Dictionary) -> void:
 	_surface(node, { Mesh.ARRAY_VERTEX: t.houses[0], Mesh.ARRAY_NORMAL: t.houses[1], Mesh.ARRAY_COLOR: t.houses[2], Mesh.ARRAY_TEX_UV: t.houses[3] }, house_look)
 	_flat(node, t.streets[0], line_look, t.streets[1])
 	_flat(node, t.lots[0], line_look, t.lots[1])
-	var crowns := MultiMesh.new()
-	crowns.transform_format = MultiMesh.TRANSFORM_3D
-	crowns.mesh = leaf
-	var n: int = t.trees.size() / 4
-	crowns.instance_count = n
-	for i: int in n:
-		var r: float = t.trees[i * 4 + 3] * 1.9
-		crowns.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * r), Vector3(t.trees[i * 4], t.trees[i * 4 + 1] + r * 1.35, t.trees[i * 4 + 2])))
-	var m := MultiMeshInstance3D.new()
-	m.multimesh = crowns
-	node.add_child(m)
+	_many(node, leaf, t.trees, false, 5000.0)
+	_many(node, block, t.things, true, 1100.0)
 	add_child(node)
 	towns[job.key] = { "node": node, "middle": job.middle }
 	towns_made += 1
+
+
+# ---- many of one shape, as the library lays them out; further away than `seen` metres from the town's middle and its half they aren't drawn
+func _many(node: Node3D, shape: Mesh, rows: PackedFloat32Array, coloured: bool, seen: float) -> void:
+	if rows.is_empty():
+		return
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = coloured
+	many.mesh = shape
+	many.instance_count = rows.size() / (16 if coloured else 12)
+	many.buffer = rows
+	var m := MultiMeshInstance3D.new()
+	m.multimesh = many
+	m.visibility_range_end = seen + 1500.0
+	node.add_child(m)
 
 
 func _flat(node: Node3D, places: PackedVector3Array, look: Material, colours := PackedColorArray()) -> void:
@@ -372,7 +390,7 @@ func _settled() -> void:
 	while true:
 		await get_tree().process_frame
 		lock.lock()
-		var over := wanted.is_empty() and done.is_empty() and not busy and not tiles.is_empty()
+		var over := wanted.is_empty() and done.is_empty() and making.is_empty() and not tiles.is_empty()
 		lock.unlock()
 		if over:
 			break
@@ -384,7 +402,7 @@ func _shots(folder: String) -> void:
 	if RenderingServer.get_video_adapter_name().contains("llvmpipe"):
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	DirAccess.make_dir_recursive_absolute(folder)
-	var views: Array[Array] = [["metro", Vector3(1500, 13500, 4200), Vector2(-0.1, -0.3)], ["ring", Vector3(-3800, 9500, 900), Vector2(0.55, -0.1)], ["houses", Vector3(-58500, 35500, 650), Vector2(0.5, -0.22)]]
+	var views: Array[Array] = [["metro", Vector3(1500, 13500, 4200), Vector2(-0.1, -0.3)], ["street", Vector3(-900, 1900, 330), Vector2(0.35, -0.12)], ["suburb", Vector3(-6800, 7300, 420), Vector2(-0.7, -0.3)]]
 	if options.has("view"):
 		var v := options["view"].split_floats(",")
 		views = [["view", Vector3(v[0], v[1], v[2]), Vector2(v[3], v[4])]]

@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first part is built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first two parts, the towns, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 
@@ -124,7 +124,18 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 - **In Godot,** without a picture: Port Meridian and everything within 13 km, 41 towns in all, 12.6 s after the start, on one thread; on the flight the longest frame was 15.3 ms; 414 MB in all. The towns could be shared out over several threads: each needs only the land.
 - **A quirk kept:** looking for a place for the stack, the game reads one number past the end of a list, and a comparison with "no number" passes. Done properly, the stack would stand elsewhere (`stack_roads`).
 
-**Left in step 2:** road pieces with their kerbs, pavements and markings; dirt tracks and driveways; street furniture, crossings, signals; traffic's road graph and the race routes; the countryside's farms, woods and fences; motorway and railway units; insides; a limit on what is kept in memory; several threads.
+### As built: step 2, part 2 (streets and what stands along them), 2027-01-01
+
+![A junction in Port Meridian's suburbs, and a street between its towers](pictures/native-step-2-streets.jpg)
+
+- **The roads in pieces** (`cpp/src/streets.cpp`): pavements as wide as they fit, markings and where one may pass, the corners where two roads meet, the ends of those that meet nothing, and the raised road's barriers.
+- **What joins lots to streets** (`cpp/src/ways.cpp`): driveways with their dropped kerbs, dirt tracks, the map traffic drives by, races, signals, crossings, and every lamp post, bench, bin and heap of junk.
+- **With that a town is whole.** The same 41 towns, now compared with everything in them: 9.4 million numbers, none different, and for each the fingerprint the game works out itself. Port Meridian's is `15318171`, as the game has said at every start.
+- **Time:** all of Port Meridian takes 2.0 s, in JavaScript 7.7.
+- **In Godot** the towns are shared out over several threads, each with a world of its own (two on a machine with four processors, six at most). Without a picture, 41 towns and the land within 13 km are there after 11.4 s here, on one thread 18.9; the longest frame in flight was 19 ms; 504 MB in all.
+- The viewer's colours and the simple shapes of the things are still for now: step 3 draws them as the game does.
+
+**Left in step 2:** the countryside's farms, woods and fences; the motorways' and railways' own pieces; insides; what the ground is at a place (kerbs, ramps, decks, tunnels), which walking and driving will ask; a limit on what is kept in memory.
 
 ## 7. What the owner decides
 
