@@ -1,6 +1,7 @@
 # The proof (docs/NATIVE-DESIGN.md, step 1): the land of a city's world in standard Godot, flown over with a free camera.
 # The world itself is the C++ library's (PmWorld), on a thread of its own; everything else is here.
 #   -- --seed=name     another city            -- --check          its numbers against the game's, then out (no picture needed)
+#   -- --insides=folder  a picture of an inside of each kind, then out
 #   -- --shot=folder   pictures, then out      -- --measure        a flight of 30 s over the land, then the numbers
 extends Node3D
 
@@ -55,6 +56,10 @@ var wanted: Array[Dictionary] = []
 var done: Array[Dictionary] = []
 var making: Dictionary[String, bool] = {}   # what the threads are at
 var stop := false
+var room := Node3D.new()            # the inside you look into, if any: in a little space of its own, while the world is out of sight
+var room_size := Vector2.ZERO
+var room_kind := ""
+var asked := {}                     # the door that was asked for
 
 
 func _ready() -> void:
@@ -101,6 +106,7 @@ func _ready() -> void:
 	camera.near = 0.5
 	camera.far = 16000.0
 	add_child(camera)
+	add_child(room)
 	label.position = Vector2(16, 12)
 	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	add_child(label)
@@ -110,6 +116,8 @@ func _ready() -> void:
 		threads.push_back(t)
 	if options.has("shot"):
 		_shots(options["shot"])
+	elif options.has("insides"):
+		_insides(options["insides"])
 	elif options.has("measure"):
 		_measure()
 	else:
@@ -166,6 +174,13 @@ func _work() -> void:
 		if job.is_empty():
 			continue
 		var t := Time.get_ticks_usec()
+		if job.has("inside"):
+			job.made = world.inside(job.inside.x, job.inside.y, job.reach, job.kind)
+			lock.lock()
+			done.push_back(job)
+			making.erase(_id(job))
+			lock.unlock()
+			continue
 		if job.has("town"):
 			job.made = world.town(job.key.x, job.key.y, job.middle.x, job.middle.y)
 			job.ms = (Time.get_ticks_usec() - t) / 1000.0
@@ -200,7 +215,7 @@ func _exit_tree() -> void:
 
 
 func _id(job: Dictionary) -> String:
-	return "%s%d,%d" % ["t" if job.has("town") else "s", job.key.x, job.key.y]
+	return "inside" if job.has("inside") else "%s%d,%d" % ["t" if job.has("town") else "s", job.key.x, job.key.y]
 
 
 # ---- what should stand round you, and what may go
@@ -227,6 +242,8 @@ func _stream() -> void:
 		elif not towns.has(key) and away < TOWN_REACH:
 			list.push_back({ "key": key, "town": true, "middle": Vector2(t.x, t.y).round(), "away": maxf(0.0, away / TILE - 1.0) })
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.away < b.away)
+	if not asked.is_empty():
+		list.push_front(asked)
 	lock.lock()
 	var at_it: Dictionary[String, bool] = making.duplicate()
 	for job: Dictionary in done:
@@ -247,6 +264,10 @@ func _take() -> void:
 	lock.unlock()
 	if job.is_empty():
 		return
+	if job.has("inside"):
+		asked = {}
+		_enter(job.made)
+		return
 	if job.has("town"):
 		_town_in(job)
 		return
@@ -261,11 +282,35 @@ func _take() -> void:
 	if job.has("country"):
 		_built(node, job.country, job.fine)
 	node.position = _place(job.middle)
+	node.visible = room_kind.is_empty()
 	add_child(node)
 	tiles[job.key] = { "node": node, "level": job.level, "middle": job.middle }
 	made += 1
 	made_ms += job.ms
 	longest_ms = maxf(longest_ms, job.ms)
+
+
+# ---- an inside: seen from above its front corner, as in the game
+func _enter(made_of: Dictionary) -> void:
+	if made_of.is_empty():
+		return
+	room_kind = made_of.kind
+	room_size = made_of.size
+	_surface(room, { Mesh.ARRAY_VERTEX: made_of.body[0], Mesh.ARRAY_NORMAL: made_of.body[1], Mesh.ARRAY_COLOR: made_of.body[2] }, line_look)
+	room.position = Vector3(0, 3000, 0)
+	_outside(false)
+
+
+func _leave() -> void:
+	for c: Node in room.get_children():
+		c.queue_free()
+	room_kind = ""
+	_outside(true)
+
+
+func _outside(there: bool) -> void:
+	for t: Dictionary in tiles.values() + towns.values():
+		t.node.visible = there
 
 
 # ---- a town: its houses, streets, lots and trees, each in one piece
@@ -274,6 +319,7 @@ func _town_in(job: Dictionary) -> void:
 	var node := Node3D.new()
 	node.position = _place(job.middle)
 	_built(node, t, true)
+	node.visible = room_kind.is_empty()
 	add_child(node)
 	towns[job.key] = { "node": node, "middle": job.middle }
 	towns_made += 1
@@ -343,9 +389,18 @@ func _process(delta: float) -> void:
 			t.node.position = _place(t.middle)
 	camera.position = _place(Vector2(at.x, at.y)) + Vector3(0, at.z * 0.1, 0)
 	camera.rotation = Vector3(turn.y, -turn.x, 0)
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE if room_kind.is_empty() else Camera3D.PROJECTION_ORTHOGONAL
+	if not room_kind.is_empty():
+		var middle := room.position + Vector3(room_size.x / 2, 1.0, room_size.y / 2)
+		camera.size = maxf((room_size.x + room_size.y) * 0.56 + 2.5, 6.0)
+		camera.position = middle + Vector3(40, 40, 40)
+		camera.look_at(middle)
 	_stream()
 	_take()
-	label.text = "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   Escape: out." % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size()]
+	if not room_kind.is_empty():
+		label.text = "%s, %.0f by %.0f m.   E: out" % [room_kind, room_size.x, room_size.y]
+		return
+	label.text = "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   E: into the nearest building, and out.   Escape: out." % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size()]
 
 
 func _town() -> String:
@@ -360,7 +415,7 @@ func _town() -> String:
 
 
 func _move(delta: float) -> void:
-	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or not room_kind.is_empty():
 		return
 	var ahead := Vector3(sin(turn.x) * cos(turn.y), -cos(turn.x) * cos(turn.y), sin(turn.y))
 	var side := Vector3(cos(turn.x), sin(turn.x), 0)
@@ -378,6 +433,11 @@ func _input(event: InputEvent) -> void:
 		match event.physical_keycode:
 			KEY_ESCAPE:
 				get_tree().quit()
+			KEY_E:
+				if room_kind.is_empty():
+					asked = { "key": Vector2i.ZERO, "inside": Vector2(at.x, at.y), "reach": 600.0, "kind": "", "away": -1.0 }
+				else:
+					_leave()
 			KEY_SHIFT:
 				speed = (speed + 1) % SPEEDS.size()
 
@@ -412,6 +472,31 @@ func _settled() -> void:
 			break
 	for i: int in 6:
 		await get_tree().process_frame
+
+
+# --insides=folder: a picture of an inside of each kind, from Port Meridian and the country
+func _insides(folder: String) -> void:
+	DirAccess.make_dir_recursive_absolute(folder)
+	_picture(false)
+	for kind: String in ["house", "apartment", "office", "boutique", "store", "mart", "diner", "bank", "motel", "showroom", "church", "civic", "warehouse", "factory", "garage", "shed", "cabin", "greenhouse", "barn"]:
+		var where := Vector2(38000, 30000) if kind in ["greenhouse", "barn"] else Vector2(0, 2000)
+		for k: int in 40:
+			asked = { "key": Vector2i.ZERO, "inside": where, "reach": 20000.0, "kind": kind, "away": -1.0 }
+			while not asked.is_empty():
+				await get_tree().process_frame
+			if not room_kind.is_empty() or not kind in ["greenhouse", "barn"]:
+				break
+			where += Vector2(4000, 0)
+		if room_kind.is_empty():
+			print("no inside of this kind found: ", kind)
+			continue
+		_picture(true)
+		for i: int in 3:
+			await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png(folder.path_join(kind + ".png"))
+		_picture(false)
+		_leave()
+	get_tree().quit()
 
 
 func _shots(folder: String) -> void:

@@ -1,6 +1,6 @@
 # Native Godot: no .NET, no JavaScript
 
-Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first three parts, the towns and the country between them, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
+Written 2027-01-01, after version 0.1 for Linux. Status: **way A agreed by the owner on 2027-01-01 (GDScript, and C++ for the heavy parts); step 1, the proof, is built (the owner's numbers from a real card are still wanted); step 2, the whole generator, was started at the owner's word the same day: its first four parts, the towns, the country between them and the insides of buildings, are built.** That a name builds the same city as today is taken as recommended; the owner's other milestones are still to be named. Asked for by the owner: before Windows, the game should run in native Godot without .NET, and the JavaScript should become GDScript. It replaces "stage 7: the rules in C#" of `GODOT-PLAN.md` and comes before Windows and the story.
 
 ## 1. In short
 
@@ -147,7 +147,19 @@ Then Windows, and after that Cops & Robbers and the story, straight in GDScript.
 - **For now:** the turbines stand still, bridges have no columns, and where the banks of a ramp and its interstate meet, the edge of the road has a small kink. The ground close by is held down under the roads, because its 10 m triangles came through them.
 - Not here yet: how the roads of a town join those outside it, which traffic will ask for.
 
-**Left in step 2:** insides; what the ground is at a place (kerbs, ramps, decks, tunnels), which walking and driving will ask; the joins between a town's roads and those outside it; a limit on what is kept in memory.
+### As built: step 2, part 4 (insides), 2027-01-01
+
+![A house, a flat, an office; a diner, a store, a bank; a church, a warehouse, a barn](pictures/native-step-2-insides.jpg)
+
+- **The ways in** (`cpp/src/doors.cpp`): what each building is inside, and its doors: the front door, a tower's porch, a church's under its steeple, and the shops of a row, each with a door of its own.
+- **The insides** (`cpp/src/inside.cpp`): all nineteen kinds, with their rooms, walls, windows, furniture, people and tills, and which places in them are free to stand in. The furniture is put against walls in an order the game gets from a sort with a random answer; the C++ takes the same steps as the browser's sort, checked on 800,000 cases.
+- **Compared:** every door and every inside of the 41 towns and 2,055 pieces of country: with all the rest 13.2 million numbers, none different. An inside takes about 0.2 ms, in JavaScript 2 to 3.
+- **In the viewer** E looks into the building nearest to you, E again goes out. `-- --insides=folder` takes a picture of each kind.
+- **One mistake of the game isn't copied:** a self-storage shed keeps its door's colour where the place of a door is looked for (since v25.6), so its way in is "not a number" and nobody can go in. Here they have one.
+- **Copied as they are, for the owner to decide:** car showrooms and most motels count as shopfronts, so behind their doors are small shops, and the showroom with its cars and the motel rooms are seldom seen or never. A warehouse and a greenhouse have a house's wall colours, because the game looks for "house" in their names.
+- A cartridge's own rooms (the story's) are not asked for yet.
+
+**Left in step 2:** what the ground is at a place (kerbs, steps, ramps, decks, tunnels), which walking and driving will ask; the joins between a town's roads and those outside it; a limit on what is kept in memory.
 
 ## 7. What the owner decides
 

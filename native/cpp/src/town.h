@@ -5,6 +5,7 @@
 #include <set>
 #include <map>
 #include "skeleton.h"
+#include "inside.h"
 namespace pm {
 template <class T> struct Grid {   // lists by cell, remembering the order in which the cells came (the game goes through them in that order)
 	std::unordered_map<int64_t, int> at; std::vector<std::vector<T>> lists;
@@ -19,10 +20,11 @@ struct Street2 {
 	struct Junction { double s; int to; double ts; bool end; double gap; }; std::vector<Junction> junctions; struct Taper { bool end; double len, h; }; std::vector<Taper> tapers;
 	struct Over { double s0, s1, sc, flat, hw; std::vector<std::array<double, 6>> pts; double x, y, sa = 0, sb = 0; int id = 0; }; std::vector<Over> overs, tunnels; struct Apart { int o; double x, y, R; }; std::vector<Apart> under; struct Sign { double s; int sig, axis; double stop; }; std::vector<Sign> signals, crossings; std::vector<std::pair<double, double>> pass_p, pass_m;   // pts: x y tx ty ground bed
 };
-struct Lot;
+struct Lot; struct Building;
+struct Door { double x, y, nx, ny; int side, unit = -1; bool porch = false; double a0 = 0, a1 = 0, da = 0; };   // on the wall at x, y, facing nx, ny; unit: which shop of a row, from a0 to a1 along the wall, its door at da
 struct Wing { double x, y, w, h, z0, top; double cut[4] = { 0, 0, 0, 0 }; int ridge = -1, into = -1; bool over = false; };   // ridge: 1 a gable along x, 0 along y, -1 a flat roof
-enum : unsigned { HOUSE = 1, TERRACE = 2, SHOP = 4, NO_SHOP = 8, PART = 16, CIVIC = 32, MALL = 64, BANK = 128, STORE = 256, SCHOOL = 512, WORKSHOP = 1024, DOCKS = 2048, RIDGE_X = 4096, RIDGE_Y = 8192, FARM = 16384 };   // what a building is beside its kind
-struct Building { unsigned is = 0; std::string shape; std::vector<Wing> wings; double x, y, w, h, base = 0, top = 0, H = 0, roof = 0; int levels = 1, front = -1; std::string kind = "block", model, color; bool deck = false, fill = false; int64_t id = 0; Lot *drive = nullptr; double yaw = 0, ph = 0; };
+enum : unsigned { HOUSE = 1, TERRACE = 2, SHOP = 4, NO_SHOP = 8, PART = 16, CIVIC = 32, MALL = 64, BANK = 128, STORE = 256, SCHOOL = 512, WORKSHOP = 1024, DOCKS = 2048, RIDGE_X = 4096, RIDGE_Y = 8192, FARM = 16384, GAS = 32768, BARN = 65536 };   // what a building is beside its kind
+struct Building { unsigned is = 0; std::string shape; std::vector<Wing> wings; double x, y, w, h, base = 0, top = 0, H = 0, roof = 0; int levels = 1, front = -1; std::string kind = "block", model, color; bool deck = false, fill = false; int64_t id = 0; Lot *drive = nullptr; double yaw = 0, ph = 0; int units = 0; double porch = 0; struct { bool on = false; double in = 0, along = 0, width = 0; } recess; };   // units: shops side by side; porch: how far out a church's door is; recess: where its door is set back
 struct Tree { double x, y, r; char kind = 0; };   // kind: w in a wood, h in a hedge
  struct Extra { const char *k; double x, y, a; std::string color; bool wire = false, tall = false; double x1 = 0, y1 = 0; };   // what stands in the country: a pole (a wire to x1, y1), a billboard, a bale, a trough
  struct Lamp { double x, y, dx, dy; bool lot = false; }; struct Parked { const char *type; double x, y, a; std::string color; bool drive = false, lot = false, spawn = false; };
@@ -61,6 +63,11 @@ private:
 	struct Seg { double ax, ay, bx, by, hw; bool mouth; }; Grid<Seg> lanes; Grid<int> pgrid; struct Node { int ri; double s; std::vector<std::pair<int, double>> adj; }; std::vector<Node> nodes; std::vector<std::vector<int>> by_road; struct Route { double cost; struct Leg { int ri; double s0, s1; }; std::vector<Leg> legs; }; struct Meet { Street2 *o; int re, oe; On p, q; double ix, iy, ox, oy, dot; };
 	static bool rural(const Street2 &r) { return r.kind == Way::highway || r.kind == Way::country || (!r.bare && (r.kind == Way::ramp || r.link || r.ist)); } bool in_town(double x, double y) { return !W.settlements_near({ x, y, 0, 0 }).empty(); } std::optional<Meet> end_join(const Street2 &r, const Street2::Junction &j) const; void pass_zones(Street2 &r); void raised_pieces(Street2 &r); void road_pieces(); void road_joints(); bool on_asphalt_but(double x, double y, int a, int b) const;
 	void mouths(); void cut_kerb(std::vector<Piece *> &L, double s, double hw, int si); void lane_add(const Seg &g); bool on_lane(double x, double y, double pad = 0) const; void dirt_tracks(); void road_graph(); std::optional<Route> route(int ri0, double s0, int ri1, double s1) const; void features(); void make_signals(); void make_crossings(); void furniture(); bool prop_free(double x, double y, double d) const; void add_prop(Prop p);
+	std::string inside_kind(const Building &b) const; struct Entrance { double x, y, nx, ny; int side; double shift, along; }; static Entrance entrance(const Building &b);
+public:
+	std::string kind_inside(const Building &b) const { return inside_kind(b); } bool in_units(const Building &b) const;
+	std::vector<Door> doors(const Building &b) const; std::optional<in::Plan> inside(const Building &b, const Door &d) const;   // the ways into a building, and what is behind one (nothing: a tank, a pier, a tower crane's cabin ...)
+private:
 	friend struct Plot;
 };
 }
