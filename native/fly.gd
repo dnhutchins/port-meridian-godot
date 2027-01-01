@@ -24,9 +24,11 @@ const WALLS := """
 shader_type spatial;
 render_mode cull_disabled;
 // windows by measure: a storey every 2.9 m, a window every 3.2. COLOR.a: 1 a wall with windows, .5 without, 0 a roof
-varying vec4 c;
-void vertex() { c = COLOR; }
+uniform vec3 eye; uniform float from;
+varying vec4 c; varying vec3 at;
+void vertex() { c = COLOR; at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
+	if (abs(c.a - 0.3) > 0.05 && fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) < 1.0 - smoothstep(from - 80.0, from, distance(at.xz, eye.xz))) discard;   // (near.gd has the rest)
 	vec3 w = pow(c.rgb, vec3(2.2)); float glass = 0.0;
 	if (c.a > 0.75 && UV.y > 0.0) { vec2 g = fract(UV / vec2(3.2, 2.9)), e = fwidth(UV / vec2(3.2, 2.9)) + 0.001; vec2 a = smoothstep(vec2(0.28, 0.3) - e, vec2(0.28, 0.3) + e, g) * (1.0 - smoothstep(vec2(0.72, 0.8) - e, vec2(0.72, 0.8) + e, g)); glass = mix(a.x * a.y, 0.22, clamp(max(e.x, e.y) * 1.5 - 0.3, 0.0, 1.0)); }
 	ALBEDO = mix(w, vec3(0.03, 0.04, 0.05), glass); ROUGHNESS = mix(0.9, 0.2, glass);
@@ -91,10 +93,11 @@ func _ready() -> void:
 	near.reach = 880.0
 	ground_look = _plain(1.0, true)
 	street_look = _plain(0.9, true)
-	line_look = _plain(0.9, false)
+	line_look = _plain(0.9, false, Color(2.2, 2.2, 2.2))   # (lots and fences, until part 3)
 	var walls := Shader.new()
 	walls.code = WALLS
 	house_look.shader = walls
+	plains.push_back(house_look)
 	leaf.radius = 1.0
 	leaf.height = 2.2
 	leaf.radial_segments = 8
@@ -148,7 +151,7 @@ func _ready() -> void:
 const PLAIN := """
 shader_type spatial;
 render_mode cull_disabled;
-uniform vec3 eye; uniform float from; uniform float rough; uniform vec4 tint : source_color;
+uniform vec3 eye; uniform float from; uniform float rough; uniform vec4 tint;
 varying vec4 c; varying vec3 w;
 void vertex() { c = COLOR; w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() { if (distance(w.xz, eye.xz) < from) discard; ALBEDO = pow(c.rgb, vec3(2.2)) * tint.rgb; ROUGHNESS = rough; }
@@ -417,7 +420,7 @@ func _process(delta: float) -> void:
 	near.follow(at, look.state.night, look.state.to, origin, maxf(1.5, delta * 150.0))
 	for m: ShaderMaterial in plains:
 		m.set_shader_parameter("eye", camera.position)
-	for m: ShaderMaterial in [ground_look, street_look]:
+	for m: ShaderMaterial in [ground_look, street_look, house_look]:
 		m.set_shader_parameter("from", clampf(near.lacking, 0.0, near.reach - 12.0))
 	if not room_kind.is_empty():
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -755,30 +758,64 @@ func _measure() -> void:
 	var t0 := Time.get_ticks_msec()
 	await _settled()
 	said.push_back("all that stands within %.0f km is there after %.1f s: %d squares of land, %d towns" % [REACH * TILE / 10000.0, (Time.get_ticks_msec() - t0) / 1000.0, tiles.size(), towns.size()])
-	var frames := PackedFloat64Array()
-	var card := PackedFloat64Array()
-	var last := Time.get_ticks_usec()
-	var from := last
 	var before := made
 	var towns_before := towns_made
-	var lacked := near.reach
+	# 30 s along the streets of the city the world starts with, at 90 km/h and as high as a driver's eyes: by day, then the same at night
+	while not surface.there(0, 0, 9000.0):
+		surface.follow(0, 0, 9000.0, 14000.0)
+		await get_tree().process_frame
+	var way := surface.way(-7000, 2600, 7000, 1200)
+	for h: String in ["noon", "night"]:
+		_time(h)
+		at = Vector3(way[0].x, way[0].y, surface.height(way[0].x, way[0].y) + 17.0)
+		await get_tree().process_frame
+		near.fresh()
+		await _settled()
+		said.push_back("%s in the streets, %s" % [h, await _timed(view, 30.0, func(t: float) -> void: _along(way, t * 250.0))])
+	_time("noon")
+	at = Vector3(1500, 11500, 4000)
 	turn = Vector2(0.8, -0.1)
-	at.z = 4000
-	while last - from < 30_000_000:
+	await _settled()
+	var step := [0.0, near.reach]
+	said.push_back("900 km/h over the land, %s" % await _timed(view, 30.0, func(t: float) -> void:
+		at += Vector3(sin(turn.x), -cos(turn.x), 0) * 2500.0 * (t - step[0])
+		step[0] = t
+		step[1] = minf(step[1], near.lacking)))
+	said.push_back("the streets and houses near you were always there as far as %.0f m" % step[1])
+	said.push_back("made on the way: %d squares, %d towns; %d still to come; %d MB in all" % [made - before, towns_made - towns_before, wanted.size(), _memory()])
+	_write("\n".join(said))
+	get_tree().quit()
+
+
+# so many seconds, moved on every frame: how long the frames and the card's work took
+func _timed(view: RID, seconds: float, move: Callable) -> String:
+	var frames := PackedFloat64Array()
+	var card := PackedFloat64Array()
+	var from := Time.get_ticks_usec()
+	var last := from
+	while last - from < seconds * 1e6:
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		frames.push_back((now - last) / 1000.0)
 		card.push_back(RenderingServer.viewport_get_measured_render_time_gpu(view))
-		at += Vector3(sin(turn.x), -cos(turn.x), 0) * 2500.0 * (now - last) / 1e6
-		lacked = minf(lacked, near.lacking)
 		last = now
+		move.call((now - from) / 1e6)
 	frames.sort()
 	card.sort()
-	said.push_back("30 s at 900 km/h: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f; the card %.1f in the middle, 99 in 100 %.1f" % [frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], card[card.size() / 2], card[int(card.size() * 0.99)]])
-	said.push_back("the land and the roads near you were always there as far as %.0f m" % lacked)
-	said.push_back("made on the way: %d squares, %d towns; %d still to come; %d MB in all" % [made - before, towns_made - towns_before, wanted.size(), _memory()])
-	_write("\n".join(said))
-	get_tree().quit()
+	return "%.0f s: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f; the card %.1f in the middle, 99 in 100 %.1f" % [seconds, frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], card[card.size() / 2], card[int(card.size() * 0.99)]]
+
+
+# the place so far along a way (0.1 m), looking ahead
+func _along(way: PackedVector2Array, far: float) -> void:
+	for i: int in way.size() - 1:
+		var l := way[i].distance_to(way[i + 1])
+		if far <= l or i == way.size() - 2:
+			var p := way[i].lerp(way[i + 1], clampf(far / maxf(l, 0.01), 0.0, 1.0))
+			var d := (way[mini(i + 4, way.size() - 1)] - way[i]).normalized()
+			at = Vector3(p.x, p.y, surface.stand(p.x, p.y, at.z - 12.0).z + 15.0)
+			turn = Vector2(lerp_angle(turn.x, d.angle() + PI / 2, 0.1), 0.0)
+			return
+		far -= l
 
 
 func _memory() -> int:

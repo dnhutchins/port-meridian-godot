@@ -14,6 +14,7 @@ var settled := false            # all that should be there is there
 var made := 0
 var reach := 880.0              # so far all this goes (m)
 var eye := PackedFloat64Array([NAN, NAN, 0, 0, 0])   # where you are (0.1 m), how dark it is and how far one sees
+var lit := false                # it is dark enough for lamps and lit signs
 var ground := 0.0                # how high the land is under the eye
 var things: Dictionary[String, Dictionary] = {}
 var done: Array[Dictionary] = []
@@ -83,7 +84,17 @@ func follow(at: Vector3, dark: float, sight: float, origin: Vector2, spend: floa
 		if job.is_empty():
 			break
 		_put(job, origin)
+	var now := Time.get_ticks_msec() / 1000.0
+	var change := lit != (dark > 0.3)
+	lit = dark > 0.3
 	for thing: Dictionary in things.values():
+		if thing.looks == look.houses and thing.has("limit") and (change or thing.since >= 0.0):   # new ones come in within a second
+			thing.limit.x = 1.0 if lit else 0.0
+			if thing.since >= 0.0:
+				thing.limit.z = 1.0 if look.still else clampf(now - thing.since, 0.0, 1.0)
+				if thing.limit.z >= 1.0:
+					thing.since = -1.0
+			_say(thing)
 		if thing.square and thing.node:
 			var a := Vector2(maxf(maxf(thing.x - at.x, 0), at.x - thing.x - 1400.0), maxf(maxf(thing.y - at.y, 0), at.y - thing.y - 1400.0))
 			_close(thing, Vector3(a.x, a.y, maxf(0.0, at.z - thing.top)).length() < 400.0)
@@ -93,37 +104,49 @@ func _put(job: Dictionary, origin: Vector2) -> void:
 	if job.kind == "bare":
 		_drop("grass%d,%d" % [job.key.x, job.key.y])
 		return
+	if job.kind == "plainer":
+		_drop("close%d,%d" % [job.key.x, job.key.y])
+		_detail(job.key)
+		return
 	if job.kind == "gone":
-		for k: String in ["land", "roads"]:
+		for k: String in ["land", "roads", "houses", "close"]:
 			_drop("%s%d,%d" % [k, job.key.x, job.key.y])
 		return
-	var square: bool = job.kind == "land" or job.kind == "roads"
+	var house: bool = job.kind == "houses" or job.kind == "close"
+	var square: bool = job.kind == "land" or job.kind == "roads" or house
+	var looks := look.houses if house else look.grounds
 	var id := "%s%d,%d" % [job.kind, job.key.x, job.key.y] if square or job.kind == "grass" else String(job.kind)
 	_drop(id)
 	made += 1
 	var node: MeshInstance3D = null
-	var thing := { "x": job.x, "y": job.y, "square": square, "node": null, "clear": null, "lift": -1, "near": false, "top": 0.0 }
+	var thing := { "x": job.x, "y": job.y, "square": square, "node": null, "clear": null, "lift": -1, "near": false, "top": 0.0, "looks": looks, "since": -1.0 }
 	if job.has("flat"):
 		var limit := Vector4(reach * 10.0 + (200.0 if job.kind == "land" else 0.0) if square else 0.0, 0, 1, 0)
 		if job.kind == "grass":
 			limit = Vector4(GRASS, -1, 1, 0)   # (it comes in softly)
+		if house:   # lit or not, whether the detail of close by is there, and how far it has come in
+			limit = Vector4(1 if lit else 0, 1, 0 if job.kind == "houses" else 1, 0)
+			thing.since = Time.get_ticks_msec() / 1000.0 if job.kind == "houses" else -1.0
+		thing.limit = limit
 		var mesh := ArrayMesh.new()
 		for k: String in ["flat", "lifted"]:
 			if not job[k].is_empty():
 				if k == "lifted":
 					thing.lift = mesh.get_surface_count()
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job[k], [], {}, FORMAT)
-				mesh.surface_set_material(mesh.get_surface_count() - 1, look.grounds[0])
+				mesh.surface_set_material(mesh.get_surface_count() - 1, looks[0])
 		if mesh.get_surface_count():
-			node = _node(mesh, limit, not square)
+			node = _node(mesh, limit, house or not square)
 			thing.top = mesh.get_aabb().end.y * 10.0
 		thing.node = node
 		if not job.clear.is_empty():
 			var glass := ArrayMesh.new()
 			glass.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job.clear, [], {}, FORMAT)
-			glass.surface_set_material(0, look.grounds[1])
+			glass.surface_set_material(0, looks[1])
 			thing.clear = _node(glass, limit, false)
 	things[id] = thing
+	if house:
+		_detail(job.key)
 	_place(thing, origin)
 	if not square:
 		_close(thing, true)
@@ -144,9 +167,23 @@ func _close(thing: Dictionary, near: bool) -> void:
 		return
 	thing.near = near
 	if thing.node and thing.lift >= 0:
-		thing.node.set_surface_override_material(thing.lift, look.grounds[2 if near else 0])
+		thing.node.set_surface_override_material(thing.lift, thing.looks[2 if near else 0])
 	if thing.clear:
-		thing.clear.set_surface_override_material(0, look.grounds[3 if near else 1])
+		thing.clear.set_surface_override_material(0, thing.looks[3 if near else 1])
+
+
+# a square's houses as from afar give way to their detail where that is there
+func _detail(key: Vector2i) -> void:
+	var far: Dictionary = things.get("houses%d,%d" % [key.x, key.y], {})
+	if not far.is_empty() and far.has("limit"):
+		far.limit.y = 1.0 if things.has("close%d,%d" % [key.x, key.y]) else 0.0
+		_say(far)
+
+
+func _say(thing: Dictionary) -> void:
+	for k: String in ["node", "clear"]:
+		if thing[k]:
+			thing[k].set_instance_shader_parameter("inst", thing.limit)
 
 
 func _drop(id: String) -> void:

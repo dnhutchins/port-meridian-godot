@@ -11,6 +11,7 @@
 namespace pm {
 struct Stand { double g, surf = 0, ceil = js::INF, conv = 0; const Building *roof = nullptr; enum What { LAND, BRIDGE, RAISED, TUNNEL, OVER, DECK, ROOF, STEP, STATION } what = LAND; double z() const { return g + surf; } };   // conv: how fast an escalator carries you along x
 struct FenceBit { const Lot *lot; int side, k; double x0, y0, x1, y1, len; };
+double wing_dist(const Wing &w, double x, double y);   // how far off it is, or 0 and less inside
 class Surface {
 	friend class Picture;
 public:
@@ -31,7 +32,7 @@ public:
 	struct Spot { int road = -1; double s = 0, x = 0, y = 0; }; Spot near_road(double x, double y, double reach = 300) const; struct Leg { int road; double s0, s1; }; struct Route { double cost; std::vector<Leg> legs; }; std::optional<Route> route(int r0, double s0, int r1, double s1); std::vector<Pt> line(const Route &R, double step = 40) const;   // the cheapest way by road, and the line it takes
 private:
 	struct Area { Box R; double up; bool soft = false; /* something may grow there */ }; struct Mark { double x, y, tx, ty, half; }; struct Entry { bool any = false; double x, y, nx, ny, ux, uy, zd, sh, sw, start, reach; int n; struct Block { Box R; double z0, z1; }; std::vector<Block> blocks; };
-	struct Unit { std::shared_ptr<Skeleton> home; std::string key; Box box; int64_t order = 0; std::vector<int> roads; std::unordered_set<int64_t> streets; Grid<const Piece *> pieces; Grid<const Joint *> joints; Grid<const Lot *> lots; Grid<Mark> crossings, covers;   /* by squares of 140 m, as the picture is made; covers: of manholes */ std::unique_ptr<Town> T; Grid<Area> areas; Grid<const Street2::Over *> overs, tunnels; Grid<const Ramp *> ramps; Grid<const Lot *> fenced; Grid<std::array<double, 3>> piers; std::unordered_map<const Building *, Entry> entries; }; struct Want { std::string key; Box box; char kind; int64_t i, j; int k; double away; };
+	struct Unit { std::shared_ptr<Skeleton> home; std::string key; Box box; int64_t order = 0; std::vector<int> roads; std::unordered_set<int64_t> streets; Grid<const Piece *> pieces; Grid<const Joint *> joints; Grid<const Lot *> lots; Grid<const Building *> houses; Grid<Mark> crossings, covers;   /* by squares of 140 m, as the picture is made; covers: of manholes */ std::unique_ptr<Town> T; Grid<Area> areas; Grid<const Street2::Over *> overs, tunnels; Grid<const Ramp *> ramps; Grid<const Lot *> fenced; Grid<std::array<double, 3>> piers; std::unordered_map<const Building *, Entry> entries; }; struct Want { std::string key; Box box; char kind; int64_t i, j; int k; double away; };
 	struct Hall { Station *st; double w, zt, zp; int n; struct Island { double lo, hi, c, gb; }; std::vector<Island> islands; struct Seg { double u0, v0, u1, v1, z0, z1; }; std::vector<Seg> walls; };
 	// The land itself, with what follows from it alone. There are two: you ask the one while the thread works out the other for where you are going, and
 	// then they change places, so that no question has to wait for a lane or a railway to be laid out first.

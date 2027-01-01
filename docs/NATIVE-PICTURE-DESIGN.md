@@ -1,6 +1,6 @@
 # The native game, step 3: the picture
 
-Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; part 1 is built (its section "As built", at the end), part 2 is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
+Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; parts 1 and 2 are built (their sections "As built", at the end); the owner looks and measures now, part 3 is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
 
 ## 1. In short
 
@@ -69,11 +69,22 @@ Buildings come second because they are the largest piece and decide the cost: if
 
 ### As built: part 1 (light and land), 2027-01-01
 
-- **0.1's pictures:** 58, taken by 0.1 itself (`--far --quality=best`, 960 by 540) and kept in `native/compare/`. `compare/ground/` has some with only the ground, taken with a copy of 0.1 from which `check/bare.mjs` takes out what later parts bring: so each part can be compared point by point before the rest is there.
+- **0.1's pictures:** 58, taken by 0.1 itself (`--far --quality=best`, 960 by 540) and kept in `native/compare/`. `check/bare.mjs` makes a copy of 0.1 without what later parts bring, so that each part can be compared point by point before the rest is there; its pictures of the parts built so far are in `compare/houses/` (part 1 had its own, of the ground alone).
 - **The land, roads, bridges, overpasses, tunnels, tracks, parks, fields, crossings, and what grows** are `cpp/src/picture.cpp`, one function for each of the game's drawers. It writes polygons down and packs them exactly as `mesh.js` does, so 0.1's shaders draw them as they are (`native/shaders/`, copied). `check/picture.sh` compares them with what today's code makes, corner by corner and to the last bit: round six places of three worlds, 0 of 349,000 shapes wrong. It is about the speed of a blink: 180 meshes in 0.1 to 0.3 s.
 - **Round you:** `near.gd` and `PmPicture`, on a thread of their own, with their own loaded pieces of world: squares of 140 m, as detailed as their distance asks for (six steps, as in the game). Until a square is there the plain view stands in for it. At 900 km/h the nearest square missing was 400 to 800 m off here (`check/ride.gd`).
 - **Light:** `look.gd` has the sun, the sky, the haze and the exposure of any hour, height and weather, in GDScript. The materials are files: `data/textures.bin` (the game's 44 materials, made once by `check/bake.mjs`) and the ground's fine ones.
 - **Against 0.1, only the ground:** the crossing at noon, dusk and night 0.0 to 0.1 points in 100 different, the church 0.2, the lake 1.0 to 1.2, the motorway stack 1.7 (without what grows, 2027-01-01 also the tunnel: 20 at noon, its walls, see below); what is over 0.2 is otherwise nearly all the roads beyond 0.9 km, which come with part 6.
-- **Three things are not as in 0.1, on purpose.** The columns under raised roads have all their sides (0.1 leaves out those that faced away when they were made). The walls of tunnel ramps are in the sun when it shines on them (0.1 sometimes lights them from behind, by where you came from). Dirt tracks, the rows of a field, crossings and manholes are there from further off, so that they don't come up before you.
+- **Three things are not as in 0.1, on purpose.** The columns under raised roads have all their sides (0.1 leaves out those that faced away when they were made). What is neither ground nor facade (tunnel walls, bridges, fountains; of part 2 sheds, piers, works, churches, doorsteps) is lighter: 0.1 multiplies the browser's own shading into its colours and has Godot light it as well, so that it is up to 40% too dark there. Dirt tracks, the rows of a field, crossings and manholes are there from further off, so that they don't come up before you.
 - Bushes come with the trees, litter and stains on the road with part 3, the airport's ground with part 2, water's mirror of the shore with part 5.
 - Memory: 370 MB for this part alone after 440 km, level.
+
+### As built: part 2 (buildings), 2027-01-01
+
+- **Facades with the rooms behind their windows, shops and their signs, roofs and what stands on them, doors and steps** are `cpp/src/houses.cpp`; works, tanks, silos, churches, parking decks, stations, piers, motels, showrooms, containers, sheds are `cpp/src/models.cpp`; the airport's aprons, runways and helipads are in `picture.cpp`. The generator now keeps the few colours and choices it used to throw away; the random numbers are drawn in the same order (`check/town.sh`: 0 wrong).
+- **The same shapes as today's code makes**, to the last bit: `check/picture.sh` compares nine places in three worlds, 2,368,711 shapes, 0 wrong (ground included). Three slips of the game's own code are kept so that it is the same: a works' own roof colour is lost, a parking deck's floors are plain, a mechanic's garage has nothing but its air conditioning on the roof.
+- **Against 0.1 without lots, trees and street furniture** (points in 100 that are visibly different): at noon eleven of twelve places 0.1 to 0.7, the airport 1.3 (mostly the roads beyond 0.9 km, part 6); at night the crossing and the airport 0.2. For this the copy of 0.1 has its doubled shading taken out (see part 1, "on purpose").
+- **Near and far:** each square of 140 m has its buildings as from afar (to 0.9 km) and, within 300 m, their detail. New ones come in within a second. Beyond 0.9 km step 2's plain buildings stand in until part 6.
+- **Always there in time:** at 900 km/h over the city the nearest square missing was 869 m off (`check/ride.gd`, in the cloud). It was 243 m until the towns ahead were begun 400 m earlier.
+- **Memory** without a card: 1,250 MB after 200 km in eight hops, level. What the card's own memory adds is for the owner's machine to say.
+- `--measure` has three rides of 30 s now: the city's streets at 90 km/h at noon and at night, then 900 km/h over the land.
+- **Not there yet:** turning wind turbines (they stand, plain), the airport's and the roofs' points of light (part 4), rooms as you walk in (step 4).

@@ -8,6 +8,7 @@ export async function game({ seed = 'harbor-falcon-42', view = 'far', most = 250
     ...Object.fromEntries(['Model', 'Prim', 'Person', 'PersonPart', 'Mesh', 'Trees', 'Free', 'Far', 'Statics', 'Clear', 'Shape'].map(k => [k, no])), ...Object.fromEntries(['Textures', 'Reach', 'Grass', 'Facades', 'Shop', 'Grain', 'Tones'].map(k => [k, keep(k, true)])), Ground: keep('Ground') };
   let text = readFileSync(D + 'game.js', 'utf8'); const put = (a, b) => { if (text.split(a).length !== 2) throw new Error('not there once: ' + a); text = text.replace(a, () => b); };
   put('const ix = Math.round(x * 10), iy = Math.round(y * 10), key = ix * 67108864 + iy;', 'return baseTerrainHeight(x, y); const ix = 0, iy = 0, key = 0;'); put('let c = surfCache.get(ck);', 'return surfaceOffsetRaw(x, y); let c;'); put('    function __render(dt) {', '    globalThis.__peek = s => eval(s);\n    function __render(dt) {');
+  put('shadeN(0, 0, -1) * 0.85', 'shadeK(shadeN(0, 0, -1), 0.85)');   // (a car park's underside: a shade can't be multiplied once it is to be worked out by the card)
   (0, eval)(text); const A = globalThis.__api, turn = () => new Promise(r => setImmediate(r)); A.start(); for (let i = 0; i < 40; i++) { A.step(1 / 60); await turn(); } const peek = globalThis.__peek;
   return { A, peek, turn, async settle(n = most) { for (let i = 0; i < n; i++) { A.step(1 / 60); await turn(); if (i > 60 && !A.state().todo) break; } }, async go(x, y, z) { peek(`debugCam={x:${x},y:${y},z:${z},yaw:0,pitch:0}`); W(peek).ensureAround([{ x, y }], 6000); await this.settle(400); } };
 }
