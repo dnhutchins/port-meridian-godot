@@ -2,6 +2,7 @@
 # simple solid ones for far off. All of it is version 0.1's (Trees.cs), number for number: a broadleaf is scaled by its radius, a conifer's height is in metres.
 extends RefCounted
 
+const Made := preload("res://made.gd")
 const BROAD := 3
 const KINDS := 5
 const FAR := 680.0                       # so far trees are there (m); beyond, and softly before it, fly.gd's plain ones
@@ -92,8 +93,7 @@ func _init(view: float) -> void:
 
 func _material(define: String, leaf: ImageTexture, lod: Vector2) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = Shader.new()
-	m.shader.code = "shader_type spatial;\nrender_mode cull_disabled, skip_vertex_transform%s;\n%s#include \"res://shaders/tree.gdshaderinc\"\n" % [", alpha_to_coverage" if define == "LEAF" else "", "#define %s\n" % define if define else ""]
+	m.shader = Made.shader("shader_type spatial;\nrender_mode cull_disabled, skip_vertex_transform%s;\n%s#include \"res://shaders/tree.gdshaderinc\"\n" % [", alpha_to_coverage" if define == "LEAF" else "", "#define %s\n" % define if define else ""])
 	if leaf:
 		m.set_shader_parameter("leaf_tex", leaf)
 	m.set_shader_parameter("lod", lod)

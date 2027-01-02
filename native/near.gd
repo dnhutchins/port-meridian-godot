@@ -5,6 +5,7 @@ extends Node3D
 const FORMAT := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
 const Look := preload("res://look.gd")
 const Cars := preload("res://cars.gd")
+const Made := preload("res://made.gd")
 
 # what has squares of its own: how big (0.1 m), how far it is seen; and what the thread says when one goes
 const SMALL := { "grass": [256.0, 620.0], "litter": [512.0, 660.0], "dirt": [512.0, 930.0], "hedges": [500.0, 1000.0], "trees": [1600.0, 6800.0] }
@@ -23,6 +24,8 @@ var lit := false                # it is dark enough for lamps and lit signs
 var ground := 0.0                # how high the land is under the eye
 var things: Dictionary[String, Dictionary] = {}
 var cars := Cars.new()
+var warm := Node3D.new()
+var warm_for := 30              # frames
 var done: Array[Dictionary] = []
 var lock := Mutex.new()
 var thread := Thread.new()
@@ -40,6 +43,28 @@ func start(l: Look, name_: String, how_far: float) -> void:
 	add_child(cars)
 	cars.start(look.colours)
 	thread.start(_work)
+	_warm()
+
+
+# every material and every kind of tree there is, shown from the start, too small to be seen
+func _warm() -> void:
+	var specks: Array[Mesh] = [Made.speck(FORMAT, look.grounds), Made.speck(FORMAT, look.houses), Made.speck(FORMAT, look.things)]
+	for m: Mesh in specks:
+		var n := MeshInstance3D.new()
+		n.mesh = m
+		n.set_instance_shader_parameter("inst", Vector4(0, 0, 1, 0))
+		warm.add_child(n)
+	for m: Mesh in look.trees.near + look.trees.mid + look.trees.far:
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = MultiMesh.new()
+		n.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		n.multimesh.use_colors = true
+		n.multimesh.mesh = m
+		n.multimesh.instance_count = 1
+		n.multimesh.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
+		n.custom_aabb = AABB(Vector3.ONE * -50, Vector3.ONE * 100)
+		warm.add_child(n)
+	add_child(warm)
 
 
 func _exit_tree() -> void:
@@ -85,7 +110,7 @@ func follow(at: Vector3, dark: float, sight: float, origin: Vector2, spend: floa
 	while Time.get_ticks_usec() - t < spend * 1000.0:
 		lock.lock()
 		var job: Dictionary = {} if done.is_empty() else done.pop_front()
-		settled = done.is_empty() and job.is_empty() and not waits
+		settled = done.is_empty() and job.is_empty() and not waits and cars.todo.is_empty()
 		if done.is_empty() and job.is_empty():
 			lacking = lacks
 		lock.unlock()
@@ -277,3 +302,12 @@ func moved(origin: Vector2) -> void:
 	cars.moved(origin)
 	for thing: Dictionary in things.values():
 		_place(thing, origin)
+
+
+func warmed(eye_at: Vector3) -> void:
+	if warm_for <= 0:
+		return
+	warm.position = eye_at
+	warm_for -= 1
+	if warm_for == 0:
+		warm.queue_free()

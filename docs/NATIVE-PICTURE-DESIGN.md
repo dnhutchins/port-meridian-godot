@@ -114,3 +114,16 @@ Lots, trees, lamps and cars have 3.4 ms of the card (middle) and about 260 MB to
 - **Always there in time:** at 900 km/h over the city the nearest square missing was 808 m off; the thread is busy 70% of the time then, at 216 km/h 21% (in the cloud).
 - **Memory** without a card: 1,400 MB after the three rides of `--measure` (1,233 with part 2).
 - Not there yet: the lit lamp of a signal, lamps' light, the airport's masts and lights (part 4); what is knocked over, and trains (step 4).
+
+**Measured on the owner's machine** (2027-01-02, as before):
+
+| | Part 2 | Part 3 | Limit |
+| --- | --- | --- | --- |
+| Card, streets at noon, middle / 99 in 100 | 6.0 / 6.9 ms | 6.1 / 6.7 ms | 9.4 / 12.2 |
+| Card, streets at night | 5.9 / 6.7 ms | 6.0 / 6.7 ms | 9.4 / 12.2 |
+| Card, 900 km/h over the land | 5.5 / 6.5 ms | 5.5 / 6.5 ms | 9.4 / 12.2 |
+| Frame, the worst of the rides, 99 in 100 / longest | 17.5 / 19.9 ms | 17.6 / **1,118** ms | 18.2 / 24.4 |
+| All within 13 km there after | 2.5 s | 4.9 s | 5 s |
+| Memory | 2,242 MB | **2,729 MB** | 3,167 (aim 2,500) |
+
+**Put right after it** (not measured on the card yet): the long frame was the card's driver making programs for the first parked cars seen from close by, and their meshes being unpacked. All models are unpacked beside the game and made while the world loads, and every material is shown once then, too small to be seen (`made.gd`, `cars.gd`, `near.gd`). And each text of a shader is one shader now, however many materials have it: there were three and more of the same, and one takes some 50 MB with the driver. Drawn by the processor over the same way: 13 programs made in the middle of it before, none now; 4,367 MB before, 2,835 now. `--measure` says when the longest frame came and how many programs were made on the way.

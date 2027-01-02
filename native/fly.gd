@@ -434,6 +434,7 @@ func _process(delta: float) -> void:
 	look.eye(camera.position, origin)
 	near.follow(at, look.state.night, look.state.to, origin, maxf(1.5, delta * 150.0))
 	near.cars.follow(camera.position)
+	near.warmed(camera.position)
 	for m: ShaderMaterial in plains:
 		m.set_shader_parameter("eye", camera.position)
 	for m: ShaderMaterial in [ground_look, street_look, house_look, line_look]:
@@ -813,16 +814,28 @@ func _timed(view: RID, seconds: float, move: Callable) -> String:
 	var card := PackedFloat64Array()
 	var from := Time.get_ticks_usec()
 	var last := from
+	var had := _programs()
+	var worst := Vector2.ZERO
 	while last - from < seconds * 1e6:
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		frames.push_back((now - last) / 1000.0)
+		if frames[-1] > worst.x:
+			worst = Vector2(frames[-1], (now - from) / 1e6)
 		card.push_back(RenderingServer.viewport_get_measured_render_time_gpu(view))
 		last = now
 		move.call((now - from) / 1e6)
 	frames.sort()
 	card.sort()
-	return "%.0f s: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f; the card %.1f in the middle, 99 in 100 %.1f" % [seconds, frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], card[card.size() / 2], card[int(card.size() * 0.99)]]
+	var programs := _programs() - had
+	return "%.0f s: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f (after %.1f s; %d programs for the card made on the way); the card %.1f in the middle, 99 in 100 %.1f" % [seconds, frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], worst.y, programs, card[card.size() / 2], card[int(card.size() * 0.99)]]
+
+
+func _programs() -> int:
+	var n := 0
+	for k: int in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		n += RenderingServer.get_rendering_info(k)
+	return n
 
 
 # the place so far along a way (0.1 m), looking ahead

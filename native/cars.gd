@@ -3,6 +3,7 @@
 # The far ones belong to their square of 140 m. Those close by are chosen anew whenever you have gone two metres.
 extends Node3D
 
+const Made := preload("res://made.gd")
 const EACH := 9                          # numbers to a parked vehicle (picture.h, parked)
 const FAR := 520.0                       # so far they are there (m), coming in softly
 const LEVELS: Array[String] = ["near", "middle", "away", "seats", "seats2"]
@@ -16,6 +17,11 @@ var squares: Dictionary[Vector2i, Dictionary] = {}
 var close: Dictionary[String, MultiMeshInstance3D] = {}
 var chosen_at := Vector2(1e9, 1e9)
 var origin := Vector2.ZERO
+var todo: Array[Array] = []              # models still to be made, [which, level]
+var ready_: Dictionary[String, Array] = {}   # their corners, as they get ready
+var lock := Mutex.new()
+var shown: Array[Node] = []
+var eye_at := Vector3.ZERO
 
 
 func start(textures: Texture2DArray) -> void:
@@ -25,11 +31,54 @@ func start(textures: Texture2DArray) -> void:
 	blobs = 4 + n
 	for k: int in 3:
 		var m := ShaderMaterial.new()
-		m.shader = Shader.new()
-		m.shader.code = "shader_type spatial;\nrender_mode cull_disabled%s;\n%s#include \"res://shaders/parked.gdshaderinc\"\n" % [", depth_draw_never" if k == 1 else "", "#define TRANS\n" if k == 1 else ""]
+		m.shader = Made.shader("shader_type spatial;\nrender_mode cull_disabled%s;\n%s#include \"res://shaders/parked.gdshaderinc\"\n" % [", depth_draw_never" if k == 1 else "", "#define TRANS\n" if k == 1 else ""])
 		m.set_shader_parameter("tex", textures)
 		m.set_shader_parameter("from_to", Vector2(80.0, FAR) if k == 2 else Vector2.ZERO)
 		mats.push_back(m)
+	for level: String in ["away", "middle", "seats2", "near", "seats"]:
+		for model: int in index.size():
+			todo.push_back([model, level])
+	WorkerThreadPool.add_task(_unpack)
+
+
+# all the models' corners are got ready beside the game, and become meshes one in a frame while the world loads
+func _unpack() -> void:
+	for t: Array in todo.duplicate():
+		var e: Dictionary = index[t[0]][t[1]]
+		var id := "%d" % e.at
+		lock.lock()
+		var had := ready_.has(id)
+		lock.unlock()
+		if not had:
+			var a := _arrays(e)
+			lock.lock()
+			ready_[id] = a
+			lock.unlock()
+
+
+# one more of them, if any is left to do; it is shown for a moment, too small to be seen
+func step() -> void:
+	for n: Node in shown:
+		n.queue_free()
+	shown.clear()
+	if todo.is_empty():
+		return
+	var t: Array = todo[0]
+	var id := "%d" % index[t[0]][t[1]].at
+	if not meshes.has(id):
+		lock.lock()
+		var there := ready_.has(id)
+		lock.unlock()
+		if not there:
+			return
+	todo.pop_front()
+	var node := _many(_mesh(t[0], t[1]))
+	node.multimesh.instance_count = 1
+	node.multimesh.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
+	node.multimesh.set_instance_custom_data(0, Color(1, 1, 1, 16))
+	node.custom_aabb = AABB(Vector3.ONE * -50, Vector3.ONE * 100)
+	node.position = eye_at
+	shown.push_back(node)
 
 
 # A model at a level, made when it is first wanted
@@ -38,6 +87,24 @@ func _mesh(model: int, level: String) -> ArrayMesh:
 	var id := "%d" % e.at
 	if meshes.has(id):
 		return meshes[id]
+	lock.lock()
+	var a: Array = ready_.get(id, [])
+	ready_[id] = []   # (it is done with)
+	lock.unlock()
+	if a.is_empty():
+		a = _arrays(e)
+	var mesh := ArrayMesh.new()
+	for k: int in 2:
+		if a[1 + k].is_empty():
+			continue
+		a[0][Mesh.ARRAY_INDEX] = a[1 + k]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a[0], [], {}, (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[2 if level == "away" else k])
+	meshes[id] = mesh
+	return mesh
+
+
+func _arrays(e: Dictionary) -> Array:
 	var b := bytes.slice(blobs + int(e.at), blobs + int(e.at) + int(e.size)).decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
 	var n := int(e.v)
 	var a := []
@@ -48,16 +115,7 @@ func _mesh(model: int, level: String) -> ArrayMesh:
 	a[Mesh.ARRAY_CUSTOM0] = b.slice(n * 32, n * 36)
 	a[Mesh.ARRAY_CUSTOM1] = b.slice(n * 36, n * 40)
 	var tris := b.slice(n * 40).to_int32_array()
-	var mesh := ArrayMesh.new()
-	for k: int in 2:
-		var part := tris.slice(int(e.solid)) if k else tris.slice(0, int(e.solid))
-		if part.is_empty():
-			continue
-		a[Mesh.ARRAY_INDEX] = part
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[2 if level == "away" else k])
-	meshes[id] = mesh
-	return mesh
+	return [a, tris.slice(0, int(e.solid)), tris.slice(int(e.solid))]
 
 
 # what stands in a square (near.gd)
@@ -126,6 +184,8 @@ func moved(to: Vector2) -> void:
 
 # every frame: who is close by, at which level (the eye in the scene, m)
 func follow(eye: Vector3) -> void:
+	eye_at = eye
+	step()
 	var at := Vector2(eye.x, eye.z)
 	if at.distance_to(chosen_at) < 2.0:
 		return
