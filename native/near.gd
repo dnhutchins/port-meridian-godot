@@ -7,6 +7,8 @@ const Look := preload("res://look.gd")
 const Cars := preload("res://cars.gd")
 const Made := preload("res://made.gd")
 const Lamps := preload("res://lamps.gd")
+const Rain := preload("res://rain.gd")
+const Plumes := preload("res://plumes.gd")
 
 # what has squares of its own: how big (0.1 m), how far it is seen; and what the thread says when one goes
 const SMALL := { "grass": [256.0, 620.0], "litter": [512.0, 660.0], "dirt": [512.0, 930.0], "hedges": [500.0, 1000.0], "trees": [1600.0, 6800.0] }
@@ -27,6 +29,10 @@ var ground := 0.0                # how high the land is under the eye
 var things: Dictionary[String, Dictionary] = {}
 var cars := Cars.new()
 var lamps := Lamps.new()
+var rain := Rain.new()
+var plumes := Plumes.new()
+var covered := false             # you are under the lid of a tunnel
+var shore := false               # there is water near
 var warm := Node3D.new()
 var warm_for := 24              # frames
 var done: Array[Dictionary] = []
@@ -45,6 +51,7 @@ func start(l: Look, name_: String, how_far: float) -> void:
 	reach = 440.0 * view
 	add_child(cars)
 	add_child(lamps)
+	add_child(rain)
 	cars.start(look.colours)
 	thread.start(_work)
 	_warm()
@@ -70,6 +77,8 @@ func _warm() -> void:
 		warm.add_child(n)
 	warm.add_child(lamps.shining(SPECK, false, 50.0))
 	warm.add_child(lamps.shining(SPECK, true, 50.0))
+	warm.add_child(plumes.stand(SPECK.slice(0, 12), false, 50.0))
+	warm.add_child(plumes.stand(SPECK.slice(0, 12), true, 50.0))
 	add_child(warm)
 
 
@@ -82,6 +91,8 @@ func _exit_tree() -> void:
 func _work() -> void:
 	var picture := PmPicture.new()
 	picture.start(seed_name, view)
+	var looked := Vector2(NAN, NAN)
+	var water := false
 	while not stop:
 		lock.lock()
 		var e := eye.duplicate()
@@ -92,8 +103,14 @@ func _work() -> void:
 			continue
 		var job := picture.step(e[0], e[1], e[2], e[3], e[4])
 		var under := picture.height(e[0], e[1])
+		var lid := picture.lid(e[0], e[1], e[2])
+		if not looked.distance_to(Vector2(e[0], e[1])) < 300.0:
+			looked = Vector2(e[0], e[1])
+			water = picture.shore(e[0], e[1])
 		lock.lock()
 		ground = under
+		covered = lid
+		shore = water
 		lacks = picture.lacking() * 0.1
 		if job.is_empty() or job.kind == "wait" or job.kind == "busy":   # (busy: with something that takes more than one turn)
 			waits = not job.is_empty() or e != eye
@@ -251,6 +268,7 @@ func _trees(job: Dictionary, origin: Vector2) -> void:
 			m.buffer = rows
 			var i := MultiMeshInstance3D.new()
 			i.multimesh = m
+			i.layers = 2   # (no shelter from rain)
 			i.visible = false
 			add_child(i)
 			thing.woods.push_back(i)
@@ -331,6 +349,7 @@ func warmed(eye_at: Vector3) -> void:
 		return
 	warm_for -= 1
 	lamps.warming(warm_for > 0, eye_at)
+	rain.warming(warm_for > 8, look.env, eye_at, eye_at)   # (and a few frames without its mirrors, as it will be)
 	cars.parade(warm_for > 0)
 	if warm_for == 0:
 		warm.queue_free()

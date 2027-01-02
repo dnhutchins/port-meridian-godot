@@ -6,9 +6,6 @@ const Trees := preload("res://trees.gd")
 const Made := preload("res://made.gd")
 
 const FINE: Array[String] = ["asphalt", "concrete", "slabs", "tiles", "grass", "gravel"]
-const WEATHER := {   # how much cloud, rain, fog, storm
-	"clear": [0.05, 0.0, 0.0, 0.0], "cloudy": [0.7, 0.0, 0.12, 0.0], "rain": [0.9, 0.7, 0.3, 0.0], "fog": [0.6, 0.0, 1.0, 0.0], "storm": [1.0, 1.0, 0.45, 1.0],
-}
 # the colours of the plain city's sky, 0 to 255 (look.js)
 const NIGHT := Vector3(8, 14, 30)
 const DAY := Vector3(98, 154, 188)
@@ -33,6 +30,7 @@ var still := false              # nothing moves: a picture is being taken
 var by_moon := false
 var sky_at := -1.0
 var last_haze := Vector3.ZERO
+var last_flash := 0.0
 var state := {}                 # what the hour and the weather came to
 
 
@@ -78,6 +76,10 @@ func _ready() -> void:
 	env.ssil_enabled = true
 	env.ssil_radius = 9.0
 	env.ssil_intensity = 1.4
+	env.ssr_max_steps = 72
+	env.ssr_fade_in = 0.12
+	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.6
 	var w := WorldEnvironment.new()
 	w.environment = env
 	add_child(w)
@@ -135,8 +137,8 @@ static func _smooth(v: float) -> float:
 	return v * v * (3.0 - 2.0 * v)
 
 
-# The sky of an hour (minutes from midnight) in a weather, seen from so high above the land (0.1 m): game.js, environment, applyWeather and setFarReach
-func hour(minutes: float, w: Array, above: float) -> Dictionary:
+# The sky of an hour (minutes from midnight) in a weather (weather.gd), lit by lightning or not, seen from so high above the land (0.1 m): game.js, environment, applyWeather and setFarReach
+func hour(minutes: float, w: PackedFloat64Array, above: float, flash := 0.0) -> Dictionary:
 	var cloud: float = w[0]
 	var rain: float = w[1]
 	var fog: float = w[2]
@@ -156,8 +158,14 @@ func hour(minutes: float, w: Array, above: float) -> Dictionary:
 	var to := (8200.0 + 2200.0 * day) * (1.0 - 0.83 * fog) * (1.0 - 0.22 * rain) * (1.0 + (view - 1.0) * (1.0 - fog))
 	var far := _smooth((above - 90.0) / 1400.0)   # the haze lifts as you climb
 	var clear := (1.0 - 0.83 * fog) * (1.0 - 0.22 * rain) * (1.0 - 0.25 * storm)
+	var lit := Vector3.ONE * (0.24 + 0.76 * day) + Vector3(0.1, 0.02, -0.05) * dusk   # the light on what has no light of its own worked out: smoke
+	lit = lit.clamp(Vector3.ZERO, Vector3.ONE) * (1.0 - (cloud * 0.24 + storm * 0.14 + fog * 0.06) * day)
+	if flash > 0.0:
+		lit = (lit + Vector3.ONE * flash * 0.55).min(Vector3.ONE)
+		top = top.lerp(Vector3(205, 212, 238), flash * 0.65)
+		haze = haze.lerp(Vector3(220, 224, 240), flash * 0.55)
 	return {
-		"sun": Vector3(cos(round_) * cos(high), sin(high), sin(round_) * cos(high)), "day": day, "night": maxf(1.0 - day, clampf(cloud * 0.2 + storm * 0.32 + fog * 0.3 + rain * 0.12, 0.0, 0.55)), "dusk": dusk, "haze": haze, "top": top,
+		"flash": flash, "lit": lit, "wind": w[4], "wet": w[5], "sun": Vector3(cos(round_) * cos(high), sin(high), sin(round_) * cos(high)), "day": day, "night": maxf(1.0 - day, clampf(cloud * 0.2 + storm * 0.32 + fog * 0.3 + rain * 0.12, 0.0, 0.55)), "dusk": dusk, "haze": haze, "top": top,
 		"fog": fog, "from": lerpf(from, maxf(from, 3000.0 * clear), far), "to": lerpf(to, maxf(to, 62000.0 * 1.3 * clear), far), "cloud": cloud, "storm": storm, "rain": rain, "clear": 1.0 - clampf(cloud * 1.05, 0.0, 0.97), "hills": 1.0 - far,
 	}
 
@@ -196,7 +204,8 @@ func light(h: Dictionary, wind := Vector2(-16.6, 3.6)) -> void:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if moon else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	env.tonemap_exposure = lerpf(1.3, 0.56, day) * (1.0 - 0.12 * h.dusk * day)
 	var mid := _linear((haze + top) / 2.0)
-	var grey: float = (mid.r * 0.3 + mid.g * 0.5 + mid.b * 0.2) * bright + 0.016 * night * (1.0 + 0.6 * h.cloud)
+	var grey: float = (mid.r * 0.3 + mid.g * 0.5 + mid.b * 0.2) * bright + 0.016 * night * (1.0 + 0.6 * h.cloud) + 0.5 * h.flash
+	h.grey = grey
 	var far := _linear(haze)
 	var level := maxf(1e-4, far.r * 0.3 + far.g * 0.5 + far.b * 0.2)
 	var hue := Vector3(far.r, far.g, far.b) / level   # at night the shade has the sky's colour, a city's own light in the air
@@ -212,12 +221,13 @@ func light(h: Dictionary, wind := Vector2(-16.6, 3.6)) -> void:
 	env.fog_depth_end = h.to * 0.1
 	env.fog_light_energy = bright
 	var now := Time.get_ticks_msec() / 1000.0   # the sky is worked out anew ten times a second, for its clouds
-	if now - sky_at < 0.1 and last_haze.distance_to(haze) < 0.01:
+	if now - sky_at < 0.1 and last_haze.distance_to(haze) < 0.01 and absf(h.flash - last_flash) < 0.02:
 		return
 	sky_at = now
 	last_haze = haze
+	last_flash = h.flash
 	for p: Array in [["hor", haze], ["top", top], ["sun_dir", s], ["sun_col", shine], ["town", Vector3(0.034, 0.027, 0.021) * night * (1.0 + 0.8 * h.cloud) * h.get("glow", 0.0)], ["stars", night], ["day", day], ["dusk", h.dusk * h.clear], ["cloud", h.cloud],
-			["dark", h.storm], ["bright", bright], ["flash", 0.0], ["hills", h.hills], ["t", 40.0 if still else fmod(now, 36000.0)], ["glow_at", h.get("glow_at", NO_GLOW)], ["glow_c", h.get("glow_c", NO_HUE)]]:
+			["dark", h.storm], ["bright", bright], ["flash", h.flash], ["hills", h.hills], ["t", 40.0 if still else fmod(now, 36000.0)], ["glow_at", h.get("glow_at", NO_GLOW)], ["glow_c", h.get("glow_c", NO_HUE)]]:
 		sky.set_shader_parameter(p[0], p[1])
 
 

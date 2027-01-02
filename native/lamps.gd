@@ -14,7 +14,9 @@ var halo := _look("", "halo")
 var beam := _look("#define BEAM\n", "halo")
 var points := ShaderMaterial.new()
 var far_lamps := ShaderMaterial.new()
+var streak := ShaderMaterial.new()
 var halos := MultiMeshInstance3D.new()
+var streaks := MultiMeshInstance3D.new()   # the lamps mirrored in a wet street
 var beams := MultiMeshInstance3D.new()
 var quad := QuadMesh.new()
 var twice := QuadMesh.new()     # (the far lamps' shader counts from -1 to 1)
@@ -63,7 +65,8 @@ func _init() -> void:
 	a[Mesh.ARRAY_VERTEX] = v
 	var turned := ArrayMesh.new()
 	turned.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	for p: Array in [[halos, quad, halo], [beams, turned, beam]]:
+	streak.shader = Made.shader(MODE.replace("shadows_disabled", "shadows_disabled, depth_test_disabled") + "#include \"res://shaders/streak.gdshaderinc\"\n")
+	for p: Array in [[halos, quad, halo], [beams, turned, beam], [streaks, quad, streak]]:
 		_many(p[0], p[1], p[2], PackedFloat32Array())
 		p[0].custom_aabb = BOX
 		add_child(p[0])
@@ -88,12 +91,13 @@ static func _many(n: MultiMeshInstance3D, mesh: Mesh, look: Material, rows_: Pac
 		m.buffer = rows_
 	n.multimesh = m
 	n.material_override = look
+	n.layers = 2
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 # while the world loads: one of everything that comes with the night, by day as well, so that the card's programs for it are made then (near.gd)
 func warming(on: bool, at: Vector3) -> void:
-	for n: MultiMeshInstance3D in [halos, beams]:
+	for n: MultiMeshInstance3D in [halos, beams, streaks]:
 		if count == 0:
 			n.multimesh.instance_count = 1 if on else 0
 		n.visible = n.visible or on
@@ -127,7 +131,7 @@ func take(job: Dictionary) -> void:
 	rows = job.rows
 	count = job.count
 	middle = Vector2(job.x, job.y)
-	for n: MultiMeshInstance3D in [halos, beams]:
+	for n: MultiMeshInstance3D in [halos, beams, streaks]:
 		if n.multimesh.instance_count != job.glow.size() / 20:
 			n.multimesh.instance_count = job.glow.size() / 20
 		n.multimesh.buffer = job.glow
@@ -135,7 +139,7 @@ func take(job: Dictionary) -> void:
 
 
 # every frame: where the list lies in the scene, how bright the lamps burn, and which of them are Godot's own. `air`: how much there is in it to light up
-func show_(origin: Vector2, dark: float, air: float, camera: Camera3D, focal: float, sight: float, clock: float) -> void:
+func show_(origin: Vector2, dark: float, air: float, wet: float, camera: Camera3D, focal: float, sight: float, clock: float) -> void:
 	var burn := dark * smoothstep(0.12, 0.4, dark) if count > 0 else 0.0
 	var off := (middle - origin) * 0.1
 	var corner := off - Vector2(896, 896)
@@ -144,8 +148,10 @@ func show_(origin: Vector2, dark: float, air: float, camera: Camera3D, focal: fl
 	beams.position = halos.position
 	halos.visible = burn > 0.001
 	beams.visible = burn > 0.001 and air > 0.01
+	streaks.position = halos.position
+	streaks.visible = burn > 0.001 and wet > 0.03
 	var eye := camera.position
-	for m: ShaderMaterial in [halo, beam, points, far_lamps]:
+	for m: ShaderMaterial in [halo, beam, streak, points, far_lamps]:
 		m.set_shader_parameter("cam", eye)
 		m.set_shader_parameter("focal_px", focal)
 	for m: ShaderMaterial in [halo, beam]:

@@ -1,6 +1,6 @@
 # The native game, step 3: the picture
 
-Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; parts 1 to 4 are built (their sections "As built", at the end), parts 1 to 3 measured on the owner's card; part 5, weather, is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
+Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; parts 1 to 5 are built (their sections "As built", at the end), parts 1 to 3 measured on the owner's card; part 6, far away and the quality levels, is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
 
 ## 1. In short
 
@@ -138,3 +138,13 @@ Lots, trees, lamps and cars have 3.4 ms of the card (middle) and about 260 MB to
 - **No lamp jumps**: `check/lamps.gd` rides through the city at 900 and 216 km/h; each lamp is as bright by a new list as by the one before. Found with it: a large town's litter was strewn in one go, 566 ms in which no list came. It is done a road at a time now, and the longest single job is about 80 ms.
 - **Nightfall without a stop**: what first shows at night is made ready while the world loads, by daylight and then again under a lamp, since soft shadows from one give every surface a program of its own.
 - Not there yet: lamps mirrored in the wet street (part 5), lit windows beyond 0.9 km (part 6), headlights (step 4).
+
+### As built: part 5 (weather), 2027-01-02
+
+- **The weather itself** is `weather.gd`: the game's spells, worked out from the city's name and the clock, how the streets dry, the wind, and lightning, all held against the browser game's at nine moments and over 200 s of storm: the same. R goes through the weathers; the first of them changes by itself.
+- **Rain and wet** are `rain.gd` (0.1's `Rain.cs`): 9,000 streaks that stop at roofs, bridges and awnings, by a small picture from straight above; rings in puddles; the street mirrors what is on the screen, and lamps that aren't (`shaders/streak.gdshaderinc`). Under the lid of a tunnel it is dry. Water within 600 m is mirrored in any weather.
+- **Smoke, flames and wind turbines** are `plumes.gd` with two shaders. In 0.1 the JavaScript worked out every puff and blade anew in each step; here they are laid out once, with the world, and move on the card by the clock. So they are there as far as the world is made (8 km), near and far by one shape.
+- **Against 0.1** (points in 100 visibly different, clock and wind held still): in the rain crossing 0.6, square, shops and roof 0.4; the wind farm 0.3 at noon, 0.2 at night; smoke 2.5 at noon, 2.0 at night, nearly all of it far towers that the copy of 0.1 doesn't have (part 6). All other places as before.
+- **On purpose not as in 0.1:** turbines have the sun's light on them and cast a shadow; a plume far off has as many puffs as near, each fainter, where 0.1 took some out at 250 and 800 m.
+- **Nothing is made for the card when rain begins** (checked over noon, night, rain). `--measure` has a fourth ride: the streets at night in the rain.
+- Not there yet: drops on the windscreen, spray from tyres, thunder (steps 4 and 5).

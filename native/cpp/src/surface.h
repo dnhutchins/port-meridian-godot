@@ -21,7 +21,7 @@ public:
 	static size_t limit;                                               // a memory of the land larger than this (bytes) is given up for a fresh one
 	void follow(double x, double y, double reach, double keep);        // the same bit by bit, from the thread; what is further than keep goes
 	bool there(double x, double y, double reach, bool anywhere = false);   // (anywhere: even far from where you are; it may take a while to say)
-	 size_t count() const { return units.size(); } size_t made = 0;
+	 uint32_t number() const { return land->W.seed; } size_t count() const { return units.size(); } size_t made = 0;
 	double offset(double x, double y) const;                           // how far the street, a pavement or a lawn is above the land
 	double ground(double x, double y), street(double x, double y) { return ground(x, y) + offset(x, y); } Stand stand(double x, double y, double z = NAN);
 	bool solid(double x, double y, double hl, double hw, double z, double margin = 2, bool big = false, bool plain = false); bool rail(double x, double y, double r, double z);   // a wall for a body whose floor is at z; the parapets, tunnel walls and columns of a road

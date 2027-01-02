@@ -15,6 +15,7 @@ const COUNTRY := 5.0          # so far its houses and trees are there
 const TOWN_REACH := 110000.0   # a town is made when it is nearer than this (11 km)
 const Look := preload("res://look.gd")
 const Near := preload("res://near.gd")
+const Weather := preload("res://weather.gd")
 const LENS := 1.08               # how long the lens is, for a picture one high; and where in it the horizon stands
 const HORIZON := 0.405
 const HOURS := { "noon": 780.0, "dusk": 1060.0, "night": 1380.0, "rain": 1380.0 }
@@ -64,7 +65,8 @@ var plain_shader := Shader.new()
 var look := Look.new()
 var near := Near.new()             # all there is within 0.9 km, as the game draws it
 var hour := 780.0                   # minutes from midnight
-var weather := "clear"
+var weather := Weather.new()
+var dry := 0.0                      # 1 under the lid of a tunnel: no rain, and the road dries as you come in
 var house_look := ShaderMaterial.new()
 var leaf := SphereMesh.new()
 var far_leaf := SphereMesh.new()
@@ -131,12 +133,16 @@ func _ready() -> void:
 	thing_look.set_shader_parameter("tint", Color.WHITE)
 	block.material = thing_look
 	surface.start(seed_name)
+	weather.start(surface.number())
 	no_card = _no_card()
 	add_child(look)
 	add_child(near)
 	near.start(look, seed_name, look.view)
 	_time(options.get("hour", ""))
+	if options.has("weather"):   # live, clear, cloudy, rain, fog or storm
+		weather.fixed = options.weather
 	camera.far = 9000.0
+	camera.cull_mask &= ~(1 << 19)   # (what only the picture from above sees: rain.gd)
 	add_child(camera)
 	add_child(room)
 	label.position = Vector2(16, 12)
@@ -225,8 +231,9 @@ func _work() -> void:
 		var y: float = job.key.y * TILE
 		var middle := Vector2(x + TILE / 2, y + TILE / 2)
 		var cells := 160 if job.fine else 40
-		job.ground = world.ground(x, y, TILE, cells, middle.x, middle.y)
-		job.lines = world.lines(x, y, TILE, not job.fine, middle.x, middle.y)
+		if not bare:
+			job.ground = world.ground(x, y, TILE, cells, middle.x, middle.y)
+			job.lines = world.lines(x, y, TILE, not job.fine, middle.x, middle.y)
 		if job.level > 0:
 			job.country = world.country(x, y, TILE, job.fine, middle.x, middle.y)
 		job.middle = middle
@@ -250,12 +257,10 @@ func _id(job: Dictionary) -> String:
 
 
 # ---- what should stand round you, and what may go
-var bare := false                  # only what is near: for comparing
+var bare := false                  # only what is near, and what moves, shines and smokes further off: for comparing
 
 
 func _stream() -> void:
-	if bare and look.state.get("night", 0.0) < 0.3:   # (at night the towns further off shine)
-		return
 	var here := Vector2(at.x, at.y) / TILE
 	var middle := Vector2i(here.floor())
 	var list: Array[Dictionary] = []
@@ -263,7 +268,7 @@ func _stream() -> void:
 		for dy: int in range(-REACH, REACH + 1):
 			var key := middle + Vector2i(dx, dy)
 			var away := (Vector2(key) + Vector2(0.5, 0.5)).distance_to(here)
-			if away > REACH or bare:
+			if away > (COUNTRY if bare else REACH):
 				continue
 			var level := 2 if away < FINE else (1 if away < COUNTRY else 0)
 			var tile: Dictionary = tiles.get(key, {})
@@ -311,11 +316,14 @@ func _take() -> bool:
 	if not old.is_empty():
 		old.node.queue_free()
 	var node := Node3D.new()
-	var g: Array = job.ground
-	_surface(node, { Mesh.ARRAY_VERTEX: g[0], Mesh.ARRAY_NORMAL: g[1], Mesh.ARRAY_COLOR: g[2], Mesh.ARRAY_INDEX: g[3] }, ground_look)
-	_flat(node, job.lines[0], street_look, job.lines[1])
+	if job.has("ground"):
+		var g: Array = job.ground
+		_surface(node, { Mesh.ARRAY_VERTEX: g[0], Mesh.ARRAY_NORMAL: g[1], Mesh.ARRAY_COLOR: g[2], Mesh.ARRAY_INDEX: g[3] }, ground_look)
+		_flat(node, job.lines[0], street_look, job.lines[1])
 	if job.has("country"):
-		_built(node, job.country, job.fine)
+		if not bare:
+			_built(node, job.country, job.fine)
+		_moving(node, job.country, 1400.0)
 	node.position = _place(job.middle)
 	node.visible = room_kind.is_empty()
 	add_child(node)
@@ -362,12 +370,21 @@ func _town_in(job: Dictionary) -> void:
 	towns[job.key] = { "node": node, "middle": job.middle }
 	if t.has("glow"):
 		near.lamps.hues[job.key] = t.glow
-	if not t.points.is_empty():
-		node.add_child(near.lamps.shining(t.points, false, 1800.0))
+	_moving(node, t, 1800.0)
 	if not t.lamps.is_empty():
 		towns[job.key].lamps = near.lamps.shining(t.lamps, true, 1800.0)
 		node.add_child(towns[job.key].lamps)
 	towns_made += 1
+
+
+# what turns, smokes and shines
+func _moving(node: Node3D, t: Dictionary, wide: float) -> void:
+	if not t.points.is_empty():
+		node.add_child(near.lamps.shining(t.points, false, wide))
+	if not t.mills.is_empty():
+		node.add_child(near.plumes.stand(t.mills, false, wide))
+	if not t.smokes.is_empty():
+		node.add_child(near.plumes.stand(t.smokes, true, wide))
 
 
 func _built(node: Node3D, t: Dictionary, near: bool) -> void:
@@ -438,13 +455,19 @@ func _process(delta: float) -> void:
 	if room_kind.is_empty():
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
 		camera.set_frustum(0.25 / LENS, Vector2(0, (HORIZON - 0.5) * 0.25 / LENS), 0.25, 9000.0)   # the horizon stands above the middle, as in 0.1
-	var state := look.hour(hour, Look.WEATHER[weather], at.z - near.ground)
+	var clock := 40.0 if look.still else Time.get_ticks_msec() / 1000.0
+	var air := weather.at(clock, delta, look.still)
+	var state := look.hour(hour, air, at.z - near.ground, 0.0 if look.still else weather.flash(clock))
+	dry = move_toward(dry, 1.0 if near.covered else 0.0, delta * 2.5)
 	near.lamps.sky(Vector2(at.x, at.y), state, delta if not look.still else 9.0)
-	look.light(state)
+	look.light(state, weather.gust)
 	look.eye(camera.position, origin)
 	near.follow(at, look.state.night, look.state.to, origin, maxf(1.5, delta * 150.0))
 	near.cars.follow(camera.position)
-	near.lamps.show_(origin, state.night, clampf(state.fog * 0.9 + state.rain * 0.55, 0.0, 1.0), camera, LENS * get_viewport().get_visible_rect().size.y, minf(62000.0, state.to), 40.0 if look.still else Time.get_ticks_msec() / 1000.0)
+	var focal := LENS * get_viewport().get_visible_rect().size.y
+	near.lamps.show_(origin, state.night, clampf(state.fog * 0.9 + state.rain * 0.55, 0.0, 1.0), state.wet * (1.0 - dry), camera, focal, minf(62000.0, state.to), clock)
+	near.rain.show_(look.env, state.wet * (1.0 - dry), state.rain * (1.0 - dry), weather.gust, camera.position, Vector3(at.x, at.z, at.y) * 0.1, focal, Vector3.ONE * (state.grey * 0.9 + 0.02) * (0.5 + 0.5 * state.day), look.still, near.shore)
+	near.plumes.follow(camera.position, focal, clock, state.lit, weather.wind, state.wind, state.night > 0.3)
 	for t: Dictionary in towns.values():
 		if t.has("lamps"):   # its lamps as points, from 420 m on where the lamps themselves are there
 			t.lamps.set_instance_shader_parameter("inst", Vector4(0, 1, smoothstep(150.0, 420.0, near.lacking), 0))
@@ -471,7 +494,7 @@ func _process(delta: float) -> void:
 	if not room_kind.is_empty():
 		label.text = "%s, %.0f by %.0f m.   E: out" % [room_kind, room_size.x, room_size.y]
 		return
-	label.text = ("NO GRAPHICS CARD: the processor draws this, so it is very slow.  ./fly.sh --measure  says why.\n" if no_card else "") + "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   G: on foot, and up again.   E: into the nearest building, and out.   Escape: out.%s" % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size(), "\non foot: " + on if walking else ""]
+	label.text = ("NO GRAPHICS CARD: the processor draws this, so it is very slow.  ./fly.sh --measure  says why.\n" if no_card else "") + "%s   %s   %d m up   %d frames a second   %d squares, %d to come\nW A S D, mouse, Space and X: fly.   Shift: faster.   G: on foot, and up again.   E: into the nearest building, and out.   T: the hour.   R: the weather (%s).   Escape: out.%s" % [seed_name, _town(), at.z * 0.1, Engine.get_frames_per_second(), tiles.size(), wanted.size(), weather.fixed if weather.fixed != "live" else "it changes by itself", "\non foot: " + on if walking else ""]
 
 
 func _town() -> String:
@@ -532,7 +555,7 @@ var time := "noon"
 func _time(name_: String) -> void:
 	time = name_ if HOURS.has(name_) else "noon"
 	hour = HOURS[time]
-	weather = "rain" if time == "rain" else "clear"
+	weather.fixed = "rain" if time == "rain" else "clear"
 
 
 func _input(event: InputEvent) -> void:
@@ -551,9 +574,11 @@ func _input(event: InputEvent) -> void:
 			KEY_G:
 				walking = not walking
 				falling = 0.0
-			KEY_T:   # the next hour: noon, dusk, night; with rain in the air
-				var names := HOURS.keys()
-				_time(names[(names.find(time) + 1) % names.size()])
+			KEY_T:   # the next hour: noon, dusk, night
+				time = { "noon": "dusk", "dusk": "night" }.get(time, "noon")
+				hour = HOURS[time]
+			KEY_R:   # the next weather; the first of them changes by itself
+				weather.fixed = Weather.ORDER[(Weather.ORDER.find(weather.fixed) + 1) % Weather.ORDER.size()]
 			KEY_SHIFT when not walking:
 				speed = (speed + 1) % SPEEDS.size()
 
@@ -582,7 +607,7 @@ func _settled() -> void:
 	while true:
 		await get_tree().process_frame
 		lock.lock()
-		var over: bool = wanted.is_empty() and done.is_empty() and making.is_empty() and (bare or not tiles.is_empty()) and near.settled
+		var over: bool = wanted.is_empty() and done.is_empty() and making.is_empty() and not tiles.is_empty() and near.settled
 		lock.unlock()
 		if over:
 			break
@@ -714,12 +739,7 @@ func _compare(folder: String) -> void:
 			await get_tree().process_frame
 			near.fresh()
 			_picture(false)
-			while not (near.settled if bare and h != "night" and h != "rain" else false):
-				if bare and h != "night" and h != "rain":
-					await get_tree().process_frame
-				else:
-					await _settled()
-					break
+			await _settled()
 			_picture(true)
 			for k: int in 8:
 				await get_tree().process_frame
@@ -796,18 +816,18 @@ func _measure() -> void:
 	said.push_back("all that stands within %.0f km is there after %.1f s: %d squares of land, %d towns" % [REACH * TILE / 10000.0, (Time.get_ticks_msec() - t0) / 1000.0, tiles.size(), towns.size()])
 	var before := made
 	var towns_before := towns_made
-	# 30 s along the streets of the city the world starts with, at 90 km/h and as high as a driver's eyes: by day, then the same at night
+	# 30 s along the streets of the city the world starts with, at 90 km/h and as high as a driver's eyes: by day, then the same at night, and in the rain
 	while not surface.there(0, 0, 9000.0):
 		surface.follow(0, 0, 9000.0, 14000.0)
 		await get_tree().process_frame
 	var way := surface.way(-7000, 2600, 7000, 1200)
-	for h: String in ["noon", "night"]:
+	for h: String in ["noon", "night", "rain"]:
 		_time(h)
 		at = Vector3(way[0].x, way[0].y, surface.height(way[0].x, way[0].y) + 17.0)
 		await get_tree().process_frame
 		near.fresh()
 		await _settled()
-		said.push_back("%s in the streets, %s" % [h, await _timed(view, 30.0, func(t: float) -> void: _along(way, t * 250.0))])
+		said.push_back("%s in the streets, %s" % [{ "rain": "night and rain" }.get(h, h), await _timed(view, 30.0, func(t: float) -> void: _along(way, t * 250.0))])
 	_time("noon")
 	at = Vector3(1500, 11500, 4000)
 	turn = Vector2(0.8, -0.1)

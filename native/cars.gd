@@ -166,6 +166,7 @@ func drop(key: Vector2i) -> void:
 
 func _many(mesh: Mesh) -> MultiMeshInstance3D:
 	var node := MultiMeshInstance3D.new()
+	node.layers = 2   # (no shelter from rain)
 	node.multimesh = MultiMesh.new()
 	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	node.multimesh.use_custom_data = true
