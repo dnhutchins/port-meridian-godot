@@ -20,6 +20,7 @@ const PATCHES = [
   ['twice as many things hidden', 'if(list.length<64)list.push(h[1],h[2]);', 'if(list.length<128)list.push(h[1],h[2]);', 1],
   ['a lot with its fence down has a layer of its own', 'if(propKept(L)&&!PROP_FB.has(L))continue;', 'if(propKept(L)||PROP_FB.has(L))continue;', 1],
   ['the same, wire', "if(L.fence!=='chain')continue;const cx", "if(L.fence!=='chain'||PROP_FB.has(L))continue;const cx", 1],
+  ['a driver further off before the people\'s models are in: they have no trousers of their own, so in full, as in the browser', 'if(!drawPersonModel(p,lod))drawPed(p,lod);', 'if(!drawPersonModel(p,lod))drawPed(p,p.pants===undefined?2:lod);', 1],
   ['signals apart from the other props', '  for(const p of signalProps){\n    if(d2', '  if(__props!==2)for(const p of signalProps){\n    if(d2', 1],
   ['a signal that is down', 'const k=knockOf(p.id);if(k){drawProp(p,propPose(p,k,tt),night);continue;}', 'if(knockOf(p.id))continue;', 1],
   ['the other props', '  W.propsNear(c.x,c.y,PROP_R+20,p=>{', '  if(__props===1)return;W.propsNear(c.x,c.y,PROP_R+20,p=>{', 1],
