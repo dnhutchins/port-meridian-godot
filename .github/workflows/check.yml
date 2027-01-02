@@ -129,11 +129,12 @@ jobs:
       - name: In standard Godot
         run: |
           curl -sSfL -o "$RUNNER_TEMP/g.zip" https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip; unzip -q "$RUNNER_TEMP/g.zip" -d "$RUNNER_TEMP"; G="$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64"; cd native
-          timeout 120 "$G" --headless --path . --import; timeout 120 "$G" --headless --path . -- --check; timeout 260 "$G" --headless --path . -- --measure; timeout 120 "$G" --headless --path . -- --walk; timeout 240 "$G" --headless --path . -- --far; timeout 120 "$G" --headless --path . -s check/ride.gd
+          timeout 120 "$G" --headless --path . --import; timeout 120 "$G" --headless --path . -- --check; timeout 260 "$G" --headless --path . -- --measure; timeout 120 "$G" --headless --path . -- --walk; timeout 240 "$G" --headless --path . -- --far; timeout 120 "$G" --headless --path . -s check/ride.gd; timeout 120 "$G" --headless --path . -s check/lamps.gd
       - name: The picture against 0.1's
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers > /dev/null; cd native
           timeout 600 xvfb-run -a -s "-screen 0 960x540x24" "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" --path . --audio-driver Dummy --resolution 960x540 -- --compare="$RUNNER_TEMP/pictures" --against="$PWD/compare/things" --bare --most=3.5 --places=0,2,6,8,9,10,11,12,13,15 --hours=noon
+          timeout 600 xvfb-run -a -s "-screen 0 960x540x24" "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" --path . --audio-driver Dummy --resolution 960x540 -- --compare="$RUNNER_TEMP/pictures" --against="$PWD/compare/things" --bare --most=2.5 --places=0,6,9,12,13,15 --hours=night
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: native-pictures, path: "${{ runner.temp }}/pictures", retention-days: 14 }

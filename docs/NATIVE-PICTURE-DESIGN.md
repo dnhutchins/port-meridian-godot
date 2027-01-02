@@ -1,6 +1,6 @@
 # The native game, step 3: the picture
 
-Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; parts 1, 2 and 3 are built (their sections "As built", at the end), part 1 and 2 measured on the owner's card; part 4, night, is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
+Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; parts 1 to 4 are built (their sections "As built", at the end), parts 1 to 3 measured on the owner's card; part 5, weather, is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
 
 ## 1. In short
 
@@ -127,3 +127,14 @@ Lots, trees, lamps and cars have 3.4 ms of the card (middle) and about 260 MB to
 | Memory | 2,242 MB | **2,729 MB** | 3,167 (aim 2,500) |
 
 **Put right after it, and measured again on the card the same day:** the long frame was the card's driver making programs for the first parked cars seen from close by, and their meshes being unpacked. All models are unpacked beside the game and made while the world loads, and every material is shown once then, too small to be seen (`made.gd`, `cars.gd`, `near.gd`). And each text of a shader is one shader now, however many materials have it: there were three and more of the same, and one takes some 50 MB with the driver. Drawn by the processor over the same way: 13 programs made in the middle of it before, none now; 4,367 MB before, 2,835 now. `--measure` says when the longest frame came and how many programs were made on the way. On the owner's card then: the longest frame of the three rides 19.3 ms, no programs made on the way, 2,058 MB (184 less than with part 2), all within 13 km there after 2.3 s, and the card's work as in the table.
+
+### As built: part 4 (night), 2027-01-02
+
+- **The lights that stand still** are `cpp/src/lights.cpp`: street lamps, each with how far off the walls round it are in 64 directions, the masts of raised roads, what shops, entrances and roof signs throw on the street, an airport's floodlights, tunnels. The list is 0.1's to the last bit (13,068 lights at nine places in three worlds, `check/picture.sh`), and so are the masts' shapes. The table and the grid the shaders look into are made there as well, on the picture's thread, before anything else that waits: a late lamp would come up before your eyes.
+- **Lamps** are `lamps.gd` (0.1's `Lamps.cs`): the glow, the cones that mist shows, and Godot's own lights with shadows for the six nearest street lamps.
+- **What only shines** is one shader, `shaders/points.gdshaderinc`: signals, beacons on towers and elevators, an airport's runway, approach and glide path lights, the lamps of raised roads far off. What changes by the clock or by where you stand is worked out on the card, so nothing is sent anew. In 0.1 they were written down again in every step.
+- **Far towns**: their street lamps as points, and their light in the sky, each in its own colour once the town has been made.
+- **Against 0.1** (points in 100 visibly different; its clock held still, without what moves): at night the tunnel 0.1, church, shops, square, deck and station 0.3 to 0.4, crossing, roof and street 0.5 to 0.6, homes 0.8, factory 1.1, airport 1.6, smoke 2.0; at dusk crossing, shops, square and roof 0.3 to 0.8. What is over 1 is nearly all on the horizon: which of the far lamps are left out, the roads there, and far towers, which the copy of 0.1 doesn't have (part 6).
+- **No lamp jumps**: `check/lamps.gd` rides through the city at 900 and 216 km/h; each lamp is as bright by a new list as by the one before. Found with it: a large town's litter was strewn in one go, 566 ms in which no list came. It is done a road at a time now, and the longest single job is about 80 ms.
+- **Nightfall without a stop**: what first shows at night is made ready while the world loads, by daylight and then again under a lamp, since soft shadows from one give every surface a program of its own.
+- Not there yet: lamps mirrored in the wet street (part 5), lit windows beyond 0.9 km (part 6), headlights (step 4).

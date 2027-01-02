@@ -16,6 +16,8 @@ const HAZE_NIGHT := Vector3(28, 38, 60)
 const HAZE_DAY := Vector3(200, 212, 200)
 const DUSK := Vector3(234, 150, 98)
 const TONES := [Vector3(1, .84, .59), Vector3(1, .72, .42), Vector3(1, .81, .56), Vector3(1, .89, .70), Vector3(1, .95, .84), Vector3(.89, .95, 1), Vector3(.78, .88, 1), Vector3(.86, 1, .86), Vector3(.72, .83, 1), Vector3(1, .6, .24), Vector3(.86, .92, 1), Vector3(1, .87, .66)]
+const NO_GLOW: PackedVector4Array = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
+const NO_HUE: PackedVector3Array = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 const GIVEN := 0.8              # the light that comes back from the ground, beside what the picture itself gives back (SSIL)
 
 var view := 2.0                 # how many times the usual distance detail reaches
@@ -156,7 +158,7 @@ func hour(minutes: float, w: Array, above: float) -> Dictionary:
 	var clear := (1.0 - 0.83 * fog) * (1.0 - 0.22 * rain) * (1.0 - 0.25 * storm)
 	return {
 		"sun": Vector3(cos(round_) * cos(high), sin(high), sin(round_) * cos(high)), "day": day, "night": maxf(1.0 - day, clampf(cloud * 0.2 + storm * 0.32 + fog * 0.3 + rain * 0.12, 0.0, 0.55)), "dusk": dusk, "haze": haze, "top": top,
-		"from": lerpf(from, maxf(from, 3000.0 * clear), far), "to": lerpf(to, maxf(to, 62000.0 * 1.3 * clear), far), "cloud": cloud, "storm": storm, "rain": rain, "clear": 1.0 - clampf(cloud * 1.05, 0.0, 0.97), "hills": 1.0 - far,
+		"fog": fog, "from": lerpf(from, maxf(from, 3000.0 * clear), far), "to": lerpf(to, maxf(to, 62000.0 * 1.3 * clear), far), "cloud": cloud, "storm": storm, "rain": rain, "clear": 1.0 - clampf(cloud * 1.05, 0.0, 0.97), "hills": 1.0 - far,
 	}
 
 
@@ -215,7 +217,7 @@ func light(h: Dictionary, wind := Vector2(-16.6, 3.6)) -> void:
 	sky_at = now
 	last_haze = haze
 	for p: Array in [["hor", haze], ["top", top], ["sun_dir", s], ["sun_col", shine], ["town", Vector3(0.034, 0.027, 0.021) * night * (1.0 + 0.8 * h.cloud) * h.get("glow", 0.0)], ["stars", night], ["day", day], ["dusk", h.dusk * h.clear], ["cloud", h.cloud],
-			["dark", h.storm], ["bright", bright], ["flash", 0.0], ["hills", h.hills], ["t", 40.0 if still else fmod(now, 36000.0)], ["glow_at", PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])], ["glow_c", PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])]]:
+			["dark", h.storm], ["bright", bright], ["flash", 0.0], ["hills", h.hills], ["t", 40.0 if still else fmod(now, 36000.0)], ["glow_at", h.get("glow_at", NO_GLOW)], ["glow_c", h.get("glow_c", NO_HUE)]]:
 		sky.set_shader_parameter(p[0], p[1])
 
 

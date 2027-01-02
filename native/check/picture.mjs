@@ -9,7 +9,16 @@ globalThis.__land=(x,y)=>__rec(()=>{for(let i=0;i<1400;i+=140)for(let j=0;j<1400
 globalThis.__roads=(ix,iy,d)=>{const M=[];for(const u of units.values())for(const p of u.pieces||[])if(Math.floor(p.mx/1400)===ix&&Math.floor(p.my/1400)===iy)M.push(p);return __rec(()=>{for(const p of M){recordPiece(p,d);}},ix*1400,iy*1400);};
 const bush0=__bush;__bush=()=>{};
 globalThis.__grass=(x,y)=>__rec(()=>{__grassR=GCELL-.001;drawClutter({x:(x+.5)*256,y:(y+.5)*256,z:0,sin:0,cos:1});__grassR=0;},x*256,y*256);
-farLight=()=>{};   // (points of light come with the night)
+farLight=()=>{};   // (points of light are the shader's)
+globalThis.__masts=(ix,iy,far)=>{const M={rec:[],normals:[0,0,1],factors:[],objs:[]},R=[],here=p=>Math.floor(p.x/1400)===ix&&Math.floor(p.y/1400)===iy,obj=p=>M.objs.push({cx:p.x,cy:p.y,flags:0})-1,A=AP_VIS,E=env,rp=roadPaths;AMB=.6;
+  for(const r of rp)if(r&&r.masts)for(const m of r.masts)if(here(m)){const all=r.masts;r.masts=[m];try{recProp(M,R,obj(m),[900*VIEW],2400*VIEW,0,true,0,(d,lt)=>{env={...E,night:lt?1:0};const keep=rp.filter(q=>q&&q!==r&&q.masts).map(q=>[q,q.masts]);for(const[q]of keep)q.masts=null;try{drawExpressLamps({x:m.x+d,y:m.y,z:0,sin:0,cos:1});}finally{for(const[q,l]of keep)q.masts=l;}},far);}finally{r.masts=all;env=E;}}
+  for(const u of units.values()){const a=u.layout&&u.layout.airport;if(!(a&&a.w>0&&a.runways&&a.runways.length))continue;const ap=u.__ap||(u.__ap=airportOf({...a,pads:a.pads||[],taxiways:a.taxiways||[],masts:a.masts||[],tier:a.tier||'regional'},[]));
+    for(const P of ap.posts)if(here(P)){AP_VIS=[[{...ap,posts:[P],masts:[],lights:[]},1]];recProp(M,R,obj(P),[],2600*VIEW,0,false,0,()=>drawAirportLights({x:P.x,y:P.y,z:0}),far);}
+    for(const P of ap.masts)if(here(P)){AP_VIS=[[{...ap,posts:[],masts:[P],lights:[]},1]];recProp(M,R,obj(P),[],3200*VIEW,0,false,0,()=>drawAirportLights({x:P.x,y:P.y,z:0}),far);}}AP_VIS=A;env=E;
+  const s=[];for(let i=0;i<M.rec.length;i+=REC_SLOTS)s.push(M.rec[i].length);const P=M.rec.length?packMesh(M.rec,M.normals,ix*1400,iy*1400,rgbaColor,M.factors,M.objs,R):{verts:new Uint8Array(0),opaque:0};return{s,v:new Uint8Array(P.verts.buffer,P.verts.byteOffset,P.verts.byteLength),o:P.opaque};};
+globalThis.__lights=c=>{const S=host.Statics,A=AP_VIS,E=env;let got=null;host.Statics=(ox,oy,n,a,w)=>{got={n,a,w};};env={...E,night:1};gridK=1;AP_VIS=[];for(const u of units.values()){const a=u.layout&&u.layout.airport;if(a&&a.w>0&&a.runways&&a.runways.length)AP_VIS.push([airportOf({...a,pads:a.pads||[],taxiways:a.taxiways||[],masts:a.masts||[],tier:a.tier||'regional'},[]),1]);}
+  activeCamera=c;VIS.clear();worldVer++;for(const u of units.values())for(const b of u.buildings||[])if(!b.turbine&&!b.model&&!b.deck&&b.kind!=='pier')__casts(b);const P=performance.now;let t=0;performance.now=()=>t;try{for(let k=0;k<40000&&(!got||__lit.t===0);k++){__lit.x=1e12;__statics(c);}}finally{performance.now=P;host.Statics=S;AP_VIS=A;env=E;}
+  const v=new Uint8Array(got.n*120),a=new Uint8Array(got.a.buffer,got.a.byteOffset,got.a.byteLength);for(let i=0;i<got.n;i++){v.set(a.subarray(i*56,i*56+56),i*120);if(i*64<got.w.length)v.set(got.w.subarray(i*64,i*64+64),i*120+56);}return{s:Array(got.n).fill(1),v,o:0};};
 globalThis.__air=c=>{const f=frameFocal;frameFocal=1e9;activeCamera=c;const r=__rec(()=>{for(const u of units.values()){const A=u.layout&&u.layout.airport;if(A&&A.w>0&&A.runways&&A.runways.length)for(const s of airportSurfaces({...A,pads:A.pads||[],taxiways:A.taxiways||[]}))apSurface(s,c,DRAW_FAR);}},Math.round(c.x/1000)*1000,Math.round(c.y/1000)*1000);frameFocal=f;return r;};
 globalThis.__house=(M,b,objs,near)=>{const i=objs.length,model=b.model||b.deck,X=b.x+b.w/2,Y=b.y+b.h/2,st=buildingStyle(b);objs.push({cx:X,cy:Y,flags:b.part?OBJ_PART|(b.w*b.h<1600?OBJ_SMALL:0):b.house?OBJ_HOUSE:0});
   const C=(x,y,z)=>({x,y,z,sin:0,cos:1}),from=(si,z)=>{const[nx,ny]=W2.SIDE_N[si??0];return C(X+nx*(b.w+400),Y+ny*(b.h+400),z);};
@@ -57,6 +66,8 @@ for (const w of spots) {
   const lx = Math.floor(X / 512), ly = Math.floor(Y / 512); for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) { for (const w of [1, 2]) put(23 + w, lx + i, ly + j, 0, __trash(lx + i, ly + j, w)); const hx = Math.floor(X / 500) + i, hy = Math.floor(Y / 500) + j; put(27, hx, hy, 0, __leaves(hx * 500, hy * 500, () => __hedge500(hx, hy))); }
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const solid of [0, 1]) for (const far of [0, 1]) put(15 + 2 * solid + far, gx + i, gy + j, 0, __stand(gx + i, gy + j, !!far, !!solid));
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const far of [0, 1]) { put(20 + far, gx + i, gy + j, 0, __rails(gx + i, gy + j, !!far)); put(22 + far, gx + i, gy + j, 0, __signs3(gx + i, gy + j, !!far)); }
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const far of [0, 1]) put(28 + far, gx + i, gy + j, 0, __masts(gx + i, gy + j, !!far));
+  put(30, 0, 0, 0, __lights({ x: X, y: Y, z: peek('terrainHeight')(X, Y) + 20, sin: 0, cos: 1 }));
   put(19, 0, 0, 0, __wires({ x: X, y: Y, z: peek('terrainHeight')(X, Y) + 20, sin: 0, cos: 1 }));
   put(14, 0, 0, 0, __air({ x: X, y: Y, z: 0, sin: 0, cos: 1 }));
   for (let k = 0; k < 7; k++) put(2 + k, 0, 0, 0, __round(k, { x: X, y: Y, z: peek('terrainHeight')(X, Y) + 20, sin: 0, cos: 1 })); console.log(`JavaScript: ${w}: ${n} meshes, ${polys} shapes`);

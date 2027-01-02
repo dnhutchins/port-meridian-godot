@@ -254,7 +254,7 @@ var bare := false                  # only what is near: for comparing
 
 
 func _stream() -> void:
-	if bare:
+	if bare and look.state.get("night", 0.0) < 0.3:   # (at night the towns further off shine)
 		return
 	var here := Vector2(at.x, at.y) / TILE
 	var middle := Vector2i(here.floor())
@@ -263,7 +263,7 @@ func _stream() -> void:
 		for dy: int in range(-REACH, REACH + 1):
 			var key := middle + Vector2i(dx, dy)
 			var away := (Vector2(key) + Vector2(0.5, 0.5)).distance_to(here)
-			if away > REACH:
+			if away > REACH or bare:
 				continue
 			var level := 2 if away < FINE else (1 if away < COUNTRY else 0)
 			var tile: Dictionary = tiles.get(key, {})
@@ -355,10 +355,18 @@ func _town_in(job: Dictionary) -> void:
 	var t: Dictionary = job.made
 	var node := Node3D.new()
 	node.position = _place(job.middle)
-	_built(node, t, true)
+	if not bare:
+		_built(node, t, true)
 	node.visible = room_kind.is_empty()
 	add_child(node)
 	towns[job.key] = { "node": node, "middle": job.middle }
+	if t.has("glow"):
+		near.lamps.hues[job.key] = t.glow
+	if not t.points.is_empty():
+		node.add_child(near.lamps.shining(t.points, false, 1800.0))
+	if not t.lamps.is_empty():
+		towns[job.key].lamps = near.lamps.shining(t.lamps, true, 1800.0)
+		node.add_child(towns[job.key].lamps)
 	towns_made += 1
 
 
@@ -430,10 +438,17 @@ func _process(delta: float) -> void:
 	if room_kind.is_empty():
 		camera.keep_aspect = Camera3D.KEEP_HEIGHT
 		camera.set_frustum(0.25 / LENS, Vector2(0, (HORIZON - 0.5) * 0.25 / LENS), 0.25, 9000.0)   # the horizon stands above the middle, as in 0.1
-	look.light(look.hour(hour, Look.WEATHER[weather], at.z - near.ground))
+	var state := look.hour(hour, Look.WEATHER[weather], at.z - near.ground)
+	near.lamps.sky(Vector2(at.x, at.y), state, delta if not look.still else 9.0)
+	look.light(state)
 	look.eye(camera.position, origin)
 	near.follow(at, look.state.night, look.state.to, origin, maxf(1.5, delta * 150.0))
 	near.cars.follow(camera.position)
+	near.lamps.show_(origin, state.night, clampf(state.fog * 0.9 + state.rain * 0.55, 0.0, 1.0), camera, LENS * get_viewport().get_visible_rect().size.y, minf(62000.0, state.to), 40.0 if look.still else Time.get_ticks_msec() / 1000.0)
+	for t: Dictionary in towns.values():
+		if t.has("lamps"):   # its lamps as points, from 420 m on where the lamps themselves are there
+			t.lamps.set_instance_shader_parameter("inst", Vector4(0, 1, smoothstep(150.0, 420.0, near.lacking), 0))
+			t.lamps.visible = state.night > 0.3
 	near.warmed(camera.position)
 	for m: ShaderMaterial in plains:
 		m.set_shader_parameter("eye", camera.position)
@@ -567,7 +582,7 @@ func _settled() -> void:
 	while true:
 		await get_tree().process_frame
 		lock.lock()
-		var over: bool = wanted.is_empty() and done.is_empty() and making.is_empty() and not tiles.is_empty() and near.settled
+		var over: bool = wanted.is_empty() and done.is_empty() and making.is_empty() and (bare or not tiles.is_empty()) and near.settled
 		lock.unlock()
 		if over:
 			break
@@ -699,8 +714,8 @@ func _compare(folder: String) -> void:
 			await get_tree().process_frame
 			near.fresh()
 			_picture(false)
-			while not (near.settled if bare else false):
-				if bare:
+			while not (near.settled if bare and h != "night" and h != "rain" else false):
+				if bare and h != "night" and h != "rain":
 					await get_tree().process_frame
 				else:
 					await _settled()
@@ -831,9 +846,9 @@ func _timed(view: RID, seconds: float, move: Callable) -> String:
 	return "%.0f s: a frame %.1f ms in the middle, 99 in 100 %.1f, longest %.1f (after %.1f s; %d programs for the card made on the way); the card %.1f in the middle, 99 in 100 %.1f" % [seconds, frames[frames.size() / 2], frames[int(frames.size() * 0.99)], frames[-1], worst.y, programs, card[card.size() / 2], card[int(card.size() * 0.99)]]
 
 
-func _programs() -> int:
+func _programs() -> int:   # (without those that are only refined in the background: nothing waits for them)
 	var n := 0
-	for k: int in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]:
+	for k: int in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW]:
 		n += RenderingServer.get_rendering_info(k)
 	return n
 

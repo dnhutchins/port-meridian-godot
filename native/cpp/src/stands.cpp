@@ -164,11 +164,11 @@ template <class OnF> static Arm arm_of(const Town &T, const Prop &p, const Signa
 }
 // the heads, all dark (the lamp that is lit is drawn by itself), and the names of the streets; first: of the poles of a crossing, for what hangs in its middle
 void Picture::heads(const Town &T, const Prop &p, bool first, double d) {   // drawSignal, signalOverhead
-	Style st = style_of(T.S); double g = S.street(p.x, p.y); static const Col OFF[] = { col("#3a1d1b"), col("#3a2c12"), col("#163021") }, CASE = col("#23292c"); auto head = [&](double x, double y, double z, double a) { double fx = cos(a), fy = sin(a); R.mat = 4; box(x + fx * 1.2, y + fy * 1.2, a, 2.6, 3.8, z, z + 10.5, CASE); R.mat = 0; for (int k = 0; k < 3; k++) { double zz = z + 8.2 - k * 3; box(x + fx * 2.7, y + fy * 2.7, a, .5, 2.2, zz - 1, zz + 1, OFF[2 - k]); } };
-	head(p.x, p.y, g + 29, p.f1); head(p.x, p.y, g + 17, p.f2); if (p.sig < 0 || !st.mount || !(d * d < (900 * VIEW) * (900 * VIEW))) return; const Signal &G = T.signals[p.sig]; const Street2 &r = *T.roads[G.roads[0]], &o = *T.roads[G.roads[1]];
-	if (st.mount == 1) { Arm A = arm_of(T, p, G, r, o, Town::on); for (double t : { A.dist - A.W->half * .35, A.dist + A.W->half * .3 }) head(p.x + A.ux * t, p.y + A.uy * t, g + 49 - 12, A.face); return; }
+	Style st = style_of(T.S); double g = S.street(p.x, p.y); static const Col OFF[] = { col("#3a1d1b"), col("#3a2c12"), col("#163021") }, CASE = col("#23292c"); auto head = [&](double x, double y, double z, double a, int axis) { double fx = cos(a), fy = sin(a); if (signals_) { static const Col ON = col("#3cff7a"); signals_->push_back({ x + fx * 3.05, y + fy * 3.05, z + 8.2, 2.2, 0, 3000, 0, ON, ON, 4, 1, p.sig < 0 ? -1 : T.signals[p.sig].ph, (double)axis, 0, fx, fy }); return; } R.mat = 4; box(x + fx * 1.2, y + fy * 1.2, a, 2.6, 3.8, z, z + 10.5, CASE); R.mat = 0; for (int k = 0; k < 3; k++) { double zz = z + 8.2 - k * 3; box(x + fx * 2.7, y + fy * 2.7, a, .5, 2.2, zz - 1, zz + 1, OFF[2 - k]); } };
+	head(p.x, p.y, g + 29, p.f1, 0); head(p.x, p.y, g + 17, p.f2, 1); if (p.sig < 0 || !st.mount || !(d * d < (900 * VIEW) * (900 * VIEW))) return; const Signal &G = T.signals[p.sig]; const Street2 &r = *T.roads[G.roads[0]], &o = *T.roads[G.roads[1]];
+	if (st.mount == 1) { Arm A = arm_of(T, p, G, r, o, Town::on); for (double t : { A.dist - A.W->half * .35, A.dist + A.W->half * .3 }) head(p.x + A.ux * t, p.y + A.uy * t, g + 49 - 12, A.face, A.over ? 0 : 1); return; }
 	if (!first) return; double zt = g + 47; box(G.x, G.y, 0, 2.2, 2.2, zt - 6, zt - 3, CASE); auto P = Town::on(r, G.s[0]), Q = Town::on(o, G.s[1]);
-	for (int i : { 0, 1 }) for (int sd : { -1, 1 }) { auto &t = i ? Q : P; double a = atan2(t.ty * sd, t.tx * sd), fx = cos(a), fy = sin(a); head(G.x + fx * 1.6, G.y + fy * 1.6, zt - 16, a); if (sd > 0) { double nw = max(10, street_name(i ? r : o).size() * 1.5 * (12. / 14) + 3); R.mat = 4; box(G.x + fx * 1.2 + fy * 6, G.y + fy * 1.2 - fx * 6, atan2(-fx, fy), nw, .4, zt - 8, zt - 4.6, paint(st.blade)); R.mat = 0; } }
+	for (int i : { 0, 1 }) for (int sd : { -1, 1 }) { auto &t = i ? Q : P; double a = atan2(t.ty * sd, t.tx * sd), fx = cos(a), fy = sin(a); head(G.x + fx * 1.6, G.y + fy * 1.6, zt - 16, a, i); if (sd > 0) { double nw = max(10, street_name(i ? r : o).size() * 1.5 * (12. / 14) + 3); R.mat = 4; box(G.x + fx * 1.2 + fy * 6, G.y + fy * 1.2 - fx * 6, atan2(-fx, fy), nw, .4, zt - 8, zt - 4.6, paint(st.blade)); R.mat = 0; } }
 }
 void Picture::names(const Town &T, const Prop &p, bool first) {
 	Style st = style_of(T.S); if (p.sig < 0 || !st.mount) return; double g = S.street(p.x, p.y); const Signal &G = T.signals[p.sig]; const Street2 &r = *T.roads[G.roads[0]], &o = *T.roads[G.roads[1]]; Col c = paint(st.word);
@@ -241,4 +241,8 @@ void Picture::things(int64_t ix, int64_t iy, bool far) {
 			if (!L->hulks.empty()) { obj(c.x + .0625, c.y); stepped({}, 1800 * V, 0, false, 0, far, [&](double) { wrecks(*L); }); }
 		} }
 }
+std::vector<Picture::Point> Picture::signal_lamps(int64_t ix, int64_t iy) {   // where each head's lit lamp is, and what it goes by
+	std::vector<Point> out; signals_ = &out; Recorder keep; std::swap(keep, R); for (auto &[key, u] : S.units) { Town &T = *u->T; if (auto *l = u->stands.get(hkey(ix, iy))) for (int i : *l) { const Prop &p = T.props[i]; if (string(p.k) != "signal") continue; bool first = i == 0 || string(T.props[i - 1].k) != "signal" || T.props[i - 1].sig != p.sig; heads(T, p, first, 0); } } std::swap(keep, R); signals_ = nullptr; return out;
+}
+int lamp_kind(const Lamp &l) { return lamp_type(l.x + l.dx * 12.5, l.y + l.dy * 12.5, l.lot); }
 }

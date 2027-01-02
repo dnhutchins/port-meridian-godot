@@ -21,6 +21,7 @@ var todo: Array[Array] = []              # models still to be made, [which, leve
 var ready_: Dictionary[String, Array] = {}   # their corners, as they get ready
 var lock := Mutex.new()
 var shown: Array[Node] = []
+var parading := false
 var eye_at := Vector3.ZERO
 
 
@@ -58,6 +59,8 @@ func _unpack() -> void:
 
 # one more of them, if any is left to do; it is shown for a moment, too small to be seen
 func step() -> void:
+	if parading:
+		return
 	for n: Node in shown:
 		n.queue_free()
 	shown.clear()
@@ -72,7 +75,22 @@ func step() -> void:
 		if not there:
 			return
 	todo.pop_front()
-	var node := _many(_mesh(t[0], t[1]))
+	_show(t[0], t[1])
+
+
+# one model of each level: of every look there is
+func parade(on: bool) -> void:
+	parading = on
+	if on and shown.is_empty():
+		for model: int in [0, index.size() - 1]:
+			for level: String in ["away", "middle", "seats2", "near", "seats"]:
+				_show(model, level)
+	elif not on:
+		step()
+
+
+func _show(model: int, level: String) -> void:
+	var node := _many(_mesh(model, level))
 	node.multimesh.instance_count = 1
 	node.multimesh.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
 	node.multimesh.set_instance_custom_data(0, Color(1, 1, 1, 16))

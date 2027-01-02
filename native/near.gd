@@ -6,11 +6,13 @@ const FORMAT := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIF
 const Look := preload("res://look.gd")
 const Cars := preload("res://cars.gd")
 const Made := preload("res://made.gd")
+const Lamps := preload("res://lamps.gd")
 
 # what has squares of its own: how big (0.1 m), how far it is seen; and what the thread says when one goes
 const SMALL := { "grass": [256.0, 620.0], "litter": [512.0, 660.0], "dirt": [512.0, 930.0], "hedges": [500.0, 1000.0], "trees": [1600.0, 6800.0] }
 const GOES := { "bare": ["grass"], "swept": ["litter"], "clean": ["dirt"], "cut": ["hedges"], "felled": ["trees"], "plainer": ["close"], "tidied": ["lots near", "things near"], "gone": ["land", "roads", "houses", "close", "lots far", "things far", "lots near", "things near"] }
 const NO_SHADE: Array[String] = ["land", "roads", "litter", "dirt", "wires"]   # (as in 0.1. The ground of a lot has to have one, or small shadows on it grow grainy)
+const SPECK: PackedFloat32Array = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0]
 const SQUARES: Array[String] = ["land", "roads", "houses", "close", "lots far", "things far", "lots near", "things near"]
 
 var look: Look
@@ -24,8 +26,9 @@ var lit := false                # it is dark enough for lamps and lit signs
 var ground := 0.0                # how high the land is under the eye
 var things: Dictionary[String, Dictionary] = {}
 var cars := Cars.new()
+var lamps := Lamps.new()
 var warm := Node3D.new()
-var warm_for := 30              # frames
+var warm_for := 24              # frames
 var done: Array[Dictionary] = []
 var lock := Mutex.new()
 var thread := Thread.new()
@@ -41,6 +44,7 @@ func start(l: Look, name_: String, how_far: float) -> void:
 	view = how_far
 	reach = 440.0 * view
 	add_child(cars)
+	add_child(lamps)
 	cars.start(look.colours)
 	thread.start(_work)
 	_warm()
@@ -64,6 +68,8 @@ func _warm() -> void:
 		n.multimesh.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3.ZERO))
 		n.custom_aabb = AABB(Vector3.ONE * -50, Vector3.ONE * 100)
 		warm.add_child(n)
+	warm.add_child(lamps.shining(SPECK, false, 50.0))
+	warm.add_child(lamps.shining(SPECK, true, 50.0))
 	add_child(warm)
 
 
@@ -89,7 +95,7 @@ func _work() -> void:
 		lock.lock()
 		ground = under
 		lacks = picture.lacking() * 0.1
-		if job.is_empty() or job.kind == "wait":
+		if job.is_empty() or job.kind == "wait" or job.kind == "busy":   # (busy: with something that takes more than one turn)
 			waits = not job.is_empty() or e != eye
 		else:
 			done.push_back(job)
@@ -110,7 +116,7 @@ func follow(at: Vector3, dark: float, sight: float, origin: Vector2, spend: floa
 	while Time.get_ticks_usec() - t < spend * 1000.0:
 		lock.lock()
 		var job: Dictionary = {} if done.is_empty() else done.pop_front()
-		settled = done.is_empty() and job.is_empty() and not waits and cars.todo.is_empty()
+		settled = done.is_empty() and job.is_empty() and not waits and cars.todo.is_empty() and warm_for <= 0
 		if done.is_empty() and job.is_empty():
 			lacking = lacks
 		lock.unlock()
@@ -144,6 +150,12 @@ func _put(job: Dictionary, origin: Vector2) -> void:
 			_detail(job.key)
 		if job.kind == "gone":
 			cars.drop(job.key)
+		return
+	if job.kind == "lights":
+		lamps.take(job)
+		return
+	if job.kind == "glowing":
+		lamps.glowing(job.towns)
 		return
 	if job.kind == "parked":
 		cars.put(job)
@@ -187,6 +199,9 @@ func _put(job: Dictionary, origin: Vector2) -> void:
 			glass.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job.clear, [], {}, FORMAT)
 			glass.surface_set_material(0, looks[1])
 			thing.clear = _node(glass, limit, false)
+	if not job.get("points", PackedFloat32Array()).is_empty():   # signals
+		thing.points = lamps.shining(job.points, false, 200.0)
+		add_child(thing.points)
 	things[id] = thing
 	if house:
 		_detail(job.key)
@@ -276,6 +291,8 @@ func _drop(id: String) -> void:
 		for k: String in ["node", "clear"]:
 			if things[id][k]:
 				things[id][k].queue_free()
+		if things[id].has("points"):
+			things[id].points.queue_free()
 		for i: Node in things[id].get("woods", []):
 			i.queue_free()
 		things.erase(id)
@@ -293,6 +310,8 @@ func _place(thing: Dictionary, origin: Vector2) -> void:
 	for k: String in ["node", "clear"]:
 		if thing[k]:
 			thing[k].position = Vector3((thing.x - origin.x) * 0.1, 0, (thing.y - origin.y) * 0.1)
+	if thing.has("points"):
+		thing.points.position = Vector3((thing.x - origin.x) * 0.1, 0, (thing.y - origin.y) * 0.1)
 	for i: Node3D in thing.get("woods", []):
 		i.position = Vector3((thing.x - origin.x) * 0.1, 0, (thing.y - origin.y) * 0.1)
 
@@ -308,6 +327,10 @@ func warmed(eye_at: Vector3) -> void:
 	if warm_for <= 0:
 		return
 	warm.position = eye_at
+	if not cars.todo.is_empty():   # first all by daylight, then again under a lamp: with soft shadows from one every surface has a program of its own
+		return
 	warm_for -= 1
+	lamps.warming(warm_for > 0, eye_at)
+	cars.parade(warm_for > 0)
 	if warm_for == 0:
 		warm.queue_free()
