@@ -1,6 +1,6 @@
 # The native game, step 3: the picture
 
-Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; parts 1 and 2 are built (their sections "As built", at the end); the owner looks and measures now, part 3 is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
+Written 2027-01-01, after step 2. Status: **agreed by the owner on 2027-01-01, with the recommendations of section 7; parts 1, 2 and 3 are built (their sections "As built", at the end), part 1 and 2 measured on the owner's card; part 4, night, is next.** It is step 3 of `NATIVE-DESIGN.md`: the world that stands still, looking as it does in 0.1, without .NET and without JavaScript.
 
 ## 1. In short
 
@@ -69,7 +69,7 @@ Buildings come second because they are the largest piece and decide the cost: if
 
 ### As built: part 1 (light and land), 2027-01-01
 
-- **0.1's pictures:** 58, taken by 0.1 itself (`--far --quality=best`, 960 by 540) and kept in `native/compare/`. `check/bare.mjs` makes a copy of 0.1 without what later parts bring, so that each part can be compared point by point before the rest is there; its pictures of the parts built so far are in `compare/houses/` (part 1 had its own, of the ground alone).
+- **0.1's pictures:** 58, taken by 0.1 itself (`--far --quality=best`, 960 by 540) and kept in `native/compare/`. `check/bare.mjs` makes a copy of 0.1 without what later parts bring, so that each part can be compared point by point before the rest is there; its pictures of the parts built so far are in `compare/things/` (parts 1 and 2 had their own, since replaced).
 - **The land, roads, bridges, overpasses, tunnels, tracks, parks, fields, crossings, and what grows** are `cpp/src/picture.cpp`, one function for each of the game's drawers. It writes polygons down and packs them exactly as `mesh.js` does, so 0.1's shaders draw them as they are (`native/shaders/`, copied). `check/picture.sh` compares them with what today's code makes, corner by corner and to the last bit: round six places of three worlds, 0 of 349,000 shapes wrong. It is about the speed of a blink: 180 meshes in 0.1 to 0.3 s.
 - **Round you:** `near.gd` and `PmPicture`, on a thread of their own, with their own loaded pieces of world: squares of 140 m, as detailed as their distance asks for (six steps, as in the game). Until a square is there the plain view stands in for it. At 900 km/h the nearest square missing was 400 to 800 m off here (`check/ride.gd`).
 - **Light:** `look.gd` has the sun, the sky, the haze and the exposure of any hour, height and weather, in GDScript. The materials are files: `data/textures.bin` (the game's 44 materials, made once by `check/bake.mjs`) and the ground's fine ones.
@@ -102,3 +102,15 @@ Buildings come second because they are the largest piece and decide the cost: if
 | Memory | 2,281 MB | 2,242 MB | 3,167 (aim 2,500) |
 
 Lots, trees, lamps and cars have 3.4 ms of the card (middle) and about 260 MB to the aim left between them. The time until all is there was measured once each and varies.
+
+### As built: part 3 (what stands around), 2027-01-02
+
+- **Lots, fences, furniture, lamps, wrecks, ramps, poles** are `cpp/src/stands.cpp`, **railways, portals and stations** `rails.cpp`, **signs along the roads and billboards** `signs.cpp`, **litter, dirt, bushes, hedges, and where trees and parked vehicles stand** `scatter.cpp`. Each thing is written down with the distances its parts are seen from and to, as the game's own meshes of props are (`Recorder::ranged`, the game's `recProp`).
+- **The same shapes as today's code makes**, to the last bit: nine places in three worlds, 3,185,407 shapes, 0 wrong (`check/picture.sh`, everything so far). The generator keeps more of what it drew before (colours, what stands in a lot), with the same random numbers in the same order: `check/town.sh`, 0 wrong.
+- **Trees** are `trees.gd`: 0.1's five, grown by the same rules, with its two sprays of leaves, painted once (`check/leaves.py`, `data/leaves.bin`).
+- **Parked vehicles and aircraft** are `cars.gd` and `shaders/parked.gdshaderinc`: 0.1's 18 bodies at their four levels, with their insides, from one file (`check/models.mjs`, `data/vehicles.bin`, 7.8 MB). The same car in the same colour stands in the same place as in 0.1.
+- **Against 0.1** without people, traffic and trains, its doubled shading taken out (points in 100 visibly different, noon): street 0.2; shops, crossing, roof, towers, tunnel, deck 0.4 to 0.6; church 0.9; station and square 1.2; factory 1.5; airport 1.9; smoke 2.6; homes 2.8. What is over 1 is mostly the distance beyond 0.9 km (part 6) and trees, which the wind holds at another moment.
+- **On purpose not as in 0.1:** signs and billboards come in softly from 1.5 to 5 times as far (there they come up at 52, 110 and 180 m); columns of a viaduct further off than its piers are boxes, not flat cards turned to you; parked aircraft have whole shadows, and no needles in their dials.
+- **Always there in time:** at 900 km/h over the city the nearest square missing was 808 m off; the thread is busy 70% of the time then, at 216 km/h 21% (in the cloud).
+- **Memory** without a card: 1,400 MB after the three rides of `--measure` (1,233 with part 2).
+- Not there yet: the lit lamp of a signal, lamps' light, the airport's masts and lights (part 4); what is knocked over, and trains (step 4).

@@ -35,6 +35,17 @@ void fragment() {
 }
 """
 
+# what stands far off, in one colour: near.gd has what is nearer than `from`
+const SIMPLE := """
+shader_type spatial;
+uniform vec3 eye; uniform float from; uniform vec4 tint : source_color; varying vec3 at;
+void vertex() { at = MODEL_MATRIX[3].xyz; }
+void fragment() {
+	if (fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715)))) < 1.0 - smoothstep(from * 0.88, from, distance(at.xz, eye.xz))) discard;
+	ALBEDO = tint.rgb * pow(COLOR.rgb, vec3(2.2)); ROUGHNESS = 0.9;
+}
+"""
+
 var seed_name := "harbor-falcon-42"
 var camera := Camera3D.new()
 var label := Label.new()
@@ -45,6 +56,9 @@ var tiles: Dictionary[Vector2i, Dictionary] = {}
 var ground_look: ShaderMaterial
 var street_look: ShaderMaterial
 var line_look: ShaderMaterial
+var room_look: ShaderMaterial       # an inside's walls and things
+var leaf_look := ShaderMaterial.new()
+var thing_look := ShaderMaterial.new()
 var plains: Array[ShaderMaterial] = []
 var plain_shader := Shader.new()
 var look := Look.new()
@@ -93,7 +107,8 @@ func _ready() -> void:
 	near.reach = 880.0
 	ground_look = _plain(1.0, true)
 	street_look = _plain(0.9, true)
-	line_look = _plain(0.9, false, Color(2.2, 2.2, 2.2))   # (lots and fences, until part 3)
+	line_look = _plain(0.9, true, Color(2.2, 2.2, 2.2))
+	room_look = _plain(0.9, false, Color(2.2, 2.2, 2.2))
 	var walls := Shader.new()
 	walls.code = WALLS
 	house_look.shader = walls
@@ -102,19 +117,19 @@ func _ready() -> void:
 	leaf.height = 2.2
 	leaf.radial_segments = 8
 	leaf.rings = 4
-	var green := StandardMaterial3D.new()
-	green.albedo_color = Color(0.17, 0.27, 0.10)
-	green.roughness = 1.0
-	leaf.material = green
+	var simple := Shader.new()
+	simple.code = SIMPLE
+	leaf_look.shader = simple
+	leaf_look.set_shader_parameter("tint", Color(0.17, 0.27, 0.10))
+	leaf.material = leaf_look
 	far_leaf.radius = 1.0
 	far_leaf.height = 2.2
 	far_leaf.radial_segments = 5
 	far_leaf.rings = 1
-	far_leaf.material = green
-	var paint := StandardMaterial3D.new()
-	paint.vertex_color_use_as_albedo = true
-	paint.roughness = 0.8
-	block.material = paint
+	far_leaf.material = leaf_look
+	thing_look.shader = simple
+	thing_look.set_shader_parameter("tint", Color.WHITE)
+	block.material = thing_look
 	surface.start(seed_name)
 	no_card = _no_card()
 	add_child(look)
@@ -317,7 +332,7 @@ func _enter(made_of: Dictionary) -> void:
 		return
 	room_kind = made_of.kind
 	room_size = made_of.size
-	_surface(room, { Mesh.ARRAY_VERTEX: made_of.body[0], Mesh.ARRAY_NORMAL: made_of.body[1], Mesh.ARRAY_COLOR: made_of.body[2] }, line_look)
+	_surface(room, { Mesh.ARRAY_VERTEX: made_of.body[0], Mesh.ARRAY_NORMAL: made_of.body[1], Mesh.ARRAY_COLOR: made_of.body[2] }, room_look)
 	room.position = Vector3(0, 3000, 0)
 	_outside(false)
 
@@ -418,10 +433,15 @@ func _process(delta: float) -> void:
 	look.light(look.hour(hour, Look.WEATHER[weather], at.z - near.ground))
 	look.eye(camera.position, origin)
 	near.follow(at, look.state.night, look.state.to, origin, maxf(1.5, delta * 150.0))
+	near.cars.follow(camera.position)
 	for m: ShaderMaterial in plains:
 		m.set_shader_parameter("eye", camera.position)
-	for m: ShaderMaterial in [ground_look, street_look, house_look]:
+	for m: ShaderMaterial in [ground_look, street_look, house_look, line_look]:
 		m.set_shader_parameter("from", clampf(near.lacking, 0.0, near.reach - 12.0))
+	leaf_look.set_shader_parameter("eye", camera.position)
+	leaf_look.set_shader_parameter("from", clampf(near.lacking, 0.0, look.trees.FAR))
+	thing_look.set_shader_parameter("eye", camera.position)
+	thing_look.set_shader_parameter("from", clampf(near.lacking, 0.0, 520.0))
 	if not room_kind.is_empty():
 		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 		var middle := room.position + Vector3(room_size.x / 2, 1.0, room_size.y / 2)

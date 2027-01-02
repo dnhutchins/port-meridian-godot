@@ -4,8 +4,13 @@ extends Node3D
 
 const FORMAT := (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
 const Look := preload("res://look.gd")
+const Cars := preload("res://cars.gd")
 
-const GRASS := 620.0            # so far what grows is seen (0.1 m)
+# what has squares of its own: how big (0.1 m), how far it is seen; and what the thread says when one goes
+const SMALL := { "grass": [256.0, 620.0], "litter": [512.0, 660.0], "dirt": [512.0, 930.0], "hedges": [500.0, 1000.0], "trees": [1600.0, 6800.0] }
+const GOES := { "bare": ["grass"], "swept": ["litter"], "clean": ["dirt"], "cut": ["hedges"], "felled": ["trees"], "plainer": ["close"], "tidied": ["lots near", "things near"], "gone": ["land", "roads", "houses", "close", "lots far", "things far", "lots near", "things near"] }
+const NO_SHADE: Array[String] = ["land", "roads", "litter", "dirt", "wires"]   # (as in 0.1. The ground of a lot has to have one, or small shadows on it grow grainy)
+const SQUARES: Array[String] = ["land", "roads", "houses", "close", "lots far", "things far", "lots near", "things near"]
 
 var look: Look
 var seed_name := ""
@@ -17,6 +22,7 @@ var eye := PackedFloat64Array([NAN, NAN, 0, 0, 0])   # where you are (0.1 m), ho
 var lit := false                # it is dark enough for lamps and lit signs
 var ground := 0.0                # how high the land is under the eye
 var things: Dictionary[String, Dictionary] = {}
+var cars := Cars.new()
 var done: Array[Dictionary] = []
 var lock := Mutex.new()
 var thread := Thread.new()
@@ -31,6 +37,8 @@ func start(l: Look, name_: String, how_far: float) -> void:
 	seed_name = name_
 	view = how_far
 	reach = 440.0 * view
+	add_child(cars)
+	cars.start(look.colours)
 	thread.start(_work)
 
 
@@ -88,7 +96,10 @@ func follow(at: Vector3, dark: float, sight: float, origin: Vector2, spend: floa
 	var change := lit != (dark > 0.3)
 	lit = dark > 0.3
 	for thing: Dictionary in things.values():
-		if thing.looks == look.houses and thing.has("limit") and (change or thing.since >= 0.0):   # new ones come in within a second
+		if thing.has("woods"):
+			_woods(thing, at)
+			continue
+		if thing.looks != look.grounds and thing.has("limit") and (change or thing.since >= 0.0):   # new ones come in within a second
 			thing.limit.x = 1.0 if lit else 0.0
 			if thing.since >= 0.0:
 				thing.limit.z = 1.0 if look.still else clampf(now - thing.since, 0.0, 1.0)
@@ -101,29 +112,36 @@ func follow(at: Vector3, dark: float, sight: float, origin: Vector2, spend: floa
 
 
 func _put(job: Dictionary, origin: Vector2) -> void:
-	if job.kind == "bare":
-		_drop("grass%d,%d" % [job.key.x, job.key.y])
-		return
-	if job.kind == "plainer":
-		_drop("close%d,%d" % [job.key.x, job.key.y])
-		_detail(job.key)
-		return
-	if job.kind == "gone":
-		for k: String in ["land", "roads", "houses", "close"]:
+	if GOES.has(job.kind):
+		for k: String in GOES[job.kind]:
 			_drop("%s%d,%d" % [k, job.key.x, job.key.y])
+		if job.kind == "plainer":
+			_detail(job.key)
+		if job.kind == "gone":
+			cars.drop(job.key)
+		return
+	if job.kind == "parked":
+		cars.put(job)
+		return
+	if job.kind == "trees":
+		_trees(job, origin)
 		return
 	var house: bool = job.kind == "houses" or job.kind == "close"
-	var square: bool = job.kind == "land" or job.kind == "roads" or house
-	var looks := look.houses if house else look.grounds
-	var id := "%s%d,%d" % [job.kind, job.key.x, job.key.y] if square or job.kind == "grass" else String(job.kind)
+	var stuff: bool = job.kind.begins_with("lots") or job.kind.begins_with("things")
+	var square: bool = SQUARES.has(job.kind)
+	var small: bool = SMALL.has(job.kind)
+	var looks := look.houses if house else look.things if stuff else look.grounds
+	var id := "%s%d,%d" % [job.kind, job.key.x, job.key.y] if square or small else String(job.kind)
 	_drop(id)
 	made += 1
 	var node: MeshInstance3D = null
 	var thing := { "x": job.x, "y": job.y, "square": square, "node": null, "clear": null, "lift": -1, "near": false, "top": 0.0, "looks": looks, "since": -1.0 }
 	if job.has("flat"):
 		var limit := Vector4(reach * 10.0 + (200.0 if job.kind == "land" else 0.0) if square else 0.0, 0, 1, 0)
-		if job.kind == "grass":
-			limit = Vector4(GRASS, -1, 1, 0)   # (it comes in softly)
+		if small:
+			limit = Vector4(SMALL[job.kind][1], -1, 1, 0)   # (it comes in softly)
+		if stuff:
+			limit = Vector4(1 if lit else 0, 0, 1, 0)
 		if house:   # lit or not, whether the detail of close by is there, and how far it has come in
 			limit = Vector4(1 if lit else 0, 1, 0 if job.kind == "houses" else 1, 0)
 			thing.since = Time.get_ticks_msec() / 1000.0 if job.kind == "houses" else -1.0
@@ -136,7 +154,7 @@ func _put(job: Dictionary, origin: Vector2) -> void:
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job[k], [], {}, FORMAT)
 				mesh.surface_set_material(mesh.get_surface_count() - 1, looks[0])
 		if mesh.get_surface_count():
-			node = _node(mesh, limit, house or not square)
+			node = _node(mesh, limit, not NO_SHADE.has(job.kind))
 			thing.top = mesh.get_aabb().end.y * 10.0
 		thing.node = node
 		if not job.clear.is_empty():
@@ -172,6 +190,48 @@ func _close(thing: Dictionary, near: bool) -> void:
 		thing.clear.set_surface_override_material(0, thing.looks[3 if near else 1])
 
 
+# a square of trees: each of the five kinds three times, once for each level of detail; the shaders let a tree be drawn by one of them, and go over softly
+func _trees(job: Dictionary, origin: Vector2) -> void:
+	var id := "trees%d,%d" % [job.key.x, job.key.y]
+	_drop(id)
+	var thing := { "x": job.x, "y": job.y, "square": false, "node": null, "clear": null, "woods": [], "shows": 0 }
+	var T := look.trees
+	for k: int in T.KINDS:
+		var from: int = job.from[k]
+		var n: int = job.from[k + 1] - from
+		if n == 0:
+			continue
+		var rows: PackedFloat32Array = job.rows.slice(from * 16, (from + n) * 16)
+		for l: int in 3:
+			var m := MultiMesh.new()
+			m.transform_format = MultiMesh.TRANSFORM_3D
+			m.use_colors = true
+			m.mesh = [T.near, T.mid, T.far][l][k]
+			m.instance_count = n
+			m.buffer = rows
+			var i := MultiMeshInstance3D.new()
+			i.multimesh = m
+			i.visible = false
+			add_child(i)
+			thing.woods.push_back(i)
+	things[id] = thing
+	_place(thing, origin)
+
+
+func _woods(thing: Dictionary, at: Vector3) -> void:
+	var dx := maxf(maxf(thing.x - at.x, 0), at.x - thing.x - 1600.0) * 0.1
+	var dy := maxf(maxf(thing.y - at.y, 0), at.y - thing.y - 1600.0) * 0.1
+	var close := Vector2(dx, dy).length()
+	var off := Vector2(maxf(absf(thing.x - at.x), absf(thing.x + 1600.0 - at.x)), maxf(absf(thing.y - at.y), absf(thing.y + 1600.0 - at.y))).length() * 0.1
+	var T := look.trees
+	var shows := (1 if close < T.near_to else 0) | (2 if close < T.mid_to and off > 0.8 * T.near_to else 0) | (4 if close < T.FAR and off > 0.8 * T.mid_to else 0)
+	if shows == thing.shows:
+		return
+	thing.shows = shows
+	for k: int in thing.woods.size():
+		thing.woods[k].visible = shows >> (k % 3) & 1 == 1
+
+
 # a square's houses as from afar give way to their detail where that is there
 func _detail(key: Vector2i) -> void:
 	var far: Dictionary = things.get("houses%d,%d" % [key.x, key.y], {})
@@ -191,6 +251,8 @@ func _drop(id: String) -> void:
 		for k: String in ["node", "clear"]:
 			if things[id][k]:
 				things[id][k].queue_free()
+		for i: Node in things[id].get("woods", []):
+			i.queue_free()
 		things.erase(id)
 
 
@@ -206,9 +268,12 @@ func _place(thing: Dictionary, origin: Vector2) -> void:
 	for k: String in ["node", "clear"]:
 		if thing[k]:
 			thing[k].position = Vector3((thing.x - origin.x) * 0.1, 0, (thing.y - origin.y) * 0.1)
+	for i: Node3D in thing.get("woods", []):
+		i.position = Vector3((thing.x - origin.x) * 0.1, 0, (thing.y - origin.y) * 0.1)
 
 
 # the scene is drawn round another place now
 func moved(origin: Vector2) -> void:
+	cars.moved(origin)
 	for thing: Dictionary in things.values():
 		_place(thing, origin)

@@ -296,7 +296,7 @@ Road *Skeleton::interstate(int64_t a, int64_t b, int dir) {
 	auto K = ist_keep(H.box); const Cross *X = nullptr; for (auto &c : lifts) if (!c.node && c.sin > .55 && c.s > 2600 && c.s < len - 2600 && !hit(K, c.x, c.y, 900) && (!X || c.s < X->s)) X = &c; if (X) interchange(&H, *X); return (segs[key] = std::move(own)).get();
 }
 void Skeleton::interchange(Road *H, const Cross &X) {
-	At C = along(*H, X.s); double nx = -C.ty, ny = C.tx; int no = (int)imod(iround((H->dir ? -C.y : C.x) / I_MILE) + 200, 400); if (!no) no = 400; H->exit_no = no; H->exit_road = X.T; H->exit_x = C.x; H->exit_y = C.y;
+	At C = along(*H, X.s); double nx = -C.ty, ny = C.tx; int no = (int)imod(iround((H->dir ? -C.y : C.x) / I_MILE) + 200, 400); if (!no) no = 400; H->exit_no = no; H->exit_s = X.s; H->exit_road = X.T; H->exit_x = C.x; H->exit_y = C.y;
 	for (int side : { 1, -1 }) {
 		auto &P = X.T->pts(); int N = (int)P.size(), q = X.q, fwd = ((P[q + 1].x - P[q].x) * (nx * side) + (P[q + 1].y - P[q].y) * (ny * side)) > 0 ? 1 : -1, k = fwd > 0 ? q + 1 : q; double x = P[q].x + (P[q + 1].x - P[q].x) * X.g, y = P[q].y + (P[q + 1].y - P[q].y) * X.g, left = I_D;
 		while (left > 0 && k >= 0 && k < N) { double L = hypot(P[k].x - x, P[k].y - y); if (L >= left) { double f = left / L; x += (P[k].x - x) * f; y += (P[k].y - y) * f; left = 0; break; } left -= L; x = P[k].x; y = P[k].y; k += fwd; } int kn = 0; double bd = INF; for (int m = std::max(0, q - 30); m <= std::min(N - 1, q + 30); m++) { double d = (P[m].x - x) * (P[m].x - x) + (P[m].y - y) * (P[m].y - y); if (d < bd) { bd = d; kn = m; } } const Settlement *end = fwd > 0 ? X.T->B : X.T->A;

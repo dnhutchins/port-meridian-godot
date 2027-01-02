@@ -1,6 +1,6 @@
 # The native game (in the making)
 
-Port Meridian in standard Godot 4.8: GDScript, and a C++ library (`cpp/`) for the parts that are measured to be too slow in it. No .NET, no JavaScript. The plan is [`docs/NATIVE-DESIGN.md`](../docs/NATIVE-DESIGN.md); so far there are the land and its towns, to fly over; what is near is being given 0.1's picture ([`docs/NATIVE-PICTURE-DESIGN.md`](../docs/NATIVE-PICTURE-DESIGN.md)): part 1, the light and the land, and part 2, buildings, are there.
+Port Meridian in standard Godot 4.8: GDScript, and a C++ library (`cpp/`) for the parts that are measured to be too slow in it. No .NET, no JavaScript. The plan is [`docs/NATIVE-DESIGN.md`](../docs/NATIVE-DESIGN.md); so far there are the land and its towns, to fly over; what is near is being given 0.1's picture ([`docs/NATIVE-PICTURE-DESIGN.md`](../docs/NATIVE-PICTURE-DESIGN.md)): part 1, the light and the land, part 2, buildings, and part 3, what stands around them, are there.
 
 ```bash
 ./build.sh && godot --path .

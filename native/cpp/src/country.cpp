@@ -32,7 +32,7 @@ const vector<Road::Pole> &Skeleton::poles_of(Road *H) {
 }
 // ---- a road from town to town, a lane between two roads, or a stretch of interstate with its ramps
 static vector<Pt> carriage(Road *H, int side, int k0, int k1) { auto &P = H->pts(); int n = (int)P.size(); vector<Pt> out; for (int k = k0; k <= k1; k++) { Pt a = P[std::max(0, k - 1)], b = P[std::min(n - 1, k + 1)]; double L = hypot(b.x - a.x, b.y - a.y); if (!L) L = 1; out.push_back({ P[k].x - (b.y - a.y) / L * I_OFF * side, P[k].y + (b.x - a.x) / L * I_OFF * side }); } if (side < 0) std::reverse(out.begin(), out.end()); return out; }
-std::unique_ptr<Town> Town::road(Skeleton &W, Road *H) { auto T = std::make_unique<Town>(W, H->num, H->box); T->make_road(H); return T; }
+std::unique_ptr<Town> Town::road(Skeleton &W, Road *H) { auto T = std::make_unique<Town>(W, H->num, H->box); T->along = H; T->make_road(H); return T; }
 void Town::make_road(Road *H) {
 	auto foreign = [&](vector<Pt> pts, double width, Way kind, const string &name) { Street2 *r = add_road(std::move(pts), width, kind); r->foreign = true; r->name = name; return r; };
 	if (H->kind == RoadKind::interstate) {
@@ -56,7 +56,7 @@ void Town::make_road(Road *H) {
 void Town::turbines() { for (auto *F : W.wind_farms_near(B, 0)) for (auto &t : F->turbines) if (in_rect(t.x, t.y, B, 0)) { Building o; o.is = NO_SHOP; o.model = "turbine"; o.H = 816; o.color = "#e9ebe8"; o.yaw = F->wind; o.ph = t.ph; fill_building({ t.x - 21, t.y - 21, 42, 42 }, o); } }
 void Town::wires() {
 	for (Road *H : W.highways_near(B, 600)) { auto &P = W.poles_of(H); Lot *run = nullptr; for (size_t q = 0; q < P.size(); q++) { auto &p = P[q]; if (!p.there || !in_rect(p.x, p.y, B, 0) || hits(p.x - 4, p.y - 4, 8, 8, 2)) { run = nullptr; continue; } bool wire = q + 1 < P.size() && P[q + 1].there;
-		if (!run || run->items >= 6) { auto L = std::make_unique<Lot>(); L->k = "verge"; L->R = { p.x, p.y, 0, 0 }; lots.push_back(std::move(L)); run = lots.back().get(); } run->items++; extras.push_back({ "pole", p.x, p.y, p.a, "", wire, H->kind == RoadKind::highway, wire ? P[q + 1].x : 0, wire ? P[q + 1].y : 0 });
+		if (!run || run->items >= 6) { auto L = std::make_unique<Lot>(); L->k = "verge"; L->R = { p.x, p.y, 0, 0 }; lots.push_back(std::move(L)); run = lots.back().get(); } run->items++; extras.push_back({ "pole", p.x, p.y, p.a, "", wire, H->kind == RoadKind::highway, wire ? P[q + 1].x : 0, wire ? P[q + 1].y : 0 }); { Lot::Item i{ "pole", p.x, p.y }; i.a = p.a; i.flag = H->kind == RoadKind::highway; i.n = wire; if (wire) { i.x1 = P[q + 1].x; i.y1 = P[q + 1].y; } run->furniture.push_back(i); }
 		Box &R = run->R; double x0 = min(R.x, p.x - 4), y0 = min(R.y, p.y - 4); R.w = max(R.x + R.w, p.x + 4) - x0; R.h = max(R.y + R.h, p.y + 4) - y0; R.x = x0; R.y = y0; std::erase_if(trees, [&](auto &t) { return hypot(t.x - p.x, t.y - p.y) < t.r + 6; }); } }
 }
 std::unique_ptr<Town> Town::country(Skeleton &W, int64_t cx, int64_t cy) { auto T = std::make_unique<Town>(W, Skeleton::unit_num(3, cx, cy), Box{ cx * CHUNK, cy * CHUNK, CHUNK, CHUNK }); T->make_country(); return T; }
@@ -80,7 +80,7 @@ void Town::make_country() {
 		}
 	}
 	turbines(); int want = farm > .42 ? 2 + (int)ifloor(rand() * 5) : farm > .3 ? (int)ifloor(rand() * 2) : 0;
-	for (int t = 0, made = 0; t < want * 8 && made < want; t++) { double w = 500 + rand() * 700, h = 380 + rand() * 560, x = B.x + 40 + rand() * (B.w - 80 - w), y = B.y + 40 + rand() * (B.h - 80 - h); Box R{ x, y, w, h }; if (!free(R)) continue; auto L = std::make_unique<Lot>(); L->k = "field"; L->R = R; L->crop = pick(Cols{ "wheat", "corn", "furrow", "hay", "green", "furrow" }, rand); L->rows = rand() < .5 ? 0 : 1; rand(); lots.push_back(std::move(L)); made++; }
+	for (int t = 0, made = 0; t < want * 8 && made < want; t++) { double w = 500 + rand() * 700, h = 380 + rand() * 560, x = B.x + 40 + rand() * (B.w - 80 - w), y = B.y + 40 + rand() * (B.h - 80 - h); Box R{ x, y, w, h }; if (!free(R)) continue; auto L = std::make_unique<Lot>(); L->k = "field"; L->R = R; L->crop = pick(Cols{ "wheat", "corn", "furrow", "hay", "green", "furrow" }, rand); L->rows = rand() < .5 ? 0 : 1; L->seed = (int)js::ifloor(rand() * 1e6); lots.push_back(std::move(L)); made++; }
 	// farms beside the road: the house, the barn, what stands round them, now and then a junk yard, a pickup out front
 	for (size_t ri = 0, n = roads.size(); ri < n; ri++) {
 		Street2 &r = *roads[ri]; if (r.kind == Way::interstate || r.kind == Way::ramp) continue; for (double d = 200 + rand() * 400; d < r.len - 150; d += 500 + rand() * 900) {
@@ -98,7 +98,7 @@ void Town::make_country() {
 		Street2 &r = *roads[ri]; if (r.kind != Way::highway) continue; for (double d = 300 + rand() * 1200; d < r.len - 300; d += 900 + rand() * 1600) {
 			On p = on(r, d); double side = rand() < .5 ? 1 : -1, nx = -p.ty * side, ny = p.tx * side; int front = front_from(nx, ny); double roll = rand();
 			if (roll < .16) { string type = roll < .08 ? "gas" : roll < .12 ? "diner" : "motel"; auto [F, D] = plot_size(type, rand); Box R = site(p.x + nx * (r.half + 50 + D / 2), p.y + ny * (r.half + 50 + D / 2), front, F, D); if (!free(R) || !in_rect(R.x + R.w / 2, R.y + R.h / 2, B, -max(F, D) / 2) || had[type] >= 1) continue; if (build_plain(R, front, type, rand, "")) had[type] = 1; }
-			else if (roll < .4) { Box R = site(p.x + nx * (r.half + 46), p.y + ny * (r.half + 46), front, 70, 14); if (!free(R) || !in_rect(R.x + R.w / 2, R.y + R.h / 2, B, -40)) continue; rand(); auto L = std::make_unique<Lot>(); L->k = "verge"; L->R = R; L->items = 1; lots.push_back(std::move(L)); extras.push_back({ "billboard", R.x + R.w / 2, R.y + R.h / 2, atan2(-ny, -nx), pick(Cols{ "#c0392b", "#2f6f8f", "#d9a441", "#3f7a52", "#7b4f9a", "#e8e4d8" }, rand) }); }
+			else if (roll < .4) { Box R = site(p.x + nx * (r.half + 46), p.y + ny * (r.half + 46), front, 70, 14); if (!free(R) || !in_rect(R.x + R.w / 2, R.y + R.h / 2, B, -40)) continue; auto L = std::make_unique<Lot>(); L->seed = (int)js::ifloor(rand() * 1e6); L->k = "verge"; L->R = R; L->items = 1; Lot *own = L.get(); lots.push_back(std::move(L)); extras.push_back({ "billboard", R.x + R.w / 2, R.y + R.h / 2, atan2(-ny, -nx), pick(Cols{ "#c0392b", "#2f6f8f", "#d9a441", "#3f7a52", "#7b4f9a", "#e8e4d8" }, rand) }); auto &q = extras.back(); Lot::Item i{ "billboard", q.x, q.y }; i.a = q.a; i.col = q.color; i.n = own->seed; own->furniture.push_back(i); }
 		}
 	}
 	for (auto &q : lots) {   // hedges along the edges of the fields

@@ -34,7 +34,7 @@ enum class RoadKind { highway, country, lane, interstate, ramp };
 struct Road {
 	std::string key, name; RoadKind kind; int64_t i = 0, j = 0, num = 0; int dir = 0; double width = 0, half = 0; Box box; const Settlement *A = nullptr, *B = nullptr; Road *ends[2] = { nullptr, nullptr };
 	std::vector<Pt> raw, pts_; bool graded = false; std::vector<double> prof, cum; double len = 0; std::unordered_map<int64_t, std::array<int, 2>> grid;
-	struct Span { double s0, s1; int k0, k1; double sc; bool node; double under = 62, sin = 1; }; std::vector<Span> spans; std::vector<std::unique_ptr<Road>> ramps; int exit_no = 0; std::string dest; Road *exit_road = nullptr; double exit_x = 0, exit_y = 0; int side = 0; bool on = false;   // side, on: a ramp's
+	struct Span { double s0, s1; int k0, k1; double sc; bool node; double under = 62, sin = 1; }; std::vector<Span> spans; std::vector<std::unique_ptr<Road>> ramps; int exit_no = 0; double exit_s = 0; std::string dest; Road *exit_road = nullptr; double exit_x = 0, exit_y = 0; int side = 0; bool on = false;   // side, on: a ramp's
 	struct Pole { bool there; double x, y, a; }; std::optional<std::vector<Pole>> poles;   // the line of wires beside it, once asked for
 
 	const std::vector<Pt> &pts();

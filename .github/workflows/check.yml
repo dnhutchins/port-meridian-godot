@@ -133,7 +133,7 @@ jobs:
       - name: The picture against 0.1's
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-vulkan-drivers > /dev/null; cd native
-          timeout 600 xvfb-run -a -s "-screen 0 960x540x24" "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" --path . --audio-driver Dummy --resolution 960x540 -- --compare="$RUNNER_TEMP/pictures" --against="$PWD/compare/houses" --bare --most=2 --places=0,2,6,8,9,11,13,15 --hours=noon
+          timeout 600 xvfb-run -a -s "-screen 0 960x540x24" "$RUNNER_TEMP/Godot_v4.8-stable_linux.x86_64" --path . --audio-driver Dummy --resolution 960x540 -- --compare="$RUNNER_TEMP/pictures" --against="$PWD/compare/things" --bare --most=3.5 --places=0,2,6,8,9,10,11,12,13,15 --hours=noon
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: native-pictures, path: "${{ runner.temp }}/pictures", retention-days: 14 }

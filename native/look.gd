@@ -2,6 +2,8 @@
 # textures are version 0.1's (docs/NATIVE-PICTURE-DESIGN.md), so that both can be held side by side.
 extends Node3D
 
+const Trees := preload("res://trees.gd")
+
 const FINE: Array[String] = ["asphalt", "concrete", "slabs", "tiles", "grass", "gravel"]
 const WEATHER := {   # how much cloud, rain, fog, storm
 	"clear": [0.05, 0.0, 0.0, 0.0], "cloudy": [0.7, 0.0, 0.12, 0.0], "rain": [0.9, 0.7, 0.3, 0.0], "fog": [0.6, 0.0, 1.0, 0.0], "storm": [1.0, 1.0, 0.45, 1.0],
@@ -21,6 +23,9 @@ var env := Environment.new()
 var sky := ShaderMaterial.new()
 var grounds: Array[ShaderMaterial] = []   # solid, see-through, and both again for close by
 var houses: Array[ShaderMaterial] = []    # the same for buildings
+var things: Array[ShaderMaterial] = []    # and for what stands about
+var trees: Trees
+var colours: Texture2DArray     # the materials' textures
 var still := false              # nothing moves: a picture is being taken
 var by_moon := false
 var sky_at := -1.0
@@ -86,7 +91,7 @@ func _ready() -> void:
 func _materials() -> void:
 	var bytes := FileAccess.get_file_as_bytes("res://data/textures.bin").decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
 	var half := bytes.size() / 2
-	var colours := _layers(bytes.slice(0, half), 256)
+	colours = _layers(bytes.slice(0, half), 256)
 	var bumps := _layers(bytes.slice(half), 256)
 	var list: Array[Image] = []
 	for n: String in FINE:
@@ -98,16 +103,17 @@ func _materials() -> void:
 			list.push_back(im)
 	var fine := Texture2DArray.new()
 	fine.create_from_images(list)
-	for i: int in 8:
+	trees = Trees.new(view)
+	for i: int in 12:
 		var m := ShaderMaterial.new()
 		var code := "shader_type spatial;\nrender_mode cull_disabled%s;\n" % (", depth_draw_never" if i & 1 else "")
 		code += "%s%s#include \"res://shaders/world.gdshaderinc\"\n" % ["#define NEARD\n" if i & 2 else "", "#define TRANS\n" if i & 1 else ""]
 		m.shader = Shader.new()
 		m.shader.code = code
-		for p: Array in [["tex", colours], ["mat_tex", bumps], ["fine_tex", fine], ["kind", i / 4], ["reach_r", Vector3(view, 1400.0, 3000.0)], ["grass", 0.0], ["TONES", PackedVector3Array(TONES)], ["MIXED", 0.4],
+		for p: Array in [["tex", colours], ["mat_tex", bumps], ["fine_tex", fine], ["kind", i / 4], ["reach_r", Vector3(view, 1400.0, 3000.0)], ["grass", 0.0], ["leaf_tex", trees.sprays[0]], ["TONES", PackedVector3Array(TONES)], ["MIXED", 0.4],
 				["fac_l", Vector4i(18, 22, 23, 20)], ["fac_p", Vector4i(19, 24, 21, 34)], ["fac_n", 25], ["grain_l", Vector4i(3, 5, 6, 0)], ["gnd_l", PackedInt32Array([1, 8, 7, 9, 11, 0, 10])], ["gnd_d", PackedInt32Array([2, 3, 3, 3, 3, 4, 3])]]:
 			m.set_shader_parameter(p[0], p[1])
-		(grounds if i < 4 else houses).push_back(m)
+		[grounds, houses, things][i / 4].push_back(m)
 
 
 func _layers(bytes: PackedByteArray, size: int) -> Texture2DArray:
@@ -215,7 +221,8 @@ func light(h: Dictionary, wind := Vector2(-16.6, 3.6)) -> void:
 
 # where the eye is in the scene, and which ten kilometres the scene is drawn round
 func eye(at: Vector3, origin: Vector2) -> void:
-	for m: ShaderMaterial in grounds + houses:
+	trees.look(at)
+	for m: ShaderMaterial in grounds + houses + things:
 		m.set_shader_parameter("cam", at)
 		m.set_shader_parameter("night_e", smoothstep(0.3, 0.7, state.get("night", 0.0)))
 		m.set_shader_parameter("origin", Vector2i((origin / 10000.0).round()))
